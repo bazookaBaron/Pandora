@@ -28,15 +28,24 @@ export default function WalletTopUp({ open, onClose, wallet, shortfallPaise = 0,
     const verify = useVerifyTopup()
 
     const sel = picked ?? suggested
-    const customPaise = Math.round((Number(custom) || 0) * 100)
+    const customNum = custom === '' ? NaN : Number(custom)
+    const customPaise = Number.isFinite(customNum) ? Math.round(customNum * 100) : 0
     const amount = sel === 'custom' ? customPaise : sel
     const tooLow = amount < cfg.min_topup_paise
     const tooHigh = amount > cfg.max_topup_paise
+    // custom amount: whole rupees between the minimum and maximum; the message shows as soon as something is typed
+    const customErr = sel !== 'custom' || custom === '' ? ''
+        : !Number.isFinite(customNum) ? 'Enter a number.'
+            : customNum <= 0 ? 'Enter an amount above zero.'
+                : !Number.isInteger(customNum) ? 'Use whole rupees, no decimals.'
+                    : tooLow ? `The minimum is ${rupees(cfg.min_topup_paise)}.`
+                        : tooHigh ? `The maximum is ${rupees(cfg.max_topup_paise)} per top-up.` : ''
+    const customBad = sel === 'custom' && (custom === '' || !!customErr)
     const busy = !!stage
 
     async function pay() {
         setErr('')
-        if (tooLow || tooHigh) return
+        if (tooLow || tooHigh || customBad) return
         setStage('order')
         track(TRACK.PAY_START, { pack: 'wallet', amount: Math.round(amount / 100) })
         let order
@@ -76,7 +85,7 @@ export default function WalletTopUp({ open, onClose, wallet, shortfallPaise = 0,
             description={`Minimum ${rupees(cfg.min_topup_paise)}. Money is only used after we submit an application.`}
             footer={(
                 <button type="button" className="sys-tone-btn wl-pay" style={{ '--tone': 'var(--pop)' }} onClick={pay}
-                    disabled={busy || tooLow || tooHigh} aria-busy={busy || undefined}>
+                    disabled={busy || tooLow || tooHigh || customBad} aria-busy={busy || undefined}>
                     {stage === 'paying' ? 'Payment open…' : busy ? 'Working…' : `Pay ${amount > 0 ? rupees(amount) : ''}`.trim()}
                 </button>
             )}>
@@ -91,12 +100,14 @@ export default function WalletTopUp({ open, onClose, wallet, shortfallPaise = 0,
             {sel === 'custom' && (
                 <div className="wl-custom">
                     <label className="field-label" htmlFor="wl-custom-amt">Amount in rupees</label>
-                    <input id="wl-custom-amt" className="input-field" inputMode="numeric" autoFocus placeholder={`${cfg.min_topup_paise / 100} or more`}
-                        value={custom} onChange={(e) => setCustom(e.target.value.replace(/[^\d]/g, '').slice(0, 6))} disabled={busy} />
+                    <input id="wl-custom-amt" className="input-field" type="number" inputMode="numeric" autoFocus placeholder={`${cfg.min_topup_paise / 100} or more`}
+                        min={Math.ceil(cfg.min_topup_paise / 100)} max={Math.floor(cfg.max_topup_paise / 100)} step={1}
+                        value={custom} onChange={(e) => setCustom(e.target.value.slice(0, 8))} disabled={busy}
+                        aria-invalid={!!customErr} aria-describedby={customErr ? 'wl-custom-err' : undefined} />
                 </div>
             )}
-            {sel === 'custom' && customPaise > 0 && tooLow && <p className="buy-err" role="alert">The minimum is {rupees(cfg.min_topup_paise)}.</p>}
-            {tooHigh && <p className="buy-err" role="alert">The maximum is {rupees(cfg.max_topup_paise)} per top-up.</p>}
+            {customErr && <p id="wl-custom-err" className="buy-err" role="alert">{customErr}</p>}
+            {sel !== 'custom' && tooHigh && <p className="buy-err" role="alert">The maximum is {rupees(cfg.max_topup_paise)} per top-up.</p>}
             {err && <p className="buy-err" role="alert">{err}</p>}
         </Sheet>
     )

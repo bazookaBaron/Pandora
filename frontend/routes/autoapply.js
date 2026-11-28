@@ -23,7 +23,7 @@ import * as realRazorpay from "../services/razorpay.js";
 import * as realResend from "../services/resend.js";
 
 import { publicQuestions, validateAnswer, isValidKey, isRequiredKey, learnedKey, LEARNED_KEY_RE } from "../lib/autoapply/questions.js";
-import { validatePrefsInput, validateProfileDraft, cleanText } from "../lib/autoapply/setupOptions.js";
+import { validatePrefsInput, sanitizeProfileDraft, cleanText } from "../lib/autoapply/setupOptions.js";
 import { decryptSecret } from "../lib/autoapply/vault.js";
 import { engineState, liveCounts, liveStatus } from "../lib/autoapply/liveStatus.js";
 import { isEligiblePlan, usageFor } from "../lib/autoapply/limits.js";
@@ -43,7 +43,7 @@ import { healthSummary, isAdminUser } from "../lib/autoapply/health.js";
 import { sendInterviewReminders } from "../lib/autoapply/reminders.js";
 import { extractText, draftFromText, maybeEnrichWithAi } from "../lib/autoapply/resumeParse.js";
 import { isVerifyItem, confirmSubmitted, notSubmitted } from "../lib/autoapply/verify.js";
-import { readyItems, buildForm, publicForm, parseSubmission, applySubmission, notifyReadyNeedsYou, expireFinalBatchNeedsYou } from "../lib/autoapply/needsYouForm.js";
+import { readyItems, buildForm, publicForm, parseSubmission, applySubmission, notifyReadyNeedsYou, expireFinalBatchNeedsYou, metaFromItem, purgeOnceAnswers } from "../lib/autoapply/needsYouForm.js";
 
 export { AAError, handleAutoApplyWebhook, handleWalletWebhook };
 
@@ -266,6 +266,7 @@ const COMPANY_MAX = 80;
 function cleanCompany(v, field, errors) {
   const t = cleanText(v);
   if (/[<>]/.test(t)) errors[field] = "Remove < and > characters.";
+  else if (t && !/[\p{L}\p{N}]/u.test(t)) errors[field] = "Enter a real company name.";
   else if (t.length > COMPANY_MAX) errors[field] = `At most ${COMPANY_MAX} characters per company.`;
   return t;
 }
@@ -363,6 +364,13 @@ export function createAutoApplyRouter(deps = {}) {
     return data || null;
   };
 
+  // learned answers (q.<sha1>) with the kind / options / label they were asked as (aa_answers.meta, sql/59)
+  const getLearned = async (userId) => {
+    let r = await db.from("aa_answers").select("question_key, answer, meta, updated_at").eq("user_id", userId);
+    if (r.error) r = await db.from("aa_answers").select("question_key, answer, updated_at").eq("user_id", userId);   // sql/59 not applied yet
+    if (r.error) throw r.error;
+    return (r.data || []).filter((x) => LEARNED_KEY_RE.test(String(x.question_key)));
+  };
   const getAnswers = async (userId) => {
     const { data, error } = await db.from("aa_answers").select("question_key, answer").eq("user_id", userId);
     if (error) throw error;
@@ -451,9 +459,9 @@ export function createAutoApplyRouter(deps = {}) {
       const patch = {};
       if (b.profile !== undefined) {
         if (!isPlainObject(b.profile) || !jsonSizeOk(b.profile)) throw bad("profile must be an object (max 100 KB).");
-        const pErr = validateProfileDraft(b.profile);
+        const { profile: cleanProfile, errors: pErr } = sanitizeProfileDraft(b.profile);
         if (Object.keys(pErr).length) throw badFields(Object.fromEntries(Object.entries(pErr).map(([k, v]) => [`profile.${k}`, v])));
-        patch.profile = b.profile;
+        patch.profile = cleanProfile;
       }
       if (b.prefs !== undefined) {
         const p = normPrefs(b.prefs, existing && existing.prefs);
@@ -596,8 +604,10 @@ export function createAutoApplyRouter(deps = {}) {
       const deletes = [];
       const errors = {};
       const merged = { ...(await getAnswers(uid)) };
+      const learned = keys.some((k) => LEARNED_KEY_RE.test(k)) ? await getLearned(uid) : [];
+      const metaByKey = new Map(learned.map((r) => [r.question_key, r.meta]));
       for (const k of keys) {
-        const v = validateAnswer(k, answers[k]);
+        const v = validateAnswer(k, answers[k], metaByKey.get(k) || null);
         if (!v.ok) { errors[k] = v.message; continue; }
         if (v.value === null) { delete merged[k]; deletes.push(k); }
         else { merged[k] = v.value; upserts.push({ user_id: uid, question_key: k, answer: v.value, source: "user", updated_at: now().toISOString() }); }
@@ -614,6 +624,50 @@ export function createAutoApplyRouter(deps = {}) {
         if (error) throw error;
       }
       res.json({ questions: publicQuestions(), answers: await getAnswers(uid) });
+    }),
+  );
+
+  // Saved answers: the learned answers (from needs-you) the worker reuses. List / edit / delete.
+  router.get(
+    "/answers/learned",
+    wrap("answers/learned", async (req, res) => {
+      const rows = await getLearned(req.user.id);
+      const answers = rows
+        .filter((r) => !(r.meta && r.meta.once === true))
+        .map((r) => ({ key: r.question_key, answer: r.answer, label: (r.meta && r.meta.label) || null, kind: (r.meta && r.meta.kind) || "text", options: (r.meta && r.meta.options) || [], min: r.meta && r.meta.min != null ? r.meta.min : null, max: r.meta && r.meta.max != null ? r.meta.max : null, allow_other: !!(r.meta && r.meta.allowOther), updated_at: r.updated_at || null }))
+        .sort((a, b) => String(b.updated_at || "").localeCompare(String(a.updated_at || "")));
+      res.set("Cache-Control", "no-store");
+      res.json({ answers });
+    }),
+  );
+
+  router.put(
+    "/answers/learned/:key",
+    writeLimiter,
+    wrap("answers/learned/put", async (req, res) => {
+      const uid = req.user.id;
+      const key = String(req.params.key || "");
+      if (!LEARNED_KEY_RE.test(key)) throw notFound("Answer not found.");
+      const row = (await getLearned(uid)).find((r) => r.question_key === key);
+      if (!row) throw notFound("Answer not found.");
+      const v = validateAnswer(key, req.body && req.body.answer, row.meta || null);
+      if (!v.ok) throw bad(v.message);
+      if (v.value === null) throw bad("answer is required. Delete it instead.");
+      const { error } = await db.from("aa_answers").update({ answer: v.value, source: "user", updated_at: now().toISOString() }).eq("user_id", uid).eq("question_key", key);
+      if (error) throw error;
+      res.json({ ok: true, key, answer: v.value });
+    }),
+  );
+
+  router.delete(
+    "/answers/learned/:key",
+    writeLimiter,
+    wrap("answers/learned/delete", async (req, res) => {
+      const key = String(req.params.key || "");
+      if (!LEARNED_KEY_RE.test(key)) throw notFound("Answer not found.");
+      const { error } = await db.from("aa_answers").delete().eq("user_id", req.user.id).eq("question_key", key);
+      if (error) throw error;
+      res.json({ ok: true });
     }),
   );
 
@@ -1203,13 +1257,18 @@ export function createAutoApplyRouter(deps = {}) {
 
       let key = null;
       let value = null;
+      let meta = null;
       if (action === "answer") {
         const payload = item.payload || {};
         const given = [req.body.key, payload.question_key, payload.key].find((k) => typeof k === "string" && isValidKey(k));
         const label = payload.question || payload.label;
         key = given || (label ? learnedKey(label) : null);
         if (!key) throw bad("This item has no question to answer.");
-        const v = validateAnswer(key, answer);
+        // a learned question is validated by the kind it was asked as (number / email / tel / url / date / options + Other)
+        const info = LEARNED_KEY_RE.test(key) ? metaFromItem({ ...item, payload }) : null;
+        if (req.body.remember !== undefined && typeof req.body.remember !== "boolean") throw bad("remember must be true or false.");
+        meta = info && info.meta ? { ...info.meta, ...(req.body.remember === false ? { once: true } : {}) } : null;
+        const v = validateAnswer(key, answer, meta);
         if (!v.ok) throw bad(v.message);
         if (v.value === null) throw bad("answer is required.");
         value = v.value;
@@ -1220,7 +1279,7 @@ export function createAutoApplyRouter(deps = {}) {
       if (action === "answer") {
         const { error: aErr } = await db
           .from("aa_answers")
-          .upsert({ user_id: uid, question_key: key, answer: value, source: "user", updated_at: now().toISOString() }, { onConflict: "user_id,question_key" });
+          .upsert({ user_id: uid, question_key: key, answer: value, source: "user", updated_at: now().toISOString(), ...(meta ? { meta } : {}) }, { onConflict: "user_id,question_key" });
         if (aErr) throw aErr;
       }
       if (action === "confirm_submitted") {
@@ -1652,6 +1711,7 @@ export async function runNeedsYouJobs(deps = {}) {
   try {
     const send = deps.send || ((a) => sendPushToUser({ ...a, env: deps.env, webpush: deps.webpush }));
     out.notified = await notifyReadyNeedsYou({ db, send, now });
+    out.purged_once = await purgeOnceAnswers({ db, now });
   } catch (e) {
     console.error("[autoapply/needs-you] notify:", (e && e.message) || String(e));
   }

@@ -384,6 +384,9 @@ export function useUploadResume({ meta } = {}) {
     const qc = useQueryClient()
     return useMutation({
         mutationFn: (file) => {
+            // checked here too, so no caller can send a huge or empty file
+            if (!file || file.size > 5 * 1024 * 1024) throw new Error('That file is over 5 MB. Use a smaller PDF or DOCX.')
+            if (file.size === 0) throw new Error('That file is empty.')
             const fd = new FormData()
             fd.append('resume', file)
             return aa('/resume', { method: 'POST', formData: fd, timeout: UPLOAD_TIMEOUT_MS })
@@ -725,5 +728,29 @@ export function useSaveNeedsYouForm({ meta } = {}) {
                 qc.invalidateQueries({ queryKey: aaKeys.me }),
             ])
         },
+    })
+}
+
+// ── Saved answers: the learned answers the worker reuses (GET/PUT/DELETE /answers/learned) ──
+export function useLearnedAnswers() {
+    const uid = useUid()
+    return useQuery({ queryKey: [...aaKeys.answers, 'learned', uid], queryFn: () => aa('/answers/learned'), enabled: !!uid })
+}
+
+export function useUpdateLearnedAnswer({ meta } = {}) {
+    const qc = useQueryClient()
+    return useMutation({
+        mutationFn: ({ key, answer }) => aa(`/answers/learned/${encodeURIComponent(key)}`, { method: 'PUT', json: { answer } }),
+        meta,
+        onSuccess: () => qc.invalidateQueries({ queryKey: aaKeys.answers }),
+    })
+}
+
+export function useDeleteLearnedAnswer({ meta } = {}) {
+    const qc = useQueryClient()
+    return useMutation({
+        mutationFn: (key) => aa(`/answers/learned/${encodeURIComponent(key)}`, { method: 'DELETE' }),
+        meta,
+        onSuccess: () => qc.invalidateQueries({ queryKey: aaKeys.answers }),
     })
 }

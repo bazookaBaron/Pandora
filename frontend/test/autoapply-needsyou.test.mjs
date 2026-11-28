@@ -400,3 +400,131 @@ test("buildForm: payload.input_type picks the control; repeats across jobs count
   const ok = parseSubmission(form, { answers: { [id]: "python, Go" } });
   assert.ok(ok.answers.some((a) => a.value === "Python,Go"));
 });
+
+// ── kind-aware answers (lib/autoapply/answerTypes.js) ──────────────────────
+import { checkKind, normaliseTel, cleanMeta, inferFromLabel } from "../lib/autoapply/answerTypes.js";
+import { validateAnswer } from "../lib/autoapply/questions.js";
+
+test("answerTypes: number min/max/finite, email, tel, url, date, text length per kind", () => {
+  assert.equal(checkKind("number", "12", { min: 0, max: 60 }).value, "12");
+  for (const bad of ["abc", "1e999", "Infinity", "NaN", "-3", "61", "1,2,x"]) assert.equal(checkKind("number", bad, { min: 0, max: 60 }).ok, false, bad);
+  assert.equal(checkKind("number", "-1", { min: -5 }).ok, true);
+  assert.equal(checkKind("email", "asha@example.com").ok, true);
+  for (const bad of ["asha", "a@b", "a b@c.com", "<a>@b.com"]) assert.equal(checkKind("email", bad).ok, false, bad);
+  assert.equal(checkKind("tel", "98765 43210").value, "+919876543210");
+  assert.equal(checkKind("tel", "+44 20 7946 0958").value, "+442079460958");
+  for (const bad of ["12345", "abcdefghij", "+0123456789"]) assert.equal(checkKind("tel", bad).ok, false, bad);
+  assert.equal(normaliseTel("5876543210"), null);
+  assert.equal(checkKind("url", "https://github.com/asha").ok, true);
+  for (const bad of ["github.com/asha", "javascript:alert(1)", "ftp://x.com/a", "https://localhost"]) assert.equal(checkKind("url", bad).ok, false, bad);
+  assert.equal(checkKind("date", "2024-02-29").ok, true);
+  for (const bad of ["2023-02-29", "2024-13-01", "1800-01-01", "2999-01-01", "01/02/2024"]) assert.equal(checkKind("date", bad).ok, false, bad);
+  assert.equal(checkKind("text", "x".repeat(501)).ok, false);
+  assert.equal(checkKind("text", "<b>hi</b>").ok, false);
+  assert.equal(checkKind("textarea", "x".repeat(2000)).ok, true);
+});
+
+test("answerTypes: select + Other (typed value validated), multiselect + Other", () => {
+  const options = [{ value: "30", label: "30 days" }, { value: "60", label: "60 days" }];
+  assert.equal(checkKind("select", "30 days", { options }).value, "30");
+  assert.equal(checkKind("select", "45 days", { options }).ok, false);
+  assert.equal(checkKind("select", "45 days", { options, allowOther: true }).value, "45 days");
+  assert.equal(checkKind("select", "<script>", { options, allowOther: true }).ok, false);
+  assert.equal(checkKind("select", "x".repeat(121), { options, allowOther: true }).ok, false);
+  assert.equal(checkKind("multiselect", "30, Rust", { options, allowOther: true }).value, "30,Rust");
+  assert.equal(checkKind("multiselect", "30, Rust", { options }).ok, false);
+});
+
+test("answerTypes: infer common question kinds from the label", () => {
+  const lists = { notice: [{ value: "30", label: "30 days" }], gender: [{ value: "male", label: "Male" }], country: [{ value: "India", label: "India" }] };
+  const k = (l) => (inferFromLabel(l, lists) || {}).kind;
+  assert.equal(k("Are you willing to relocate?"), "yesno");
+  assert.equal(k("Are you legally authorized to work in India?"), "yesno");
+  assert.equal(k("Total years of experience"), "number");
+  assert.equal(k("What is your notice period?"), "select");
+  assert.equal(k("Expected CTC (LPA)"), "number");
+  assert.equal(k("Gender"), "select");
+  assert.equal(k("Country of residence"), "select");
+  assert.equal(k("Contact email"), "email");
+  assert.equal(k("Mobile number"), "tel");
+  assert.equal(k("Tell us about yourself"), undefined);
+  assert.equal(inferFromLabel("Gender", lists).allowOther, true);
+});
+
+test("learned answers are validated by the stored kind (questions.validateAnswer)", () => {
+  const key = learnedKey("Years with Java");
+  assert.equal(validateAnswer(key, "abc", { kind: "number", min: 0, max: 40 }).ok, false);
+  assert.equal(validateAnswer(key, "41", { kind: "number", min: 0, max: 40 }).ok, false);
+  assert.equal(validateAnswer(key, "7", { kind: "number", min: 0, max: 40 }).value, "7");
+  assert.equal(validateAnswer(key, "x@y", { kind: "email" }).ok, false);
+  assert.equal(validateAnswer(key, "free text", null).value, "free text");
+  assert.equal(validateAnswer(key, "<i>", null).ok, false);
+  assert.equal(cleanMeta({ kind: "evil", min: "x", options: "no" }), null);
+});
+
+test("needs-you form: kind from the worker, label inference, Other, remember, per-kind rejection", async () => {
+  const b = seedBatch({ id: crypto.randomUUID() });
+  const t = seedTask(b, "needs_you");
+  const labels = { email: "Alternate contact", years: "Total years of experience", notice: "What is your notice period?", url: "Portfolio site", reloc: "Are you willing to relocate?" };
+  const rows = [
+    q(t, labels.email, { input_type: "text", kind: "email" }),
+    q(t, labels.years, { input_type: "text", kind: "text" }),
+    q(t, labels.notice),
+    q(t, labels.url, { input_type: "text", kind: "url" }),
+    q(t, labels.reloc),
+    q(t, "Years of Java", { input_type: "number", kind: "number", min: 0, max: 30 }),
+  ];
+  for (const n of rows) db.rows("aa_needs_you").push({ ...n, batch_id: b.id, resolved_at: null });
+  const f = await call("GET", "/api/autoapply/needs-you/form");
+  const by = (l) => f.json.fields.find((x) => x.label === l);
+  assert.equal(by(labels.email).type, "email");
+  assert.equal(by(labels.years).type, "number", "inferred from the label");
+  assert.equal(by(labels.notice).type, "select");
+  assert.equal(by(labels.notice).allow_other, true);
+  assert.equal(by(labels.url).type, "url");
+  assert.equal(by(labels.reloc).type, "yesno");
+  assert.equal(by("Years of Java").max, 30);
+
+  const post = (answers, extra = {}) => call("POST", "/api/autoapply/needs-you/form", { answers, ...extra });
+  assert.equal((await post({ [by(labels.email).id]: "nope" })).status, 400);
+  assert.equal((await post({ [by("Years of Java").id]: "31" })).status, 400);
+  assert.equal((await post({ [by(labels.url).id]: "javascript:alert(1)" })).status, 400);
+  assert.equal((await post({ [by(labels.notice).id]: "<b>" })).status, 400);
+  assert.equal((await post({ [by(labels.years).id]: "-2" })).status, 400);
+  assert.equal((await post({}, { remember: "yes" })).status, 400);
+
+  const ok = await post({ [by(labels.notice).id]: "45 days (negotiable)", [by(labels.email).id]: "a@b.co", [by("Years of Java").id]: "8" }, { remember: false });
+  assert.equal(ok.status, 200, JSON.stringify(ok.json));
+  const row = db.rows("aa_answers").find((r) => r.question_key === learnedKey(labels.notice));
+  assert.equal(row.answer, "45 days (negotiable)", "typed Other accepted");
+  assert.equal(row.meta.kind, "select");
+  assert.equal(row.meta.once, true, "remember=false marks the row once");
+  assert.equal(db.rows("aa_answers").find((r) => r.question_key === learnedKey("Years of Java")).meta.max, 30);
+});
+
+test("PUT /needs-you/:id answer validates by kind; saved answers list / edit / delete", async () => {
+  const b = seedBatch({ id: crypto.randomUUID() });
+  const t = seedTask(b, "needs_you");
+  const item = { ...q(t, "Expected salary in LPA", { input_type: "number", kind: "number", min: 0, max: 500 }), batch_id: b.id, resolved_at: null };
+  db.rows("aa_needs_you").push(item);
+  const bad = await call("POST", `/api/autoapply/needs-you/${item.id}`, { action: "answer", answer: "lots" });
+  assert.equal(bad.status, 400);
+  const over = await call("POST", `/api/autoapply/needs-you/${item.id}`, { action: "answer", answer: "9999" });
+  assert.equal(over.status, 400);
+  const ok = await call("POST", `/api/autoapply/needs-you/${item.id}`, { action: "answer", answer: "24" });
+  assert.equal(ok.status, 200, JSON.stringify(ok.json));
+
+  const list = await call("GET", "/api/autoapply/answers/learned");
+  const mine = list.json.answers.find((a) => a.key === learnedKey("Expected salary in LPA"));
+  assert.ok(mine);
+  assert.equal(mine.kind, "number");
+  assert.equal(mine.label, "Expected salary in LPA");
+  const key = mine.key;
+  assert.equal((await call("PUT", `/api/autoapply/answers/learned/${key}`, { answer: "abc" })).status, 400);
+  assert.equal((await call("PUT", `/api/autoapply/answers/learned/${key}`, { answer: "30" })).status, 200);
+  assert.equal(db.rows("aa_answers").find((r) => r.question_key === key).answer, "30");
+  assert.equal((await call("PUT", "/api/autoapply/answers/learned/fields.phone", { answer: "1" })).status, 404);
+  assert.equal((await call("GET", "/api/autoapply/answers/learned", undefined, "dddddddd-0000-4000-8000-000000000002")).json.answers.length, 0);
+  assert.equal((await call("DELETE", `/api/autoapply/answers/learned/${key}`)).status, 200);
+  assert.equal(db.rows("aa_answers").some((r) => r.question_key === key), false);
+});

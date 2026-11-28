@@ -1,10 +1,14 @@
 import { useEffect, useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { ExternalLink } from 'lucide-react'
 import { EmptyState, ErrorState, LoadingState } from '../../components/shared/states'
 import { GuideNextCta } from '../../components/onboarding/AAProgressGuide'
 import { PageHeader, StatusBanner, Stepper } from '../../components/ui'
 import { useNeedsYouForm, useSaveNeedsYouForm } from '../../lib/useAutoApply'
 import { AALayout, setupLinkFor } from './ui'
+import { FieldError, SelectWithOther } from './inputs'
+import { checkKind } from '../../../lib/autoapply/answerTypes.js'
+import { SCHEMA_BY_KEY, checkAnswer } from '../../../lib/autoapply/setupOptions.js'
 import { safeHref } from './InterviewCard'
 import './needsyou.css'
 
@@ -24,9 +28,26 @@ function JobLine({ job }) {
     )
 }
 
-function Control({ field, value, onChange }) {
+/** Inline check of one field's answer (same rules as the server). null = fine / blank. */
+export function fieldError(field, raw) {
+    const v = String(raw ?? '').trim()
+    if (!v) return null
+    const std = SCHEMA_BY_KEY.get(field.key)
+    if (std) {
+        const r = checkAnswer(std, v)
+        return r.ok ? null : r.message
+    }
+    const kind = field.type === 'radio' ? 'select' : field.type
+    const r = checkKind(kind, v, {
+        min: field.min ?? undefined, max: field.max ?? undefined, options: field.options || [], allowOther: !!field.allow_other,
+        maxLength: field.max_length, pattern: field.pattern || undefined,
+    })
+    return r.ok ? null : r.message
+}
+
+function Control({ field, value, onChange, error }) {
     const id = `ny-f-${field.id}`
-    const common = { id, name: field.id, 'aria-describedby': `${id}-h` }
+    const common = { id, name: field.id, 'aria-describedby': `${id}-h${error ? ` ${id}-e` : ''}`, 'aria-invalid': !!error }
     const opts = field.options || []
     switch (field.type) {
         case 'yesno':
@@ -51,6 +72,10 @@ function Control({ field, value, onChange }) {
                 </div>
             )
         case 'select':
+            if (field.allow_other) {
+                return <SelectWithOther id={id} value={value ?? ''} onChange={onChange} options={opts} invalid={!!error} describedBy={common['aria-describedby']}
+                    check={(t) => fieldError(field, t)} />
+            }
             return (
                 <select {...common} className="input-field provider-select" value={value ?? ''} onChange={(e) => onChange(e.target.value)}>
                     <option value="">Choose…</option>
@@ -71,9 +96,15 @@ function Control({ field, value, onChange }) {
             )
         }
         case 'date':
-            return <input {...common} type="date" className="input-field" value={value ?? ''} onChange={(e) => onChange(e.target.value)} />
+            return <input {...common} type="date" className="input-field" min="1940-01-01" max="2100-12-31" value={value ?? ''} onChange={(e) => onChange(e.target.value)} />
         case 'number':
-            return <input {...common} type="number" min="0" inputMode="decimal" className="input-field" value={value ?? ''} onChange={(e) => onChange(e.target.value)} />
+            return <input {...common} type="number" min={field.min ?? 0} max={field.max ?? undefined} step="any" inputMode="decimal" className="input-field" value={value ?? ''} onChange={(e) => onChange(e.target.value)} />
+        case 'email':
+            return <input {...common} type="email" inputMode="email" autoComplete="email" maxLength={254} className="input-field" value={value ?? ''} placeholder="you@example.com" onChange={(e) => onChange(e.target.value)} />
+        case 'tel':
+            return <input {...common} type="tel" inputMode="tel" autoComplete="tel" maxLength={20} className="input-field" value={value ?? ''} placeholder="+91 98765 43210" onChange={(e) => onChange(e.target.value)} />
+        case 'url':
+            return <input {...common} type="url" inputMode="url" maxLength={300} className="input-field" value={value ?? ''} placeholder="https://" onChange={(e) => onChange(e.target.value)} />
         case 'textarea':
             return <textarea {...common} className="input-field ny-textarea" rows={4} maxLength={field.max_length} value={value ?? ''} onChange={(e) => onChange(e.target.value)} />
         default:
@@ -105,6 +136,8 @@ export default function NeedsYouPage() {
     const [unconf, setUnconf] = useState({})
     const [step, setStep] = useState(1)
     const [saved, setSaved] = useState(false)
+    const [remember, setRemember] = useState(true)   // "Remember for future applications"
+    const [tried, setTried] = useState({})           // screen index -> Continue was pressed
     // reset the form whenever the server sends a different one (after a save, or new items became ready)
     const formKey = JSON.stringify([fields.map((f) => f.id), sites.map((s) => s.id), unconfirmed.map((u) => u.item_id)])
     useEffect(() => {
@@ -116,6 +149,7 @@ export default function NeedsYouPage() {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [formKey])
 
+    const errorOf = (f) => fieldError(f, answers[f.id])
     const retrySites = sites.filter((s) => s.kind !== 'manual')
     const manualSites = sites.filter((s) => s.kind === 'manual')
     const filled = fields.filter((f) => String(answers[f.id] ?? '').trim()).length
@@ -135,7 +169,14 @@ export default function NeedsYouPage() {
 
     function submit() {
         if (save.isPending || !anything) return
-        const body = { answers: {}, sites: {}, manual: {}, unconfirmed: {} }
+        const bad = fields.find((f) => errorOf(f))
+        if (bad) {
+            const idx = Math.floor(fields.indexOf(bad) / FIELDS_PER_SCREEN) + 1
+            setTried((t) => ({ ...t, [idx]: true }))
+            setStep(idx)
+            return
+        }
+        const body = { answers: {}, sites: {}, manual: {}, unconfirmed: {}, remember }
         for (const f of fields) {
             const v = String(answers[f.id] ?? '').trim()
             if (v) body.answers[f.id] = v
@@ -156,10 +197,12 @@ export default function NeedsYouPage() {
             <div className="aa-stack" style={{ gap: 18 }}>
                 {cur.list.map((f) => {
                     const id = `ny-f-${f.id}`
+                    const err = answers[f.id] !== undefined && (tried[k] || String(answers[f.id] ?? '').length > 0) ? errorOf(f) : null
                     return (
                         <div key={f.id} className="aa-field ny-field">
                             <label id={`${id}-l`} htmlFor={id} className="field-label ny-label">{f.label}</label>
-                            <Control field={f} value={answers[f.id]} onChange={(v) => setAnswers((a) => ({ ...a, [f.id]: v }))} />
+                            <Control field={f} value={answers[f.id]} error={err} onChange={(v) => setAnswers((a) => ({ ...a, [f.id]: v }))} />
+                            <FieldError id={`${id}-e`} msg={err} />
                             {f.jobs?.length > 0 && (
                                 <div className="field-hint ny-from">
                                     {f.jobs.slice(0, 2).map((j) => [j.company, j.title].filter(Boolean).join(' · ')).join('; ')}
@@ -173,6 +216,10 @@ export default function NeedsYouPage() {
                         </div>
                     )
                 })}
+                <label className="aa-check">
+                    <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
+                    <span>Remember for future applications. <Link to="/autoapply/answers" style={{ color: 'var(--pop)' }}>Manage saved answers</Link></span>
+                </label>
             </div>
         )
     } else if (cur?.kind === 'site') {
@@ -263,10 +310,13 @@ export default function NeedsYouPage() {
                     ) : (
                         <Stepper section="autoapply" step={k} total={total} title={title} hint={hint}
                             onBack={k > 1 ? () => setStep(k - 1) : undefined}
-                            onNext={() => (last ? submit() : setStep(k + 1))}
+                            onNext={() => {
+                                if (cur?.kind === 'fields' && cur.list.some((f) => errorOf(f))) { setTried((t) => ({ ...t, [k]: true })); return }
+                                if (last) submit(); else setStep(k + 1)
+                            }}
                             canNext={!last || anything} busy={save.isPending}
                             nextLabel={last ? 'Save and retry' : 'Continue'}
-                            error={last && !anything ? 'Answer at least one thing to save.' : null}>
+                            error={cur?.kind === 'fields' && tried[k] && cur.list.some((f) => errorOf(f)) ? 'Fix the highlighted answers to continue.' : last && !anything ? 'Answer at least one thing to save.' : null}>
                             {body}
                         </Stepper>
                     )}

@@ -39,6 +39,7 @@ const AutoApplyAccount = lazy(() => import('./pages/autoapply/AccountPage'))
 const AutoApplyBuy = lazy(() => import('./pages/autoapply/BuyPage'))
 const AutoApplyBatchDetail = lazy(() => import('./pages/autoapply/BatchDetailPage'))
 const AutoApplyNeedsYou = lazy(() => import('./pages/autoapply/NeedsYouPage'))
+const AutoApplySavedAnswers = lazy(() => import('./pages/autoapply/SavedAnswersPage'))
 const AutoApplyInbox = lazy(() => import('./pages/autoapply/InboxPage'))
 const AutoApplyHealth = lazy(() => import('./pages/autoapply/HealthPage'))
 
@@ -205,6 +206,7 @@ export default function App() {
                         <Route path="/autoapply/buy" element={<ProtectedRoute><AutoApplyBuy /></ProtectedRoute>} />
                         <Route path="/autoapply/batches/:id" element={<ProtectedRoute><AutoApplyBatchDetail /></ProtectedRoute>} />
                         <Route path="/autoapply/needs-you" element={<ProtectedRoute><AutoApplyNeedsYou /></ProtectedRoute>} />
+                        <Route path="/autoapply/answers" element={<ProtectedRoute><AutoApplySavedAnswers /></ProtectedRoute>} />
                         <Route path="/autoapply/inbox" element={<ProtectedRoute><AutoApplyInbox /></ProtectedRoute>} />
                         <Route path="/autoapply/admin/health" element={<ProtectedRoute><AutoApplyHealth /></ProtectedRoute>} />
                         <Route path="*" element={<Navigate to="/" replace />} />

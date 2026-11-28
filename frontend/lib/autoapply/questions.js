@@ -7,7 +7,8 @@
  * Learned answers (from needs-you) use keys `q.<sha1(normalised label)[:16]>`.
  */
 import crypto from "node:crypto";
-import { QUESTIONS as SCHEMA, checkAnswer, cleanText, optionsOf, MAX_FREE_LEN, isRequired } from "./setupOptions.js";
+import { QUESTIONS as SCHEMA, checkAnswer, cleanText, optionsOf, MAX_FREE_LEN, isRequired, NOTICE_DAYS, GENDERS, COUNTRIES } from "./setupOptions.js";
+import { checkKind, cleanMeta, inferFromLabel } from "./answerTypes.js";
 
 export const QUESTIONS = SCHEMA;
 export const QUESTION_BY_KEY = new Map(QUESTIONS.map((q) => [q.key, q]));
@@ -43,22 +44,38 @@ export function isRequiredKey(key, answers = {}) {
   return !!q && isRequired(q, answers);
 }
 
+const INFER_LISTS = {
+  notice: NOTICE_DAYS,
+  gender: GENDERS,
+  country: COUNTRIES.map((c) => ({ value: c, label: c })),
+};
+
+/** Kind descriptor for a question label the worker sent without options / kind. */
+export const inferKind = (label) => inferFromLabel(label, INFER_LISTS);
+
+/** The stored meta of a learned answer (kind, options, limits, label), cleaned. */
+export const metaOf = (m) => cleanMeta(m);
+
 /**
  * Validate one answer. Returns { ok: true, value: string|null } (null = delete)
- * or { ok: false, message }.
+ * or { ok: false, message }. `meta` (optional) is the kind descriptor of a learned question
+ * ({kind, options, min, max, allowOther, pattern}); a typed "Other" is accepted under the same validation.
  */
-export function validateAnswer(key, value) {
+export function validateAnswer(key, value, meta = null) {
   if (!isValidKey(key)) return { ok: false, message: `Unknown question key: ${key}` };
   const q = QUESTION_BY_KEY.get(key);
   if (!q) {
-    // learned answer: free text, cleaned and length-limited
+    // learned answer: validated by the kind it was asked as (text when unknown), cleaned and length-limited
     if (value === null || value === undefined) return { ok: true, value: null };
-    if (typeof value !== "string" && typeof value !== "number" && typeof value !== "boolean") {
+    if (typeof value !== "string" && typeof value !== "number" && typeof value !== "boolean" && !Array.isArray(value)) {
       return { ok: false, message: `${key}: answer must be a string or number.` };
     }
-    const v = cleanText(value);
-    if (v.length > MAX_FREE_LEN) return { ok: false, message: `${key}: answer is too long.` };
-    return { ok: true, value: v || null };
+    const m = cleanMeta(meta) || {};
+    const kind = m.kind || "text";
+    const r = checkKind(kind, value, { ...m, allowOther: m.allowOther === true || (m.options && m.options.length > 0 && m.allowOther !== false && kind === "select") });
+    if (!r.ok) return { ok: false, message: `${m.label || "Answer"}: ${r.message}` };
+    if (r.value.length > MAX_FREE_LEN) return { ok: false, message: `${key}: answer is too long.` };
+    return { ok: true, value: r.value || null };
   }
   const r = checkAnswer(q, value);
   if (!r.ok) return { ok: false, message: `${q.label}: ${r.message}` };

@@ -17,7 +17,8 @@
  * '... Month', '... Year') collapse into the one facts.date_of_birth field and every original question key also
  * gets its derived answer (the worker looks answers up by the item's payload.question_key).
  */
-import { publicQuestions, LEARNED_KEY_RE, learnedKey, normaliseLabel, validateAnswer, isValidKey } from "./questions.js";
+import { publicQuestions, LEARNED_KEY_RE, learnedKey, normaliseLabel, validateAnswer, isValidKey, inferKind } from "./questions.js";
+import { cleanMeta } from "./answerTypes.js";
 import { confirmSubmitted, isVerifyItem, notSubmitted } from "./verify.js";
 
 const DAY_MS = 86400000;
@@ -86,8 +87,11 @@ const isYesNoSet = (opts) => opts.length > 0 && opts.every((o) => ["yes", "no"].
 const YES_NO_OPTS = [{ value: "Yes", label: "Yes" }, { value: "No", label: "No" }];
 
 /** The control the worker saw on the real form (payload.input_type), or null to fall back to the heuristics. */
-function controlFromInputType(inputType, options) {
+const FINE_KINDS = ["email", "tel", "url", "number", "date"];
+function controlFromInputType(inputType, options, kind = null) {
   const opts = options.map((o) => ({ value: optValue(o), label: optLabel(o) }));
+  // the worker's DOM kind (input type=email|tel|url|number|date) wins over a plain text control
+  if (FINE_KINDS.includes(kind) && !opts.length && ["text", "number", "date", "textarea", null, undefined].includes(inputType)) return { type: kind, options: [] };
   switch (inputType) {
     case "multiselect":
       return opts.length ? { type: "multiselect", options: opts } : null;
@@ -107,16 +111,21 @@ function controlFromInputType(inputType, options) {
   }
 }
 
-function controlFor(key, label, options, inputType = null) {
+function controlFor(key, label, options, inputType = null, kind = null) {
   const std = stdQuestion(key);
   if (std) {
     const options = Array.isArray(std.options) ? std.options.map((o) => ({ value: optValue(o), label: optLabel(o) })) : [];
     if (std.type === "select" && isYesNoSet(options)) return { type: "yesno", options };
     return { type: ["select", "multiselect", "yesno", "number", "date", "text"].includes(std.type) ? std.type : "text", options };
   }
-  const fromWorker = controlFromInputType(inputType, options);
-  if (fromWorker) return fromWorker;
+  const fromWorker = controlFromInputType(inputType, options, kind);
+  if (fromWorker && !(fromWorker.type === "text" && !options.length && (!kind || kind === "text") && inferKind(label))) return fromWorker;
   const norm = normaliseLabel(label);
+  // nothing from the worker: infer common questions from the label (yes/no, years, notice period, CTC, gender, country...)
+  if (!options.length && (!kind || kind === "text") && (!inputType || inputType === "text" || inputType === "select")) {
+    const g = inferKind(label);
+    if (g) return { type: g.kind, options: g.options || [], min: g.min, max: g.max, allowOther: g.allowOther === true, inferred: true };
+  }
   if (options.length) return { type: isYesNoSet(options) ? "yesno" : "select", options: options.map((o) => ({ value: optValue(o), label: optLabel(o) })) };
   if (YES_NO_Q_RE.test(norm)) return { type: "yesno", options: [{ value: "Yes", label: "Yes" }, { value: "No", label: "No" }] };
   if (/\bdate\b/.test(norm)) return { type: "date", options: [] };
@@ -166,7 +175,9 @@ export function buildForm(items, tasks = new Map(), answers = {}) {
         if (fields.size >= MAX_FIELDS) continue;
         const std = stdQuestion(key);
         const inputType = typeof p.input_type === "string" && !part ? p.input_type : null;
-        const ctl = controlFor(key, label, part ? [] : opts, inputType);
+        const kindIn = typeof p.kind === "string" && !part ? p.kind : null;
+        const ctl = controlFor(key, label, part ? [] : opts, inputType, kindIn);
+        const num = (v) => (v === null || v === undefined || v === "" || !Number.isFinite(Number(v)) ? null : Number(v));
         f = {
           id: key,
           key,
@@ -177,6 +188,11 @@ export function buildForm(items, tasks = new Map(), answers = {}) {
           value: answers[key] ?? null,
           suggestion: p.suggestion ?? null,
           max_length: ctl.type === "textarea" ? TEXTAREA_MAX : TEXT_MAX,
+          min: ctl.min ?? (ctl.type === "number" ? num(p.min) ?? 0 : null),
+          max: ctl.max ?? (ctl.type === "number" ? num(p.max) : null),
+          pattern: typeof p.pattern === "string" && p.pattern.length <= 200 ? p.pattern : null,
+          allow_other: ctl.allowOther === true,
+          inferred: ctl.inferred === true,
           input_type: typeof p.input_type === "string" ? p.input_type : null,
           required: false,
           jobs: [],
@@ -284,12 +300,15 @@ export function parseSubmission(form, body) {
     if (Object.keys(v).length > MAX_ITEMS) throw bad(`Too many entries in ${name}.`);
     return v;
   };
+  if (b.remember !== undefined && typeof b.remember !== "boolean") throw bad("remember must be true or false.");
+  const remember = b.remember !== false;   // "Remember for future applications" defaults on
   const answersIn = obj(b.answers, "answers");
   const sitesIn = obj(b.sites, "sites");
   const manualIn = obj(b.manual, "manual");
   const unconfIn = obj(b.unconfirmed, "unconfirmed");
   const byField = new Map(form.fields.map((f) => [f.id, f]));
   const answers = [];
+  const metas = new Map();
   const derived = [];
   const answeredFields = new Set();
   for (const [id, raw] of Object.entries(answersIn)) {
@@ -300,7 +319,10 @@ export function parseSubmission(form, body) {
     const str = String(raw).trim();
     if (str.length > f.max_length) throw bad(`${f.label}: at most ${f.max_length} characters.`);
     if (!isValidKey(f.key)) throw bad(`Unknown field: ${clip(id, 60)}`);
-    const v = validateAnswer(f.key, str);
+    const learned = !stdQuestion(f.key);
+    const meta = learned ? fieldMeta(f) : null;
+    // a learned question is validated by the kind it was asked as (number / email / tel / url / date / text)
+    const v = validateAnswer(f.key, str, meta);
     if (!v.ok) throw bad(v.message.replace(f.key, f.label));
     let value = v.value;
     if (f.type === "date" && !/^\d{4}-\d{2}-\d{2}$/.test(value)) throw bad(`${f.label}: pick a date.`);
@@ -313,10 +335,12 @@ export function parseSubmission(form, body) {
     if ((f.type === "select" || f.type === "radio" || f.type === "yesno") && f.options.length && !stdQuestion(f.key)) {
       // learned question with choices: the answer must be one of the site's own options (stored in its spelling)
       const hit = f.options.find((o) => normaliseLabel(o.value) === normaliseLabel(value));
-      if (!hit) throw bad(`${f.label}: choose one of the options.`);
-      value = hit.value;
+      if (hit) value = hit.value;
+      else if (!f.allow_other) throw bad(`${f.label}: choose one of the options.`);
+      // allow_other (dropdown inferred from the label): the typed Other value passed validateAnswer above
     }
     answers.push({ key: f.key, value });
+    if (learned) metas.set(f.key, { ...meta, ...(remember ? {} : { once: true }) });
     answeredFields.add(f.id);
     for (const s of f.sources) {
       if (s.key === f.key) continue;
@@ -350,7 +374,18 @@ export function parseSubmission(form, body) {
     if (!["yes", "no"].includes(v)) throw bad("unconfirmed values must be 'yes' or 'no'.");
     unconfirmed.push({ item_id: id, yes: v === "yes" });
   }
-  return { answers, derived, answeredFields, sites, manual, unconfirmed };
+  return { answers, derived, answeredFields, sites, manual, unconfirmed, remember, metas };
+}
+
+/** What a learned answer is stored with (aa_answers.meta): the question and the control it was asked as. */
+export function fieldMeta(f) {
+  const commaOpts = (f.options || []).some((o) => /,/.test(o.value));
+  const kind = commaOpts ? "text" : f.type === "radio" ? "select" : f.type;
+  return cleanMeta({
+    label: f.label, kind, min: f.type === "number" ? f.min : undefined, max: f.type === "number" ? f.max : undefined,
+    options: !commaOpts && f.options && f.options.length ? f.options : undefined, allowOther: f.allow_other === true || undefined,
+    pattern: f.pattern || undefined,
+  });
 }
 
 async function countActive(db, batchId) {
@@ -458,7 +493,12 @@ async function requeueTasks(db, userId, taskIds, now) {
 export async function applySubmission({ db, userId, form, parsed, items, now = new Date() }) {
   const at = now.toISOString();
   const rows = new Map();
-  for (const a of [...parsed.derived, ...parsed.answers]) rows.set(a.key, { user_id: userId, question_key: a.key, answer: a.value, source: "user", updated_at: at });
+  for (const a of [...parsed.derived, ...parsed.answers]) {
+    const row = { user_id: userId, question_key: a.key, answer: a.value, source: "user", updated_at: at };
+    const meta = parsed.metas && parsed.metas.get(a.key);
+    if (meta) row.meta = meta;
+    rows.set(a.key, row);
+  }
   if (rows.size) {
     const { error } = await db.from("aa_answers").upsert([...rows.values()], { onConflict: "user_id,question_key" });
     if (error) throw error;
@@ -664,4 +704,25 @@ export async function expireFinalBatchNeedsYou({ db, now = new Date(), limit = 2
     .select("id");
   if (rErr) throw rErr;
   return { items: (res || []).length, tasks };
+}
+
+/** Kind descriptor for a single needs-you item answered through PUT /needs-you/:id (same rules as the form). */
+export function metaFromItem(item) {
+  const form = buildForm([{ ...item, kind: "question" }], new Map(), {});
+  return form.fields[0] ? { key: form.fields[0].key, field: form.fields[0], meta: fieldMeta(form.fields[0]) } : null;
+}
+
+/** Cron: answers saved with "do not remember" (meta.once) only serve the jobs that asked; drop them after 3 days. */
+export async function purgeOnceAnswers({ db, now = new Date(), maxAgeMs = 3 * DAY_MS }) {
+  const cutoff = new Date(now.getTime() - maxAgeMs).toISOString();
+  const { data, error } = await db.from("aa_answers").select("user_id, question_key, meta, updated_at").lt("updated_at", cutoff).limit(2000);
+  if (error) throw error;
+  let n = 0;
+  for (const r of data || []) {
+    if (!(r.meta && r.meta.once === true) || !LEARNED_KEY_RE.test(String(r.question_key))) continue;
+    const { error: dErr } = await db.from("aa_answers").delete().eq("user_id", r.user_id).eq("question_key", r.question_key);
+    if (dErr) throw dErr;
+    n++;
+  }
+  return n;
 }

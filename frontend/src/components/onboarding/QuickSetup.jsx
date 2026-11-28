@@ -14,6 +14,16 @@ const GOALS = [
 ]
 
 const STEPS = ['About you', 'What you want', 'Done']
+const YOE_OPTIONS = Array.from({ length: 31 }, (_, n) => ({ value: String(n), label: n === 0 ? 'Fresher (0)' : n === 30 ? '30+ years' : n === 1 ? '1 year' : `${n} years` }))
+// same limits as the DB CHECK constraints (sql/59_aa_inputs.sql)
+function textErr(v, label) {
+    const t = v.trim()
+    if (!t) return ''
+    if (/[<>]/.test(t)) return 'Remove < and > characters.'
+    if (t.length < 2) return `The ${label} needs at least 2 characters.`
+    if (!/[\p{L}\p{N}]/u.test(t)) return `Enter a real ${label}.`
+    return ''
+}
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled])'
 
 /**
@@ -86,8 +96,17 @@ export default function QuickSetup({ uid, onFinish }) {
         }
     }
 
+    const posErr = textErr(position, 'role')
+    const coErr = textErr(company, 'company')
+    const yoeErr = yoe !== '' && !(Number.isInteger(Number(yoe)) && Number(yoe) >= 0 && Number(yoe) <= 60) ? 'Pick 0 to 30.' : ''
+    const [tried, setTried] = useState(false)
+
     async function next() {
-        if (step === 0) await saveProfile() // never blocks: a failure only shows a hint
+        if (step === 0) {
+            setTried(true)
+            if (posErr || coErr || yoeErr) return   // inline errors show; Skip for now still works
+            await saveProfile()
+        } // never blocks: a failure only shows a hint
         if (step === 1) writeFlag(goalsKeyFor(uid), JSON.stringify(goals))
         setStep((s) => Math.min(2, s + 1))
     }
@@ -112,20 +131,25 @@ export default function QuickSetup({ uid, onFinish }) {
                         <p className="fr-sub">Helps with referrals and job matches. All optional.</p>
                         <label className="fr-field">
                             <span>Current role</span>
-                            <input className="fr-input" list={listId} value={position} maxLength={120} placeholder="e.g. Business Analyst"
-                                onChange={(e) => setPosition(e.target.value)} autoComplete="off" />
+                            <input className="fr-input" list={listId} value={position} maxLength={120} placeholder="Search or type, e.g. Business Analyst"
+                                aria-invalid={!!(tried && posErr)} onChange={(e) => setPosition(e.target.value)} autoComplete="off" />
                             <datalist id={listId}>{ROLE_SUGGESTIONS.map((r) => <option key={r} value={r} />)}</datalist>
+                            {tried && posErr && <em className="fr-err" role="alert">{posErr}</em>}
                         </label>
                         <div className="fr-row">
                             <label className="fr-field">
                                 <span>Years of experience</span>
-                                <input className="fr-input" type="number" inputMode="numeric" min="0" max="60" step="1" value={yoe}
-                                    placeholder="0" onChange={(e) => setYoe(e.target.value)} />
+                                <select className="fr-input" value={yoe} aria-invalid={!!(tried && yoeErr)} onChange={(e) => setYoe(e.target.value)}>
+                                    <option value="">Choose…</option>
+                                    {YOE_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                                </select>
+                                {tried && yoeErr && <em className="fr-err" role="alert">{yoeErr}</em>}
                             </label>
                             <label className="fr-field">
                                 <span>Company <em>(optional)</em></span>
                                 <input className="fr-input" value={company} maxLength={120} placeholder="Where you work"
-                                    onChange={(e) => setCompany(e.target.value)} autoComplete="organization" />
+                                    aria-invalid={!!(tried && coErr)} onChange={(e) => setCompany(e.target.value)} autoComplete="organization" />
+                                {tried && coErr && <em className="fr-err" role="alert">{coErr}</em>}
                             </label>
                         </div>
                         {saveErr && <p className="fr-err" role="status">{saveErr}</p>}

@@ -7,6 +7,7 @@ import { useAutoApplyMe } from '../../lib/useAutoApply'
 import { AUTO_APPLY } from '../../../config/tiers.js'
 import './autoapply.css'
 import { toast } from '../../lib/toast'
+import { FieldError, ListCombo, validateOrgName } from './inputs'
 
 // ── shared bits for every AutoApply screen ──────────────────────────
 
@@ -243,9 +244,13 @@ export const MUST_MAX_LEN = 80
 export function MustCompaniesInput({ value, onChange, suggestions = [], query, onQuery, disabled, idPrefix = 'must' }) {
     const list = Array.isArray(value) ? value : []
     const full = list.length >= MUST_MAX
+    const [err, setErr] = useState('')
     function add(raw) {
-        const name = String(raw || '').replace(/\s+/g, ' ').trim().slice(0, MUST_MAX_LEN)
-        if (!name || full || list.some((c) => c.toLowerCase() === name.toLowerCase())) { onQuery(''); return }
+        const name = String(raw || '').replace(/\s+/g, ' ').trim()
+        if (!name || full || list.some((c) => c.toLowerCase() === name.toLowerCase())) { onQuery(''); setErr(''); return }
+        const e = validateOrgName(name, { max: MUST_MAX_LEN, label: 'company name' })
+        if (e) { setErr(e); return }
+        setErr('')
         onChange([...list, name])
         onQuery('')
     }
@@ -262,26 +267,15 @@ export function MustCompaniesInput({ value, onChange, suggestions = [], query, o
                     ))}
                 </div>
             )}
-            <div className="aa-row" style={{ gap: 8 }}>
-                <input
-                    id={`${idPrefix}-input`}
-                    className="input-field"
-                    style={{ flex: '1 1 220px', minWidth: 0 }}
-                    list={`${idPrefix}-suggest`}
-                    value={query}
-                    maxLength={MUST_MAX_LEN}
-                    placeholder={full ? `Up to ${MUST_MAX} companies` : 'Type a company, e.g. Stripe'}
-                    disabled={disabled || full}
-                    onChange={(e) => onQuery(e.target.value)}
-                    onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); add(query) } }}
-                    aria-label="Add a must-apply company"
-                />
-                <datalist id={`${idPrefix}-suggest`}>
-                    {suggestions.map((s) => <option key={s} value={s} />)}
-                </datalist>
+            <div className="aa-row" style={{ gap: 8, alignItems: 'flex-start' }}>
+                <div style={{ flex: '1 1 220px', minWidth: 0 }} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); add(query) } }}>
+                    <ListCombo id={`${idPrefix}-input`} value={query} onChange={(v) => { onQuery(v.replace(/,/g, '')); setErr('') }} options={suggestions} maxLength={MUST_MAX_LEN}
+                        placeholder={full ? `Up to ${MUST_MAX} companies` : 'Type a company, e.g. Stripe'} invalid={!!err} describedBy={err ? `${idPrefix}-err` : undefined} />
+                </div>
                 <button type="button" className="aa-btn" onClick={() => add(query)} disabled={disabled || full || !String(query || '').trim()}>Add</button>
             </div>
-            <div className="field-hint">{list.length} / {MUST_MAX} · We apply here first when they have a job that fits.</div>
+            <FieldError id={`${idPrefix}-err`} msg={err} />
+            <div className="field-hint">{list.length} / {MUST_MAX} · We apply here first when they have a job that fits. Not listed? Type it and add it anyway.</div>
         </div>
     )
 }

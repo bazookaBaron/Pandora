@@ -46,6 +46,8 @@ export function normMustCompanies(v) {
     const name = raw.replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim();
     if (!name) continue;
     if (name.length > MUST_COMPANY_MAX_LEN) return { ok: false, message: `Each company name must be ${MUST_COMPANY_MAX_LEN} characters or fewer.` };
+    if (/[<>]/.test(name)) return { ok: false, message: "Company names cannot contain < or >." };
+    if (!/[\p{L}\p{N}]/u.test(name)) return { ok: false, message: "Enter a real company name." };
     const k = name.toLowerCase();
     if (seen.has(k)) continue;
     seen.add(k);

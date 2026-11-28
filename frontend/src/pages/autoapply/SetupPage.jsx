@@ -12,9 +12,11 @@ import NotifyButton from './NotifyButton'
 import { toast } from '../../lib/toast'
 import { ROLE_SUGGESTIONS } from '../../lib/roleSuggestions'
 import {
-    ANYWHERE_IN_INDIA, EMAIL_RE, GROUPS, LOCATION_OPTIONS, MAX_LOCATIONS, MAX_TITLES, MIN_SCORE_LEVELS, SCHEMA_BY_KEY, TITLE_OPTIONS,
+    ANYWHERE_IN_INDIA, DEGREES, EMAIL_RE, GRAD_YEARS, GROUPS, LANGUAGES, LOCATION_OPTIONS, MAX_LOCATIONS, MAX_SKILLS, MAX_TITLES,
+    MIN_SCORE_LEVELS, PROFILE_KEYS, SCHEMA_BY_KEY, SCHOOLS, SKILLS, TITLE_OPTIONS,
     checkAnswer, isRequired, normalisePhone, scoreLevel, validateProfileDraft, validateSetupAnswers,
 } from '../../../lib/autoapply/setupOptions.js'
+import { CompanyChips, CompanyCombo, FieldError, ListCombo, MonthYearInput, SelectWithOther, SkillChips, validateOrgName } from './inputs'
 
 // Setup = one Stepper, 5 screens: Role & experience -> Location -> Resume -> Common questions -> Review.
 // Every Continue saves to the server (PUT /profile, /answers), so progress survives leaving; the step id is
@@ -47,19 +49,91 @@ const labelize = (k) => k.replace(/[_.]/g, ' ').replace(/\b\w/g, (c) => c.toUppe
 /** server 400s carry {error: {fields: {key: message}}} */
 const serverFields = (err) => (err?.body?.error?.fields && typeof err.body.error.fields === 'object' ? err.body.error.fields : null)
 
-function FieldError({ id, msg }) {
-    return msg ? <div id={id} className="aa-err" role="alert">{msg}</div> : null
+const DATE_KEYS = new Set(['start', 'end', 'start_date', 'end_date'])
+const YEAR_KEYS = new Set(['year', 'end_year', 'start_year'])
+const yearOptions = () => GRAD_YEARS().map((o) => o.value)
+
+/** One field of an experience / education entry: month-year pickers, degree + year dropdowns (each with Other), school typeahead. */
+function EntryField({ group, k, i, ik, iv, item, value, errors, onChange }) {
+    const fe = errors[`${k}.${i}.${ik}`]
+    const fid = `draft-${k}-${i}-${ik}`
+    const set = (v) => {
+        const next = value.slice()
+        next[i] = { ...item, [ik]: v }
+        onChange(next)
+    }
+    const desc = fe ? `${fid}-err` : undefined
+    let input
+    if (DATE_KEYS.has(ik)) {
+        const isEnd = ik === 'end' || ik === 'end_date'
+        const legacy = iv && iv !== 'Present' && !/^\d{4}-\d{2}$/.test(iv)
+        input = (
+            <>
+                <MonthYearInput id={fid} value={legacy ? '' : iv || ''} onChange={set} allowPresent={isEnd && group === 'experience'} invalid={!!fe} describedBy={desc} label={labelize(ik)} />
+                {legacy && <div className="field-hint">We read &ldquo;{String(iv).slice(0, 30)}&rdquo;. Pick the month and year to confirm.</div>}
+            </>
+        )
+    } else if (group === 'education' && ik === 'degree') {
+        input = <SelectWithOther id={fid} value={iv || ''} onChange={set} options={DEGREES.map((d) => ({ value: d, label: d }))} invalid={!!fe} describedBy={desc}
+            check={(t) => validateOrgName(t, { min: 2, max: 80, label: 'degree' })} />
+    } else if (group === 'education' && YEAR_KEYS.has(ik)) {
+        const ys = yearOptions()
+        input = (
+            <select id={fid} className="input-field provider-select" value={iv ?? ''} aria-invalid={!!fe} aria-describedby={desc} onChange={(e) => set(e.target.value)}>
+                <option value="">Year</option>
+                {iv && !ys.includes(String(iv)) && <option value={iv}>{iv}</option>}
+                {ys.map((y) => <option key={y} value={y}>{y}</option>)}
+            </select>
+        )
+    } else if (group === 'education' && (ik === 'school' || ik === 'institution')) {
+        input = <ListCombo id={fid} value={iv ?? ''} onChange={set} options={SCHOOLS} maxLength={120} invalid={!!fe} describedBy={desc} placeholder="Search or type your college" />
+    } else if (group === 'experience' && ik === 'company') {
+        input = <CompanyCombo id={fid} value={iv ?? ''} onChange={set} maxLength={120} invalid={!!fe} describedBy={desc} />
+    } else if (group === 'experience' && ik === 'title') {
+        input = <ListCombo id={fid} value={iv ?? ''} onChange={set} options={ROLE_SUGGESTIONS} maxLength={120} invalid={!!fe} describedBy={desc} placeholder="Search or type your title" />
+    } else {
+        input = <input id={fid} className="input-field" value={iv ?? ''} maxLength={ik === 'description' ? 2000 : TEXT_MAX} aria-invalid={!!fe} aria-describedby={desc} onChange={(e) => set(e.target.value)} />
+    }
+    return (
+        <div className={`aa-field${fe ? ' is-invalid' : ''}`}>
+            <label className="field-label" htmlFor={fid}>
+                {labelize(ik)}{group === 'experience' && (ik === 'title' || ik === 'company') && <span className="aa-req" aria-hidden> *</span>}
+            </label>
+            {input}
+            <FieldError id={`${fid}-err`} msg={fe} />
+        </div>
+    )
 }
 
 function DraftField({ k, value, onChange, errors }) {
     const id = `draft-${k}`
     const err = errors[k]
+    if (k === 'skills' && Array.isArray(value)) {
+        const names = value.map((x) => (typeof x === 'string' ? x : x?.name)).filter(Boolean)
+        return (
+            <div className={`aa-field${err ? ' is-invalid' : ''}`}>
+                <span className="field-label" id={`${id}-lab`}>Skills<span className="aa-req" aria-hidden> *</span></span>
+                <SkillChips id={id} values={names} onChange={onChange} options={SKILLS} max={MAX_SKILLS} invalid={!!err} describedBy={err ? `${id}-err` : undefined} />
+                <FieldError id={`${id}-err`} msg={err} />
+            </div>
+        )
+    }
+    if (k === 'languages' && Array.isArray(value)) {
+        const names = value.map((x) => (typeof x === 'string' ? x : x?.name)).filter(Boolean)
+        return (
+            <div className={`aa-field${err ? ' is-invalid' : ''}`}>
+                <span className="field-label" id={`${id}-lab`}>Languages</span>
+                <SkillChips id={id} values={names} onChange={onChange} options={LANGUAGES} max={20} invalid={!!err} describedBy={err ? `${id}-err` : undefined} />
+                <FieldError id={`${id}-err`} msg={err} />
+            </div>
+        )
+    }
     if (Array.isArray(value) && value.every((v) => typeof v !== 'object' || v === null)) {
         return (
             <div className={`aa-field${err ? ' is-invalid' : ''}`}>
-                <label className="field-label" htmlFor={id}>{labelize(k)}{k === 'skills' && <span className="aa-req" aria-hidden> *</span>} <span className="aa-faint">(comma separated)</span></label>
-                <textarea id={id} className="input-field" rows={2} maxLength={4000} value={value.join(', ')} aria-invalid={!!err} aria-describedby={err ? `${id}-err` : undefined}
-                    onChange={(e) => onChange(e.target.value.split(',').map((s) => s.trim().slice(0, 60)).filter(Boolean))} />
+                <label className="field-label" htmlFor={id}>{labelize(k)} <span className="aa-faint">(one per line)</span></label>
+                <textarea id={id} className="input-field" rows={3} maxLength={4000} value={value.join('\n')} aria-invalid={!!err} aria-describedby={err ? `${id}-err` : undefined}
+                    onChange={(e) => onChange(e.target.value.split('\n').map((s) => s.trim().slice(0, 500)).filter(Boolean))} />
                 <FieldError id={`${id}-err`} msg={err} />
             </div>
         )
@@ -72,25 +146,9 @@ function DraftField({ k, value, onChange, errors }) {
                     {value.map((item, i) => (
                         <div key={i} className="aa-card" style={{ padding: 12, background: 'var(--surface)' }}>
                             <div className="aa-grid-2">
-                                {Object.entries(item || {}).filter(([, v]) => typeof v !== 'object' || v === null).map(([ik, iv]) => {
-                                    const fe = errors[`${k}.${i}.${ik}`]
-                                    const fid = `${id}-${i}-${ik}`
-                                    return (
-                                        <div key={ik} className={`aa-field${fe ? ' is-invalid' : ''}`}>
-                                            <label className="field-label" htmlFor={fid}>
-                                                {labelize(ik)}{k === 'experience' && (ik === 'title' || ik === 'company') && <span className="aa-req" aria-hidden> *</span>}
-                                            </label>
-                                            <input id={fid} className="input-field" value={iv ?? ''} maxLength={ik === 'description' ? 2000 : TEXT_MAX}
-                                                aria-invalid={!!fe} aria-describedby={fe ? `${fid}-err` : undefined}
-                                                onChange={(e) => {
-                                                    const next = value.slice()
-                                                    next[i] = { ...item, [ik]: e.target.value }
-                                                    onChange(next)
-                                                }} />
-                                            <FieldError id={`${fid}-err`} msg={fe} />
-                                        </div>
-                                    )
-                                })}
+                                {Object.entries(item || {}).filter(([, v]) => typeof v !== 'object' || v === null).map(([ik, iv]) => (
+                                    <EntryField key={ik} group={k} k={k} i={i} ik={ik} iv={iv} item={item} value={value} errors={errors} onChange={onChange} />
+                                ))}
                             </div>
                         </div>
                     ))}
@@ -181,6 +239,11 @@ function AnswerInput({ q, value, onChange, onBlur, error }) {
         input = <YesNo id={id} value={value} onChange={(v) => { onChange(v); onBlur() }} options={options} invalid={!!error} describedBy={describedBy} />
     } else if (q.type === 'multiselect') {
         input = <MultiPick id={id} value={value} onChange={(v) => { onChange(v); onBlur() }} options={options} max={q.maxItems} joiner={q.joiner} describedBy={describedBy} />
+    } else if (q.type === 'select' && q.allowOther) {
+        input = (
+            <SelectWithOther id={id} value={value ?? ''} onChange={onChange} onBlur={onBlur} options={options} required={req} invalid={!!error} describedBy={describedBy}
+                check={(t) => checkAnswer(q, t).ok ? null : checkAnswer(q, t).message} />
+        )
     } else if (q.type === 'select') {
         input = (
             <select id={id} className="input-field provider-select" value={value ?? ''} onChange={(e) => { onChange(e.target.value); onBlur() }}
@@ -193,6 +256,12 @@ function AnswerInput({ q, value, onChange, onBlur, error }) {
         input = <DmyInput id={id} value={value} onChange={(v) => { onChange(v); if (v) onBlur() }} invalid={!!error} describedBy={describedBy} />
     } else if (q.type === 'date') {
         input = <input id={id} className="input-field" type="date" value={value ?? ''} onChange={(e) => onChange(e.target.value)} onBlur={onBlur} aria-invalid={!!error} aria-describedby={describedBy} />
+    } else if (q.suggest === 'schools') {
+        input = <ListCombo id={id} value={value ?? ''} onChange={onChange} onBlur={onBlur} options={SCHOOLS} maxLength={q.max || 120} placeholder="Search or type your college" invalid={!!error} describedBy={describedBy} />
+    } else if (q.suggest === 'companies') {
+        input = <CompanyCombo id={id} value={value ?? ''} onChange={onChange} onBlur={onBlur} maxLength={q.max || 80} invalid={!!error} describedBy={describedBy} />
+    } else if (q.suggest === 'titles') {
+        input = <ListCombo id={id} value={value ?? ''} onChange={onChange} onBlur={onBlur} options={ROLE_SUGGESTIONS} maxLength={q.max || 80} placeholder="Search or type your job title" invalid={!!error} describedBy={describedBy} />
     } else {
         const isPhone = q.key === 'fields.phone'
         const isUrl = /linkedin|github|website/.test(q.key)
@@ -203,9 +272,7 @@ function AnswerInput({ q, value, onChange, onBlur, error }) {
                     type={isPhone ? 'tel' : isUrl ? 'url' : 'text'} inputMode={isPhone ? 'tel' : q.inputMode || undefined}
                     autoComplete={isPhone ? 'tel' : q.key === 'fields.first_name' ? 'given-name' : q.key === 'fields.last_name' ? 'family-name' : q.key === 'fields.postal_code' ? 'postal-code' : q.key === 'fields.address_line1' ? 'address-line1' : 'off'}
                     maxLength={isPhone ? 20 : q.max || TEXT_MAX} placeholder={q.placeholder}
-                    list={q.suggest === 'titles' ? `${id}-list` : undefined}
                     aria-required={req} aria-invalid={!!error} aria-describedby={describedBy} />
-                {q.suggest === 'titles' && <datalist id={`${id}-list`}>{ROLE_SUGGESTIONS.map((r) => <option key={r} value={r} />)}</datalist>}
             </>
         )
     }
@@ -310,40 +377,6 @@ function LocationPicker({ values, onChange }) {
     )
 }
 
-function ChipInput({ id, label, values, onChange, placeholder, hint, max = 50 }) {
-    const [text, setText] = useState('')
-    function add(raw) {
-        const parts = raw.split(',').map((s) => s.replace(/[<>]/g, '').trim().slice(0, 80)).filter(Boolean)
-        if (!parts.length) return
-        const set = new Set(values.map((v) => v.toLowerCase()))
-        onChange([...values, ...parts.filter((p) => !set.has(p.toLowerCase()))].slice(0, max))
-        setText('')
-    }
-    return (
-        <div className="aa-field">
-            <label className="field-label" htmlFor={id}>{label}</label>
-            <input
-                id={id} className="input-field" value={text} placeholder={placeholder} maxLength={80}
-                onChange={(e) => (e.target.value.endsWith(',') ? add(e.target.value) : setText(e.target.value))}
-                onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); add(text) } }}
-                onBlur={() => add(text)}
-                aria-describedby={`${id}-hint`}
-            />
-            <div id={`${id}-hint`} className="field-hint">{hint || 'Press Enter or comma to add.'}</div>
-            {values.length > 0 && (
-                <div className="aa-chips" style={{ marginTop: 8 }}>
-                    {values.map((v) => (
-                        <span key={v} className="aa-chip">
-                            {v}
-                            <button type="button" aria-label={`Remove ${v}`} onClick={() => onChange(values.filter((x) => x !== v))}>×</button>
-                        </span>
-                    ))}
-                </div>
-            )}
-        </div>
-    )
-}
-
 // saved prefs may hold values from the old free-text inputs: keep only list values (canonical casing)
 const keepListed = (list, options) => (Array.isArray(list) ? list : [])
     .map((v) => options.find((o) => o.value.toLowerCase() === String(v).toLowerCase() || o.label.toLowerCase() === String(v).toLowerCase())?.value)
@@ -393,7 +426,8 @@ function usePrefsForm(me) {
     if (!st.titles.length) errors.titles = 'Pick at least one job title.'
     if (!st.locations.length) errors.locations = 'Pick at least one location.'
     if (employer.length < 2) errors.employer = 'Enter your current or last employer. We never apply there.'
-    else if (employer.length > 80 || /[<>]/.test(employer)) errors.employer = 'At most 80 characters, no < or >.'
+    else errors.employer = validateOrgName(employer, { label: 'employer' }) || undefined
+    if (!errors.employer) delete errors.employer
 
     function submit(keys, onDone) {
         setNote(null)
@@ -432,13 +466,14 @@ function RoleStep({ me, onNext }) {
                 </div>
                 <div className={`aa-field${f.err('employer') ? ' is-invalid' : ''}`}>
                     <label className="field-label" htmlFor="pf-employer">Current or last employer<span className="aa-req" aria-hidden> *</span></label>
-                    <input id="pf-employer" className="input-field" value={f.st.employer} maxLength={80} onChange={(e) => f.edit('employer')(e.target.value)}
-                        placeholder="e.g. Infosys" aria-invalid={!!f.err('employer')} aria-describedby="pf-employer-hint" />
-                    <div id="pf-employer-hint" className="field-hint">We never apply here.</div>
+                    <CompanyCombo id="pf-employer" value={f.st.employer} onChange={f.edit('employer')} maxLength={80} placeholder="Search or type, e.g. Infosys"
+                        invalid={!!f.err('employer')} describedBy={`pf-employer-hint${f.err('employer') ? ' pf-employer-err' : ''}`} />
+                    <div id="pf-employer-hint" className="field-hint">We never apply here. Not in the list? Type it and keep it (Other).</div>
+                    <FieldError id="pf-employer-err" msg={f.err('employer')} />
                 </div>
                 <details className="aa-more">
                     <summary>Block other companies{f.st.blocked.length ? ` (${f.st.blocked.length})` : ''}</summary>
-                    <ChipInput id="pf-blocked" label="Never apply to (optional)" values={f.st.blocked} onChange={f.edit('blocked')} placeholder="Company name" hint="Press Enter or comma to add. Up to 50." />
+                    <CompanyChips id="pf-blocked" label="Never apply to (optional)" values={f.st.blocked} onChange={f.edit('blocked')} max={50} hint="Pick a company or type one and add it anyway. Up to 50." />
                 </details>
             </div>
         </Stepper>
@@ -482,7 +517,7 @@ function ResumeStep({ me, onNext, onBack, draft, setDraft }) {
     // skills and every past job's title + company are what forms ask for; the worker reads them from here
     const withSkills = entries.length && draft.skills === undefined ? { ...draft, skills: [] } : draft
     const errors = entries.length ? validateProfileDraft(withSkills || {}, { strict: true }) : {}
-    const shown = entries.length && draft.skills === undefined ? [...entries, ['skills', []]] : entries
+    const shown = entries.length ? [...entries, ...(draft.skills === undefined ? [['skills', []]] : []), ...(draft.languages === undefined ? [['languages', []]] : [])] : entries
     const nErr = Object.keys(errors).length
 
     function next() {
@@ -490,7 +525,8 @@ function ResumeStep({ me, onNext, onBack, draft, setDraft }) {
         if (!onFile && !entries.length) return
         if (!entries.length) { onNext(); return }
         if (nErr) return
-        save.mutate({ profile: draft }, { onSuccess: () => onNext(), onError: (error) => setNote(error) })
+        const known = Object.fromEntries(Object.entries(draft).filter(([key]) => PROFILE_KEYS.has(key)))
+        save.mutate({ profile: known }, { onSuccess: () => onNext(), onError: (error) => setNote(error) })
     }
 
     const fixMsg = nErr ? `${nErr} item${nErr === 1 ? '' : 's'} to fix in what we read.` : null

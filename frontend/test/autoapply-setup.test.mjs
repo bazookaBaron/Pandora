@@ -92,3 +92,70 @@ test("setup: resume draft needs title + company per job and (strict) a skill", (
   assert.ok(e["experience.0.company"] && e.skills);
   assert.deepEqual(validateProfileDraft({ experience: [{ title: "SDE", company: "Acme" }], skills: ["Go"] }, { strict: true }), {});
 });
+
+// ── input improvements: Other values, 150+ LPA, prefs whitelist, resume draft ──
+import { sanitizeProfileDraft, normaliseMonth, CURRENT_CTC, EXPECTED_CTC } from "../lib/autoapply/setupOptions.js";
+
+test("setup: typed Other values are accepted for allowOther dropdowns under validation", () => {
+  assert.deepEqual(checkAnswer(Q("fields.city"), "Tumakuru"), { ok: true, value: "Tumakuru" });
+  assert.deepEqual(checkAnswer(Q("fields.city"), "bengaluru"), { ok: true, value: "Bengaluru" });
+  assert.equal(checkAnswer(Q("fields.city"), "<b>x</b>").ok, false);
+  assert.equal(checkAnswer(Q("fields.city"), "City123!!").ok, false);
+  assert.equal(checkAnswer(Q("fields.degree"), "B.Voc (Animation)").ok, true);
+  assert.equal(checkAnswer(Q("fields.degree"), "x").ok, false);
+  assert.equal(checkAnswer(Q("facts.education_branch"), "Marine Engineering").ok, true);
+  assert.equal(checkAnswer(Q("facts.how_did_you_hear"), "College placement cell").ok, true);
+  // dropdowns without Other stay strict
+  assert.equal(checkAnswer(Q("facts.notice_period_days"), "Whenever").ok, false);
+  assert.equal(checkAnswer(Q("facts.gender"), "Whenever").ok, false);
+  // free-text typeaheads keep their character rules
+  assert.equal(checkAnswer(Q("fields.school"), "Government College, Pune").ok, true);
+  assert.equal(checkAnswer(Q("fields.school"), "College <script>").ok, false);
+  assert.equal(checkAnswer(Q("fields.current_company"), "AT&T Inc.").ok, true);
+  assert.equal(checkAnswer(Q("fields.current_company"), "Acme @@@").ok, false);
+});
+
+test("setup: CTC has a 150+ LPA choice that validates", () => {
+  for (const list of [CURRENT_CTC, EXPECTED_CTC]) assert.ok(list.some((o) => o.label.endsWith("150+ LPA")));
+  assert.deepEqual(checkAnswer(Q("facts.expected_ctc_lpa"), "200"), { ok: true, value: "200" });
+  assert.equal(checkAnswer(Q("facts.expected_ctc_lpa"), "151").ok, false);
+});
+
+test("prefs: unknown keys rejected unless already saved; whitelist output", () => {
+  const base = { titles: ["Software Engineer"], locations: ["Pune"], min_score: 20 };
+  const r = validatePrefsInput({ ...base, evil: { $ne: 1 }, admin: true });
+  assert.equal(r.errors.evil, "Unknown setting.");
+  assert.equal(r.errors.admin, "Unknown setting.");
+  const saved = validatePrefsInput({ ...base, legacy_key: 1 }, { saved: { legacy_key: 2 } });
+  assert.equal(saved.errors.legacy_key, undefined);
+  assert.equal("legacy_key" in saved.prefs, false, "dropped quietly");
+  assert.deepEqual(Object.keys(validatePrefsInput({ ...base, blocked_companies: ["X"], current_employer: "Y" }).prefs).sort(), ["blocked_companies", "current_employer", "locations", "min_score", "titles"]);
+});
+
+test("resume draft: month/year dates, end >= start, Present, degree, year, skills, languages, unknown keys, < > stripped", () => {
+  const today = new Date("2026-11-24T00:00:00Z");
+  const ok = sanitizeProfileDraft({
+    skills: ["Python", "Rust"], languages: ["English", "Hindi"],
+    experience: [{ title: "Dev <b>", company: "Acme", start: "Aug 2022", end: "Present" }, { title: "Intern", company: "Beta", start: "2021-06", end: "2021-12" }],
+    education: [{ school: "IIT Bombay", degree: "B.Tech / B.E.", end_year: "2022" }],
+  }, { strict: true, today });
+  assert.deepEqual(ok.errors, {});
+  assert.equal(ok.profile.experience[0].start, "2022-08");
+  assert.equal(ok.profile.experience[0].end, "Present");
+  assert.equal(ok.profile.experience[0].title, "Dev b", "angle brackets stripped");
+  assert.equal(normaliseMonth("March 2020"), "2020-03");
+  assert.equal(normaliseMonth("13/2020"), null);
+  const bad = validateProfileDraft({
+    foo: "x", skills: ["x".repeat(61)], languages: ["Klingon 123"],
+    experience: [{ title: "A", company: "B", start: "2023-05", end: "2022-01" }, { title: "A", company: "B", start: "someday" }, { title: "A", company: "B", start: "2090-01" }],
+    education: [{ degree: "x", end_year: "1850" }, { degree: "MBA / PGDM", start_year: "2022", end_year: "2020" }],
+  }, { today });
+  assert.ok(bad.foo && bad.skills && bad.languages);
+  assert.ok(bad["experience.0.end"], "end before start");
+  assert.ok(bad["experience.1.start"], "not a date");
+  assert.ok(bad["experience.2.start"], "future start");
+  assert.ok(bad["education.0.degree"] && bad["education.0.end_year"]);
+  assert.ok(bad["education.1.end_year"], "end year before start year");
+  assert.ok(validateProfileDraft({ skills: [] }, { strict: true }).skills);
+  assert.ok(validateProfileDraft({ education: "x" }).education);
+});
