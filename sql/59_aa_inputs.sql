@@ -18,7 +18,7 @@ BEGIN
   IF to_regclass('public.aa_answers') IS NOT NULL AND NOT EXISTS (
     SELECT 1 FROM pg_constraint WHERE conname = 'aa_answers_answer_sane' AND conrelid = 'public.aa_answers'::regclass) THEN
     ALTER TABLE public.aa_answers
-      ADD CONSTRAINT aa_answers_answer_sane CHECK (char_length(answer) <= 2000 AND answer !~ '[<>]') NOT VALID;
+      ADD CONSTRAINT aa_answers_answer_sane CHECK (char_length(answer) <= 2000) NOT VALID;
   END IF;
 
   IF to_regclass('public.profiles') IS NOT NULL THEN
