@@ -10,7 +10,7 @@
  *   POST /task-assets    {task_id}                         -> {resume: {url, filename}|null, proof: {path, upload_url, token}}
  *   POST /portal-secret  {task_id}                         -> {login_email, password} | {none: true}
  *   POST /portal-account {task_id, login_email, password, status?} -> {ok: true}
- *   POST /heartbeat      {idle, active}                    -> {ok: true, stop}
+ *   POST /heartbeat      {idle, active, reason?, detail?}  -> {ok: true, stop}
  *
  * No session auth, own body parser (16 KB), own rate limits (per IP, and per launch after auth). Every call is
  * logged as one JSON line WITHOUT tokens, DSNs, passwords or signed URLs. Errors: {error: {code, message}}.
@@ -35,6 +35,8 @@ const PORTAL_STATUSES = ["active", "pending_verify", "locked", "user_supplied"];
 // launches the bearer token is accepted for: 'stopping' too, so the worker can see stop=true on its heartbeat and
 // finish its in-flight tasks (proof upload, portal secret) during the drain.
 const AUTH_STATUSES = ["running", "stopping"];
+// reasons a worker may report on /heartbeat (stored in aa_worker_launches.boot_failed_reason)
+const BOOT_REASONS = ["db_unreachable"];
 
 class BrokerError extends Error {
   constructor(status, code, message) {
@@ -344,6 +346,20 @@ export function createWorkerBroker(deps = {}) {
       const { idle, active } = req.body;
       if (typeof idle !== "boolean" || !Number.isInteger(active) || active < 0 || active > 1000) throw bad("idle (bool) and active (int) are required.");
       req._note = `idle=${idle} active=${active}`;
+      // the box says why it is about to exit (worker supervisor, exit 78): aa-control reads boot_failed_reason to
+      // exclude this Vast host (sql/57). First reason wins; detail is "<ErrorClass> host:port", never a secret.
+      const { reason, detail } = req.body;
+      if (reason !== undefined) {
+        if (!BOOT_REASONS.includes(reason)) throw bad("unknown reason.");
+        const d = typeof detail === "string" && /^[\w .:@/\-\[\]]{0,160}$/.test(detail) ? detail.trim() : "";
+        const { error: rErr } = await db
+          .from("aa_worker_launches")
+          .update({ boot_failed_reason: d ? `${reason}: ${d}` : reason })
+          .eq("id", req.launch.id)
+          .is("boot_failed_reason", null);
+        if (rErr) throw rErr;
+        req._note += ` reason=${reason}`;
+      }
       res.json({ ok: true, stop: req.launch.status === "stopping" });
     }),
   );
