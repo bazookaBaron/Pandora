@@ -9,6 +9,7 @@ import {
     useAutoApplyMe, useAutoApplyRealtime, useBatches, useInboxUnread, useInterviews, useNeedsYou, useSupply, useWallet,
 } from '../../lib/useAutoApply'
 import WalletTopUp from './WalletTopUp'
+import { RestartButton } from './RestartBatch'
 import './wallet.css'
 import { splitInterviews } from './InterviewsPanel'
 import {
@@ -112,6 +113,12 @@ function ActivePack({ b, onAddMoney }) {
                 <span>{num(left)} left</span>
                 {b.status === 'waiting_funds' && <button type="button" className="aa-btn" onClick={onAddMoney}>Add money</button>}
             </div>
+            {b.state?.can_restart && (
+                <div className="aa-row" style={{ marginTop: 8 }}>
+                    <span className="aa-muted">{b.state.label}{b.state.why ? `. ${b.state.why}` : ''}</span>
+                    <RestartButton batch={b} />
+                </div>
+            )}
             {live?.message && (
                 <p className="aa-pack-msg is-compact">
                     {busy ? <span className="aa-flow-dot" aria-hidden="true" /> : <Radio size={13} aria-hidden="true" />}
@@ -159,6 +166,8 @@ function RetriggerCard({ b }) {
                 <BatchStatusPill status={b.status} />
                 <span>{num(r.remaining)} left unused, nothing charged for them</span>
             </div>
+            {b.state?.why && <p className="aa-muted" style={{ margin: '6px 0' }}>{b.state.why}</p>}
+            {b.state?.can_restart && <div className="aa-row" style={{ marginBottom: 8 }}><RestartButton batch={b} /></div>}
             <Link to={`/autoapply/buy?${q.toString()}`} className="sys-tone-btn is-block" style={{ '--tone': 'var(--pop)' }}>
                 <RotateCcw size={15} aria-hidden="true" style={{ marginRight: 6 }} />Start again with remaining
             </Link>

@@ -131,6 +131,16 @@ test("bearer auth: missing / wrong token / stopped / expired launch -> 401", asy
   assert.equal((await post("/heartbeat", { idle: true, active: 0 }, auth)).status, 401);
 });
 
+test("heartbeat: a db_unreachable report is stored once as boot_failed_reason; unknown reasons are 400", async () => {
+  const { row, auth } = await bootstrapped();
+  const stored = db.rows("aa_worker_launches").find((r) => r.id === row.id);
+  assert.equal((await post("/heartbeat", { idle: true, active: 0, reason: "nope" }, auth)).status, 400);
+  assert.deepEqual((await post("/heartbeat", { idle: true, active: 0, reason: "db_unreachable", detail: "OperationalError pooler.example.com:5432" }, auth)).body, { ok: true, stop: false });
+  assert.equal(stored.boot_failed_reason, "db_unreachable: OperationalError pooler.example.com:5432");
+  await post("/heartbeat", { idle: true, active: 0, reason: "db_unreachable", detail: "second" }, auth);
+  assert.equal(stored.boot_failed_reason, "db_unreachable: OperationalError pooler.example.com:5432", "first reason wins");
+});
+
 test("task-assets: only for this worker's in-flight task; signed resume + proof upload", async () => {
   const { row, auth } = await bootstrapped();
   const t = { id: crypto.randomUUID(), user_id: U1, tenant_host: "acme.myworkdayjobs.com", status: "running", claimed_by: `${row.worker_id}-2`, lease_until: new Date(Date.now() + 600000).toISOString() };

@@ -289,3 +289,52 @@ export async function notifyWaitingFunds({ db, send, now = new Date() }) {
   }
   return { sent };
 }
+
+/** Reminder pushes while a batch stays in 'waiting_funds': one at 24 h and one at 72 h (sql/58). */
+export const FUNDS_REMINDER_HOURS = [24, 72];
+
+export function fundsReminderPayload(left, hours) {
+  const n = `${left} application${left === 1 ? "" : "s"}`;
+  return {
+    title: hours >= 72 ? "Your batch is still paused" : "Your batch is waiting for money",
+    body: `Add money to your wallet to continue: ${n} left. It resumes by itself after you top up.`,
+    url: "/autoapply",
+    tag: `aa-wallet-remind-${hours}h`,
+  };
+}
+
+/**
+ * Cron (same tick as notifyWaitingFunds): a batch that has been in 'waiting_funds' for 24 h (and again for 72 h)
+ * gets ONE reminder push each. Each slot is claimed first with a conditional update (funds_remind_24h_at /
+ * funds_remind_72h_at IS NULL -> now), so overlapping runs or replicas never push twice; if the cron was down past
+ * 72 h only the 72 h reminder goes out (the 24 h column is stamped too). A status change (a top-up resumes the
+ * batch) clears both columns, see sql/58. The wallet expiry close itself is the scheduler's, unchanged.
+ */
+export async function remindWaitingFunds({ db, send, now = new Date() }) {
+  const { data, error } = await db
+    .from("aa_batches")
+    .select("id, user_id, credits_total, credits_used, state_since, funds_remind_24h_at, funds_remind_72h_at")
+    .eq("status", "waiting_funds")
+    .lte("state_since", new Date(now.getTime() - FUNDS_REMINDER_HOURS[0] * 3600 * 1000).toISOString())
+    .limit(500);
+  if (error) throw error;
+  let sent = 0;
+  for (const b of data || []) {
+    const age = now.getTime() - new Date(b.state_since).getTime();
+    const due = [...FUNDS_REMINDER_HOURS].reverse().find((h) => age >= h * 3600 * 1000);
+    if (!due) continue;
+    const col = due >= 72 ? "funds_remind_72h_at" : "funds_remind_24h_at";
+    if (b[col]) continue;
+    const patch = { [col]: now.toISOString() };
+    if (due >= 72 && !b.funds_remind_24h_at) patch.funds_remind_24h_at = now.toISOString();
+    const { data: won, error: uErr } = await db.from("aa_batches").update(patch).eq("id", b.id).eq("status", "waiting_funds").is(col, null).select("id");
+    if (uErr) throw uErr;
+    if (!won || !won[0]) continue;
+    const { data: prof } = await db.from("aa_profiles").select("alert_prefs").eq("user_id", b.user_id).maybeSingle();
+    const prefs = prof && prof.alert_prefs && typeof prof.alert_prefs === "object" ? prof.alert_prefs : {};
+    const left = Math.max(0, (Number(b.credits_total) || 0) - (Number(b.credits_used) || 0));
+    await send({ db, userId: b.user_id, payload: fundsReminderPayload(left, due), prefs: { push: prefs.push !== false } });
+    sent++;
+  }
+  return { sent };
+}
