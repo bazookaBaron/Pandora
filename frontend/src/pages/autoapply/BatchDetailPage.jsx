@@ -7,6 +7,7 @@ import { HelpChip, PageHeader, Progress, Row, Sheet, SmallTabs, StatusBanner, Ta
 import { CTA, TERMS } from '../../lib/copy'
 import { fetchTaskProof, useAutoApplyRealtime, useBatch, useBatchAction, useCompanySuggest, useSetMustCompanies, useWallet } from '../../lib/useAutoApply'
 import WalletTopUp from './WalletTopUp'
+import { BatchStateLine } from './RestartBatch'
 import {
     AALayout, BatchStatusPill, EmptyArt, InlineConfirm, MustCompaniesInput, fmtDate, num, packTitle, reasonText, rupees, setupLinkFor,
 } from './ui'
@@ -308,6 +309,7 @@ export default function BatchDetailPage() {
                                 <span>{q.data.live.message}</span>
                             </p>
                         )}
+                        <BatchStateLine batch={{ ...batch, state: q.data?.state }} />
                         {!q.data?.live && ['refund_due', 'refunding', 'refunded'].includes(batch.status) && (
                             // fallback only: the live line above already says this in one sentence (with the amount when > 0)
                             <p className="aa-pack-msg">

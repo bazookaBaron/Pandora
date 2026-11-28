@@ -70,7 +70,7 @@ const BATCH_STATUS = {
     waiting_profile: ['Waiting for your profile', 't-warm'],
     waiting_funds: ['Wallet empty', 't-warm'],
     completed: ['Completed', 't-green'],
-    finished_partial: ['Finished', 't-green'],
+    finished_partial: ['Finished early', 't-green'],
     expired: ['Expired', 't-muted'],
     refund_due: ['Refund pending', 't-warm'],
     refunding: ['Refund in progress', 't-warm'],

@@ -517,9 +517,10 @@ const ACTION_DONE = {
     pause: 'Batch paused.',
     resume: 'Batch resumed.',
     cancel: 'Batch stopped. Unused money stays in your wallet.',
+    restart: 'Batch restarted. We are finding jobs again.',
 }
 
-// action: 'approve' | 'pause' | 'resume' | 'cancel'
+// action: 'approve' | 'pause' | 'resume' | 'cancel' | 'restart'
 export function useBatchAction({ meta: metaOverride } = {}) {
     const qc = useQueryClient()
     return useMutation({

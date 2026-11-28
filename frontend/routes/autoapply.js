@@ -26,9 +26,10 @@ import { publicQuestions, validateAnswer, isValidKey, isRequiredKey, learnedKey,
 import { validatePrefsInput, validateProfileDraft, cleanText } from "../lib/autoapply/setupOptions.js";
 import { decryptSecret } from "../lib/autoapply/vault.js";
 import { engineState, liveCounts, liveStatus } from "../lib/autoapply/liveStatus.js";
+import { batchState, restartBatch } from "../lib/autoapply/batchStates.js";
 import { isEligiblePlan, usageFor } from "../lib/autoapply/limits.js";
 import { AAError, createAutoApplyOrder, quoteAutoApplyCoupon, verifyAutoApplyPayment, handleAutoApplyWebhook, expirePendingOrders } from "../lib/autoapply/orders.js";
-import { assertActivePlan, createTopupOrder, handleWalletWebhook, notifyWaitingFunds, retriggerFor, startBatch, verifyTopup, walletSummary } from "../lib/autoapply/wallet.js";
+import { assertActivePlan, createTopupOrder, handleWalletWebhook, notifyWaitingFunds, remindWaitingFunds, retriggerFor, startBatch, verifyTopup, walletSummary } from "../lib/autoapply/wallet.js";
 import { verifyInbound, storeInbound } from "../lib/autoapply/inbound.js";
 import { mailDb as realMailDb } from "../lib/autoapply/mailDb.js";
 import { sendPushForMail, sendPushToUser, vapidConfig, isAllowedPushEndpoint } from "../lib/autoapply/push.js";
@@ -344,6 +345,18 @@ export function createAutoApplyRouter(deps = {}) {
       validate: false,
       handler: (_req, res) =>
         res.status(429).json({ error: { code: "rate_limited", message: "Too many password reveals; try again in an hour." } }),
+    });
+  const restartLimiter =
+    limiters.restart ||
+    rateLimit({
+      windowMs: 60 * 60 * 1000,
+      limit: 10,
+      standardHeaders: true,
+      legacyHeaders: false,
+      keyGenerator: (req) => `aa-restart:${req.user && req.user.id}`,
+      validate: false,
+      handler: (_req, res) =>
+        res.status(429).json({ error: { code: "rate_limited", message: "Too many restarts; try again in an hour." } }),
     });
   const now = deps.now || (() => new Date());
   const vaultKey = deps.vaultKey; // undefined -> AA_VAULT_KEY
@@ -805,7 +818,7 @@ export function createAutoApplyRouter(deps = {}) {
           console.warn("[autoapply/batches] live counts failed:", (tErr && tErr.message) || tErr);
         }
       }
-      for (const b of batches) { const r = retriggerFor(b); if (r) b.retrigger = r; }
+      for (const b of batches) { const r = retriggerFor(b); if (r) b.retrigger = r; b.state = batchState(b); }
       res.json({ batches });
     }),
   );
@@ -875,7 +888,7 @@ export function createAutoApplyRouter(deps = {}) {
         now: now(),
       });
       const { final_counts: _finalCounts, ...batchOut } = batch; // internal retention snapshot, already merged into counts
-      res.json({ batch: batchOut, counts, live, tasks, task_total: taskTotal, offset, has_more: !summaryOnly && offset + rows.length < taskTotal, retrigger: retriggerFor(batch) });
+      res.json({ batch: batchOut, counts, live, tasks, task_total: taskTotal, offset, has_more: !summaryOnly && offset + rows.length < taskTotal, retrigger: retriggerFor(batch), state: batchState(batch) });
     }),
   );
 
@@ -919,6 +932,20 @@ export function createAutoApplyRouter(deps = {}) {
       const inReview = batch.review_until && new Date(batch.review_until).getTime() > now().getTime();
       // a legacy parked cancel (before Cancel became Pause) is simply dropped: resume any time
       res.json({ batch: await updateBatchIf(batch, ["paused"], { status: inReview ? "review" : "running", cancel_requested_at: null }) });
+    }),
+  );
+
+  // Restart a batch that stopped early (finished_partial / waiting_supply / waiting_profile / expired) while it has
+  // credits left: back to 'shortlisting' with a fresh 30-day validity. Wallet batches need an active Pro/Max plan and
+  // a balance of at least one application. Owner only; rate limited (a restart re-runs the whole shortlist).
+  router.post(
+    "/batches/:id/restart",
+    restartLimiter,
+    writeLimiter,
+    wrap("batch/restart", async (req, res) => {
+      const batch = await ownBatch(req.user.id, req.params.id);
+      const updated = await restartBatch({ db, requiresActivePlan, getUserPlan, userId: req.user.id, batch, now: now() });
+      res.json({ batch: updated, state: batchState(updated) });
     }),
   );
 
@@ -1633,7 +1660,14 @@ export async function runWalletFundsNotices(deps = {}) {
   const db = deps.db || supabaseAdmin;
   try {
     const send = deps.send || ((a) => sendPushToUser({ ...a, env: deps.env, webpush: deps.webpush }));
-    return await notifyWaitingFunds({ db, send, now: deps.now });
+    const first = await notifyWaitingFunds({ db, send, now: deps.now });
+    let reminded = { sent: 0 };
+    try {
+      reminded = await remindWaitingFunds({ db, send, now: deps.now });
+    } catch (e) {
+      console.error("[autoapply/wallet] funds reminder:", (e && e.message) || String(e));
+    }
+    return { sent: first.sent + reminded.sent, notified: first.sent, reminded: reminded.sent };
   } catch (e) {
     console.error("[autoapply/wallet] funds notice:", (e && e.message) || String(e));
     return { sent: 0 };
