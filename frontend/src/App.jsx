@@ -19,6 +19,12 @@ import { createMutationCache } from './lib/mutationCache'
 // Phase 1.5: every page component is code-split behind React.lazy so the
 // production entry chunk no longer ships reactflow / monaco / jszip /
 // html-to-image / react-markdown to routes that don't use them.
+// /jobs lives at "/" — keep the query string so shared filter links (?posted=1&ctype=product) survive.
+function JobsRedirect() {
+    const { search, hash } = useLocation()
+    return <Navigate to={{ pathname: '/', search, hash }} replace />
+}
+
 const AuthPage = lazy(() => import('./pages/AuthPage'))
 const HomePage = lazy(() => import('./pages/HomePage'))
 const ProfilePage = lazy(() => import('./pages/ProfilePage'))
@@ -167,7 +173,7 @@ export default function App() {
                             /profile, /subscription/success stay behind auth. */}
                         <Route path="/" element={<JobsPage />} />
                         <Route path="/optimizer" element={<HomePage />} />
-                        <Route path="/jobs" element={<Navigate to="/" replace />} />
+                        <Route path="/jobs" element={<JobsRedirect />} />
                         <Route path="/jobs/company/:slug" element={<JobsCompanyPage />} />
                         <Route path="/profile" element={<ProtectedRoute><ProfilePage /></ProtectedRoute>} />
                         <Route path="/pricing" element={<PricingPage />} />

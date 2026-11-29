@@ -2151,7 +2151,7 @@ function normalizeJob(row, companyNameBySlug, companyTypeBySlug, companyMetaBySl
   if (locationType === "on_site") locationType = "onsite";
   const companyType = companyTypeBySlug
     ? (companyTypeBySlug instanceof Map ? companyTypeBySlug.get(row.company_slug) : companyTypeBySlug[row.company_slug]) || ""
-    : "";
+    : (row.company && row.company.company_type) || "";
   return {
     id: row.id,
     title: String(row.title || (Array.isArray(row.titles) && row.titles[0]) || ""),
@@ -2304,11 +2304,21 @@ const COUNTRY_WEIGHT = { US: 0.3, IN: 0.7 };
 // explicit filter, the weighting below, and (indirectly) the analytics tab.
 async function getCompanyTypeMap() {
   return cached("jobs:company-types", 300000, async () => {
-    const { data, error } = await jobsDb().from("company").select("slug, company_type").limit(20000);
-    if (error) throw error;
+    // PostgREST caps every response at 1000 rows (db-max-rows), and there are
+    // ~16k companies — page through them, or most slugs silently read 'unknown'.
     const map = new Map();
-    for (const row of data || []) {
-      if (row.slug) map.set(row.slug, row.company_type || "unknown");
+    const PAGE = 1000;
+    for (let from = 0; from < 50_000; from += PAGE) {
+      const { data, error } = await jobsDb()
+        .from("company")
+        .select("slug, company_type")
+        .order("slug", { ascending: true })
+        .range(from, from + PAGE - 1);
+      if (error) throw error;
+      for (const row of data || []) {
+        if (row.slug) map.set(row.slug, row.company_type || "unknown");
+      }
+      if (!data || data.length < PAGE) break;
     }
     return map;
   });
@@ -2539,18 +2549,12 @@ app.get("/api/jobs", catalogLimiter, optionalAuth, async (req, res) => {
       // slug list, or to weight the default feed — fetch it once, up front,
       // for both. Left null (and skipped) when neither applies.
       let companyTypeMap = null;
-      if (companyType || willWeight) {
+      if (willWeight) {
         try {
           companyTypeMap = await getCompanyTypeMap();
         } catch {
           companyTypeMap = null; // company_type not ready yet — degrade to unweighted/unfiltered
         }
-      }
-      let companyTypeSlugs = null;
-      if (companyType && companyTypeMap) {
-        companyTypeSlugs = [...companyTypeMap.entries()]
-          .filter(([, t]) => (t || "unknown") === companyType)
-          .map(([s]) => s);
       }
 
       const likeSafe = (s) => s.replace(/[%_,()*]/g, " ");
@@ -2566,7 +2570,11 @@ app.get("/api/jobs", catalogLimiter, optionalAuth, async (req, res) => {
       const build = (withSeniority, rf = rangeFrom, rt = rangeTo) => {
         const cols =
           "id, company_slug, title, location, location_type, employment_type, url, source, first_seen_at, last_seen_at, posted_at, status, country" +
-          (withSeniority ? ", seniority" : "");
+          (withSeniority ? ", seniority" : "") +
+          // Explicit company_type filter: inner-join company via the
+          // job_posting.company_slug FK and filter on it server-side (a slug
+          // IN-list of thousands of companies overflowed the request URL).
+          (companyType ? ", company!inner(company_type)" : "");
         // count=estimated → PostgREST `Prefer: count=estimated`. pageCount is
         // now approximate (fast planner estimate, not an exact scan).
         let q = jobsDb()
@@ -2600,15 +2608,7 @@ app.get("/api/jobs", catalogLimiter, optionalAuth, async (req, res) => {
         // explicit `country` pick narrows further; otherwise both are in play
         // and the weighted merge below softly favors India (~70%) / US (~30%).
         q = countryFilter ? q.eq("country", countryFilter) : q.in("country", COUNTRIES);
-        // company_type isn't a job_posting column — resolved to a slug list
-        // up front. An empty match list still needs a filter that returns zero
-        // rows rather than skipping the filter entirely.
-        if (companyTypeSlugs) {
-          // company_slug is always `^[a-z0-9][a-z0-9-]{0,199}$` (see
-          // JOBS_COMPANY_SLUG_RE) — an underscore never occurs in a real slug,
-          // so this sentinel is a safe "match nothing" value.
-          q = companyTypeSlugs.length ? q.in("company_slug", companyTypeSlugs) : q.eq("company_slug", "__no_company_type_match__");
-        }
+        if (companyType) q = q.eq("company.company_type", companyType);
         return q;
       };
 
