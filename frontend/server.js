@@ -2579,7 +2579,9 @@ app.get("/api/jobs", catalogLimiter, optionalAuth, async (req, res) => {
         // now approximate (fast planner estimate, not an exact scan).
         let q = jobsDb()
           .from(JOBS_TABLE)
-          .select(cols, { count: "estimated" })
+          // The planner estimate is far off across the company join (product
+          // read 537 of ~4k), so filtered-by-company-type counts are exact.
+          .select(cols, { count: companyType ? "exact" : "estimated" })
           .eq("status", "open")
           .gte("posted_at", jobsMaxAgeISO()) // board only serves jobs actually posted ≤ N days ago
           .range(rf, rt);
