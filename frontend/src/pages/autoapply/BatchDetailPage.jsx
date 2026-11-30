@@ -201,7 +201,8 @@ export default function BatchDetailPage() {
     const q = useBatch(id, { live })
     const batch = q.data?.batch
     const allTasks = q.data?.tasks
-    const needTasks = useMemo(() => (allTasks || []).filter((t) => t.status === 'needs_you'), [allTasks])
+    // 'did it go through?' tasks are settled automatically from the inbox, never asked
+    const needTasks = useMemo(() => (allTasks || []).filter((t) => t.status === 'needs_you' && t.reason_code !== 'verify_submission'), [allTasks])
     const appliedTasks = useMemo(() => (allTasks || []).filter((t) => t.status === 'applied'), [allTasks])
     const skippedTasks = useMemo(() => (allTasks || []).filter((t) => SKIPPED.includes(t.status)), [allTasks])
     const notApplied = q.data?.live?.buckets?.not_applied || 0

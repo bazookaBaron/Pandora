@@ -127,7 +127,7 @@ function seedTask(b, status, extra = {}) {
   return t;
 }
 
-test("needs-you accumulates silently while the batch works, then shows as ONE form; Save answers + re-queues", async () => {
+test("needs-you shows at once (even while the batch works) as ONE deduped form; Save answers + re-queues", async () => {
   const b = seedBatch();
   const ta = seedTask(b, "needs_you");
   const tb = seedTask(b, "needs_you");
@@ -140,9 +140,8 @@ test("needs-you accumulates silently while the batch works, then shows as ONE fo
 
   let f = await call("GET", "/api/autoapply/needs-you/form");
   assert.equal(f.status, 200);
-  assert.equal(f.json.fields.length, 0, "hidden while the batch still has work queued");
-  assert.equal(f.json.accumulating, 3);
-  assert.equal((await call("GET", "/api/autoapply/needs-you")).json.items.length, 0);
+  assert.equal(f.json.fields.length, 2, "shown while the batch still has work queued (the count on the batch page must match)");
+  assert.equal((await call("GET", "/api/autoapply/needs-you")).json.items.length, 3);
 
   busy.status = "applied";
   f = await call("GET", "/api/autoapply/needs-you/form");

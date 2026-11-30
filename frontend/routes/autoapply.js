@@ -1184,8 +1184,8 @@ export function createAutoApplyRouter(deps = {}) {
   router.get(
     "/needs-you",
     wrap("needs-you", async (req, res) => {
-      const all = req.query.all === "1";
-      const { items: ready, tasks: byId, accumulating } = await readyItems({ db, userId: req.user.id, now: now(), all });
+      // questions show as soon as they come in (no holding back until the batch is idle)
+      const { items: ready, tasks: byId, accumulating } = await readyItems({ db, userId: req.user.id, now: now(), all: true });
       const items = [...ready].reverse().slice(0, 200); // newest first, as before
       // unique_count: what the user actually has to answer (the same question asked by 5 jobs counts once), for banners
       const uf = buildForm(ready, byId, {});
@@ -1217,7 +1217,7 @@ export function createAutoApplyRouter(deps = {}) {
   //   POST /needs-you/form   { answers: {fieldId: value}, sites: {siteId: 'done'}, manual: {itemId: 'applied'|'skip'},
   //                            unconfirmed: {itemId: 'yes'|'no'} } -> { result, ...the form rebuilt }
   const loadNeedsYouForm = async (uid) => {
-    const { items, tasks, accumulating } = await readyItems({ db, userId: uid, now: now() });
+    const { items, tasks, accumulating } = await readyItems({ db, userId: uid, now: now(), all: true });
     const answers = await getAnswers(uid);
     return { items, accumulating, form: buildForm(items, tasks, answers || {}) };
   };
