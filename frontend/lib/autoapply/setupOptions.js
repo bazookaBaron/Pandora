@@ -14,6 +14,7 @@
  * years, LPA), yes/no as 'yes'/'no', dates as YYYY-MM-DD, country codes comma separated.
  */
 import { ROLE_SUGGESTIONS } from "../../src/lib/roleSuggestions.js";
+import { BRANCHES_ALL, COMPANIES_ALL, DEGREES_ALL, INDIAN_CITIES_ALL, SCHOOLS_ALL, SKILLS_ALL } from "./setupData.js";
 
 const o = (value, label = value) => ({ value: String(value), label });
 const opts = (list) => list.map((x) => (Array.isArray(x) ? o(x[0], x[1]) : o(x)));
@@ -21,22 +22,13 @@ const opts = (list) => list.map((x) => (Array.isArray(x) ? o(x[0], x[1]) : o(x))
 // ── option lists ──────────────────────────────────────────────────────────
 export const YES_NO = opts([["yes", "Yes"], ["no", "No"]]);
 
-export const INDIAN_CITIES = [
-  "Bengaluru", "Hyderabad", "Pune", "Chennai", "Mumbai", "Navi Mumbai", "Thane", "Delhi", "New Delhi", "Gurugram",
-  "Noida", "Greater Noida", "Faridabad", "Ghaziabad", "Kolkata", "Ahmedabad", "Gandhinagar", "Vadodara", "Surat",
-  "Jaipur", "Chandigarh", "Mohali", "Indore", "Bhopal", "Nagpur", "Nashik", "Lucknow", "Kanpur", "Coimbatore",
-  "Kochi", "Thiruvananthapuram", "Mysuru", "Mangaluru", "Visakhapatnam", "Vijayawada", "Bhubaneswar", "Patna",
-  "Ranchi", "Guwahati", "Dehradun", "Goa", "Madurai", "Tiruchirappalli", "Raipur", "Ludhiana", "Amritsar",
-  "Jammu", "Srinagar", "Varanasi", "Agra", "Hubballi", "Belagavi", "Puducherry", "Siliguri", "Jodhpur", "Udaipur",
-];
+export const INDIAN_CITIES = INDIAN_CITIES_ALL;
 // "Pan India" (shown as Anywhere in India) is in the matcher's ANYWHERE set (cloud_hunter/saas/matching.py).
 export const ANYWHERE_IN_INDIA = "Pan India";
 export const LOCATION_OPTIONS = [
   o(ANYWHERE_IN_INDIA, "Anywhere in India"),
   o("Remote", "Remote"),
-  ...["Bengaluru", "Hyderabad", "Pune", "Chennai", "Mumbai", "Delhi", "Gurugram", "Noida", "Kolkata", "Ahmedabad",
-    "Jaipur", "Chandigarh", "Kochi", "Coimbatore", "Indore", "Thiruvananthapuram", "Bhubaneswar", "Nagpur",
-    "Lucknow", "Visakhapatnam", "Vadodara", "Mysuru", "Mangaluru", "Goa"].map((c) => o(c)),
+  ...INDIAN_CITIES.map((c) => o(c)),
 ];
 export const MAX_LOCATIONS = 10;
 export const MAX_TITLES = 5;
@@ -60,14 +52,8 @@ export const NATIONALITIES = opts([["indian", "Indian"], ["american", "American"
   ["canadian", "Canadian"], ["australian", "Australian"], ["nepali", "Nepali"], ["bangladeshi", "Bangladeshi"],
   ["sri_lankan", "Sri Lankan"], ["other", "Other"]]);
 
-export const DEGREES = ["B.Tech / B.E.", "B.Sc", "BCA", "B.Com", "BBA / BBM", "BA", "B.Arch", "B.Des", "B.Pharm",
-  "MBBS", "LLB", "M.Tech / M.E.", "M.Sc", "MCA", "MBA / PGDM", "M.Com", "MA", "M.Des", "M.Pharm", "LLM", "CA",
-  "CS", "CMA", "PhD", "Diploma", "12th / Higher Secondary", "Other"];
-export const BRANCHES = ["Computer Science", "Information Technology", "Electronics and Communication",
-  "Electrical", "Electrical and Electronics", "Mechanical", "Civil", "Chemical", "Instrumentation",
-  "Biotechnology", "Aerospace", "Data Science / AI", "Mathematics", "Statistics", "Physics", "Chemistry",
-  "Commerce", "Economics", "Finance", "Marketing", "Human Resources", "Operations", "Business Administration",
-  "Design", "Law", "Pharmacy", "Medicine", "Arts / Humanities", "Other"];
+export const DEGREES = DEGREES_ALL;
+export const BRANCHES = BRANCHES_ALL;
 export const HIGHEST_DEGREE = opts([["high_school", "High school (12th)"], ["diploma", "Diploma"],
   ["bachelor", "Bachelor's"], ["master", "Master's"], ["phd", "PhD"], ["other", "Other"]]);
 
@@ -95,23 +81,9 @@ export const DISABILITY = opts([["no", "No"], ["yes", "Yes"], ["decline", "Prefe
 export const VETERAN = opts([["no", "No, not a veteran"], ["yes", "Yes"], ["decline", "Prefer not to say"]]);
 
 export const MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
-export const SKILLS = ["JavaScript", "TypeScript", "Python", "Java", "C", "C++", "C#", "Go", "Rust", "Kotlin", "Swift", "PHP", "Ruby", "Scala", "SQL",
-  "React", "Angular", "Vue.js", "Next.js", "Node.js", "Express", "Spring Boot", "Django", "Flask", "FastAPI", ".NET", "HTML", "CSS", "Tailwind CSS",
-  "REST APIs", "GraphQL", "Microservices", "System Design", "Data Structures", "Algorithms", "OOP", "Git", "Linux", "Docker", "Kubernetes", "AWS",
-  "Azure", "GCP", "Terraform", "CI/CD", "Jenkins", "MongoDB", "PostgreSQL", "MySQL", "Redis", "Kafka", "Elasticsearch", "Spark", "Hadoop", "Airflow",
-  "Machine Learning", "Deep Learning", "NLP", "Generative AI", "TensorFlow", "PyTorch", "Pandas", "NumPy", "Data Analysis", "Power BI", "Tableau", "Excel",
-  "Android", "iOS", "Flutter", "React Native", "Selenium", "Manual Testing", "Test Automation", "Cypress", "Cybersecurity", "Networking", "DevOps",
-  "Product Management", "Agile", "Scrum", "Jira", "Figma", "UI/UX Design", "Digital Marketing", "SEO", "Content Writing", "Sales", "Customer Support",
-  "Communication", "Leadership", "Project Management", "Business Analysis", "Accounting", "Tally", "Recruitment", "Operations"];
-export const SCHOOLS = ["IIT Bombay", "IIT Delhi", "IIT Madras", "IIT Kanpur", "IIT Kharagpur", "IIT Roorkee", "IIT Guwahati", "IIT Hyderabad", "IISc Bangalore",
-  "NIT Trichy", "NIT Warangal", "NIT Surathkal", "NIT Rourkela", "BITS Pilani", "IIIT Hyderabad", "IIIT Bangalore", "IIIT Delhi", "VIT Vellore", "SRM Institute of Science and Technology",
-  "Manipal Institute of Technology", "Anna University", "Delhi University", "Jadavpur University", "Savitribai Phule Pune University", "University of Mumbai",
-  "Osmania University", "JNTU Hyderabad", "VTU Belagavi", "Amity University", "Lovely Professional University", "Chandigarh University", "Thapar Institute of Engineering and Technology",
-  "PSG College of Technology", "College of Engineering Pune", "Delhi Technological University", "NSUT Delhi", "BMS College of Engineering", "RV College of Engineering",
-  "Symbiosis International University", "Christ University", "St. Xavier's College", "Presidency University", "IIM Ahmedabad", "IIM Bangalore", "IIM Calcutta", "XLRI Jamshedpur", "ISB Hyderabad"];
-export const COMPANIES_COMMON = ["Tata Consultancy Services", "Infosys", "Wipro", "HCLTech", "Tech Mahindra", "Cognizant", "Accenture", "Capgemini", "IBM", "Deloitte",
-  "Amazon", "Microsoft", "Google", "Flipkart", "Paytm", "Zomato", "Swiggy", "Razorpay", "Freshworks", "Zoho", "Oracle", "SAP", "Adobe", "Cisco", "Intel", "Samsung",
-  "LTIMindtree", "Mphasis", "Hexaware", "Persistent Systems", "Genpact", "EY", "PwC", "KPMG", "HDFC Bank", "ICICI Bank", "Reliance"];
+export const SKILLS = SKILLS_ALL;
+export const SCHOOLS = SCHOOLS_ALL;
+export const COMPANIES_COMMON = COMPANIES_ALL;
 export const MAX_SKILLS = 80;
 
 export const MIN_SCORE_LEVELS = [

@@ -378,7 +378,8 @@ export default function PricingPage() {
         try {
             const r = await apiFetch('/api/payments/coupon', { json: { code, billingPeriod: billing } })
             refetch()
-            setCouponMsg({ ok: true, text: `${r.plan === 'max' ? 'Max' : 'Pro'} plan is active until ${fmtDate(r.current_period_end)}.` })
+            const credit = r.credited_paise ? ` ₹${Math.round(r.credited_paise / 100).toLocaleString('en-IN')} added to your Auto Apply wallet.` : ''
+            setCouponMsg({ ok: true, text: `${r.plan === 'max' ? 'Max' : 'Pro'} plan is active until ${fmtDate(r.current_period_end)}.${credit}` })
         } catch (err) {
             setCouponMsg({ ok: false, text: err?.body?.message || err?.message || 'Could not apply the coupon.' })
         } finally {
@@ -438,7 +439,7 @@ export default function PricingPage() {
                 {note && <ErrorState compact title="Checkout" message={note} />}
 
                 <div className="pt-links">
-                    <button type="button" className="pt-link" onClick={() => setSheet('coupon')}>Have a code?</button>
+                    <button type="button" className="pt-link" onClick={() => setSheet('coupon')}>Have a coupon code?</button>
                 </div>
 
                 <CompareTable />
