@@ -44,6 +44,7 @@ import { healthSummary, isAdminUser } from "../lib/autoapply/health.js";
 import { sendInterviewReminders } from "../lib/autoapply/reminders.js";
 import { extractText, draftFromText, maybeEnrichWithAi } from "../lib/autoapply/resumeParse.js";
 import { isVerifyItem, confirmSubmitted, notSubmitted } from "../lib/autoapply/verify.js";
+import { autoResolveVerify } from "../lib/autoapply/verifyAuto.js";
 import { readyItems, buildForm, publicForm, parseSubmission, applySubmission, notifyReadyNeedsYou, expireFinalBatchNeedsYou, metaFromItem, purgeOnceAnswers } from "../lib/autoapply/needsYouForm.js";
 
 export { AAError, handleAutoApplyWebhook, handleWalletWebhook };
@@ -696,8 +697,9 @@ export function createAutoApplyRouter(deps = {}) {
       if (!["service", "product"].includes(kind)) throw bad("kind must be 'service' or 'product'.");
       const wd = req.query.window_days === undefined ? AUTO_APPLY.window_days_default : Number(req.query.window_days);
       if (!Number.isInteger(wd) || wd < 1 || wd > AUTO_APPLY.window_days_max) throw bad(`window_days must be 1..${AUTO_APPLY.window_days_max}.`);
-      const sizes = Object.keys(AUTO_APPLY.packs[kind] || {}).map(Number);
-      const pack = req.query.pack === undefined ? Math.min(...sizes) : Number(req.query.pack);
+      // wallet batch sizes (25 / 50 / 100) plus the retired pack sizes, so every size the Start page offers counts
+      const sizes = [...new Set([...((AUTO_APPLY.wallet && AUTO_APPLY.wallet.batch_sizes) || []), ...Object.keys(AUTO_APPLY.packs[kind] || {}).map(Number)])];
+      const pack = req.query.pack === undefined ? (sizes.includes(50) ? 50 : Math.min(...sizes)) : Number(req.query.pack);
       if (!sizes.includes(pack)) throw bad(`pack must be one of ${sizes.join(", ")}.`);
       const [prof, answers] = await Promise.all([getProfile(req.user.id), getAnswers(req.user.id)]);
       const prefs = (prof && prof.prefs) || {};
@@ -767,7 +769,7 @@ export function createAutoApplyRouter(deps = {}) {
         widened_window_days: reached.windowDays,
         capped: rows.length >= SUPPLY_MAX_ROWS,
         by_ats,
-        sample: jobs.slice(0, 5).map(({ company, title, location, posted_at }) => ({ company, title, location, posted_at })),
+        sample: jobs.slice(0, 25).map(({ company, title, location, posted_at }) => ({ company, title, location, posted_at })),
       };
       supplyCache.set(cacheKey, out, now().getTime());
       res.json(out);
@@ -1717,6 +1719,12 @@ export function runAutoApplyRefunds(deps = {}) {
 /** Every 15 min: needs-you hygiene for final batches, then at most ONE "a few details needed" push per batch. */
 export async function runWalletFundsNotices(deps = {}) {
   const db = deps.db || supabaseAdmin;
+  try {
+    // "did it go through?" is never asked: settled from the user's inbox, else not charged and not retried
+    out.verified = await autoResolveVerify({ db, mailDb: deps.mailDb || (deps.db ? deps.db : realMailDb), now });
+  } catch (e) {
+    console.error("[autoapply/needs-you] verify:", (e && e.message) || String(e));
+  }
   try {
     const send = deps.send || ((a) => sendPushToUser({ ...a, env: deps.env, webpush: deps.webpush }));
     const first = await notifyWaitingFunds({ db, send, now: deps.now });

@@ -177,7 +177,7 @@ test("needs-you accumulates silently while the batch works, then shows as ONE fo
   assert.equal(s2.json.fields.length, 0);
 });
 
-test("needs-you form: verify-email site retries its jobs; manual 'applied' skips with no credit; unconfirmed yes/no", async () => {
+test("needs-you form: verify-email site retries its jobs; manual 'applied' skips with no credit; 'did it go through?' is never asked but settled from the inbox", async () => {
   const b = seedBatch({ status: "waiting_supply" });
   const ta = seedTask(b, "needs_you");
   const tb = seedTask(b, "needs_you");
@@ -197,15 +197,27 @@ test("needs-you form: verify-email site retries its jobs; manual 'applied' skips
   const r = await call("POST", "/api/autoapply/needs-you/form", {
     sites: { [site.id]: "done" },
     manual: { [items[1].id]: "applied" },
-    unconfirmed: { [items[2].id]: "yes", [items[3].id]: "no" },
   });
+  assert.deepEqual(f.json.unconfirmed, [], "never asked");
   assert.equal(r.status, 200, JSON.stringify(r.json));
   assert.equal(ta.status, "queued");
   assert.equal(tb.status, "skipped");
   assert.equal(tb.reason_code, "done_by_user");
+  assert.equal(tc.status, "needs_you");
+  // cron: a receipt mail from tc's company confirms it (one credit); td has none and, after the grace, is skipped
+  tc.company = "Lyzr";
+  td.company = "Certa";
+  db.rows("aa_mail_events").push({ id: crypto.randomUUID(), user_id: U, category: "received", sender: "no-reply@lyzr.ai", subject: "Thanks for applying", received_at: new Date().toISOString() });
+  const early = await autoResolveVerify({ db, now: new Date() });
+  assert.equal(early.confirmed, 1);
+  assert.equal(early.waiting, 1);
   assert.equal(tc.status, "applied");
   assert.equal(db.rows("aa_batches").find((x) => x.id === b.id).credits_used, used + 1, "confirmed one = one credit");
-  assert.equal(td.status, "queued", "not submitted: retried while credits are left");
+  const late = await autoResolveVerify({ db, now: new Date(Date.now() + 49 * 3600 * 1000) });
+  assert.equal(late.skipped, 1);
+  assert.equal(td.status, "skipped", "no receipt: not retried (no duplicate application) and not charged");
+  assert.equal(td.reason_code, "unverified_submission");
+  assert.equal(db.rows("aa_batches").find((x) => x.id === b.id).credits_used, used + 1);
   assert.ok(items.every((i) => db.rows("aa_needs_you").find((n) => n.id === i.id).resolved_at));
 });
 
@@ -404,6 +416,7 @@ test("buildForm: payload.input_type picks the control; repeats across jobs count
 // ── kind-aware answers (lib/autoapply/answerTypes.js) ──────────────────────
 import { checkKind, normaliseTel, cleanMeta, inferFromLabel } from "../lib/autoapply/answerTypes.js";
 import { validateAnswer } from "../lib/autoapply/questions.js";
+import { autoResolveVerify } from "../lib/autoapply/verifyAuto.js";
 
 test("answerTypes: number min/max/finite, email, tel, url, date, text length per kind", () => {
   assert.equal(checkKind("number", "12", { min: 0, max: 60 }).value, "12");

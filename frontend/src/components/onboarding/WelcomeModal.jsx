@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import './welcome.css'
+import { lockScroll, unlockScroll } from '../../lib/scrollLock'
 
 const AUTOAPPLY_ON = import.meta.env.VITE_AUTOAPPLY === '1'
 
@@ -49,10 +50,9 @@ export default function WelcomeModal({ onClose }) {
     // focus management: remember the opener, focus the heading of each card, restore on close
     useEffect(() => {
         const opener = document.activeElement
-        const prevOverflow = document.body.style.overflow
-        document.body.style.overflow = 'hidden'
+        lockScroll()
         return () => {
-            document.body.style.overflow = prevOverflow
+            unlockScroll()
             if (opener && typeof opener.focus === 'function') {
                 try { opener.focus() } catch { /* opener gone */ }
             }

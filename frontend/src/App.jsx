@@ -10,6 +10,7 @@ import SessionExpiredBanner from './components/shared/SessionExpiredBanner'
 import FirstRunHost from './components/onboarding/FirstRunHost'
 import FirstVisitPicker from './components/onboarding/FirstVisitPicker'
 import BottomNav from './components/ui/BottomNav'
+import { resetScrollLockIfIdle } from './lib/scrollLock'
 import { useAnswersNeededCount } from './lib/useAutoApply'
 import { AUTOAPPLY_ENABLED } from './lib/sections'
 import { usePlanChangeRefetch } from './lib/useEntitlements'
@@ -100,6 +101,7 @@ if (typeof window !== 'undefined' && 'scrollRestoration' in window.history) {
 function ScrollToTop() {
     const { pathname, hash } = useLocation()
     useEffect(() => {
+        resetScrollLockIfIdle()
         if (hash) return
         window.scrollTo(0, 0)
         document.documentElement.scrollTop = 0

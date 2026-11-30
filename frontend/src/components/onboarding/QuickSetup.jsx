@@ -3,6 +3,7 @@ import { supabase } from '../../lib/supabase'
 import { goalsKeyFor, writeFlag } from './storage'
 import { ROLE_SUGGESTIONS } from '../../lib/roleSuggestions'
 import './firstrun.css'
+import { lockScroll, unlockScroll } from '../../lib/scrollLock'
 
 const AUTOAPPLY_ON = import.meta.env.VITE_AUTOAPPLY === '1'
 
@@ -47,10 +48,9 @@ export default function QuickSetup({ uid, onFinish }) {
 
     useEffect(() => {
         const opener = document.activeElement
-        const prev = document.body.style.overflow
-        document.body.style.overflow = 'hidden'
+        lockScroll()
         return () => {
-            document.body.style.overflow = prev
+            unlockScroll()
             try { opener?.focus?.() } catch { /* gone */ }
         }
     }, [])

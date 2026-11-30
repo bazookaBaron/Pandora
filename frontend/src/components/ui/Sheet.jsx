@@ -1,24 +1,9 @@
 import { useEffect, useId, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { X } from 'lucide-react'
+import { lockScroll, unlockScroll } from '../../lib/scrollLock'
 
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
-
-// Body scroll lock shared by every open sheet (nested sheets keep the lock).
-let locks = 0
-let savedOverflow = ''
-function lockScroll() {
-    if (locks++ === 0) {
-        savedOverflow = document.body.style.overflow
-        document.body.style.overflow = 'hidden'
-    }
-}
-function unlockScroll() {
-    if (--locks <= 0) {
-        locks = 0
-        document.body.style.overflow = savedOverflow
-    }
-}
 
 /**
  * Bottom sheet on phones (full width, slides up), centred dialog from 768px.

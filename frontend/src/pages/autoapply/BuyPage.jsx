@@ -33,17 +33,17 @@ function widenedLine(d) {
     return `Includes ${what}${days ? ` from the last ${days} days` : ''}.`
 }
 
-function MatchesSheet({ open, onClose, supply, size }) {
+function MatchesSheet({ open, onClose, supply, size, loading, failed }) {
     const d = supply
     return (
         <Sheet open={open} onClose={onClose} title="Matching jobs" description={d ? `${matchShown(d.count, size)} jobs fit your setup right now.` : undefined}>
             {d && Array.isArray(d.sample) && d.sample.length > 0 ? (
-                <ul className="sys-rows">
-                    {d.sample.slice(0, 5).map((j, i) => (
+                <ul className="sys-rows buy-matches">
+                    {d.sample.map((j, i) => (
                         <li key={`${j.company}-${j.title}-${i}`}><Row title={`${j.company} · ${j.title}`} meta={fmtDate(j.posted_at, false)} /></li>
                     ))}
                 </ul>
-            ) : <p className="aa-muted">No matching jobs yet.</p>}
+            ) : <p className="aa-muted">{loading ? 'Finding matching jobs…' : failed ? 'Could not load matching jobs. Try again in a moment.' : 'No matching jobs yet.'}</p>}
             {widenedLine(d) && <p className="aa-muted" style={{ marginTop: 12 }}>{widenedLine(d)}</p>}
             <p className="aa-muted" style={{ marginTop: 8 }}>We keep applying to matching jobs until the batch is done or no new matches turn up.</p>
         </Sheet>
@@ -86,7 +86,7 @@ export default function BuyPage() {
     const supplyData = supplyService.data || supplyProduct.data
         ? {
             count: (supplyService.data?.count || 0) + (supplyProduct.data?.count || 0),
-            sample: [...(supplyProduct.data?.sample || []), ...(supplyService.data?.sample || [])].slice(0, 5),
+            sample: [...(supplyProduct.data?.sample || []), ...(supplyService.data?.sample || [])].slice(0, 50),
             widened_parts: supplyProduct.data?.widened_parts || supplyService.data?.widened_parts,
             widened_window_days: supplyService.data?.widened_window_days,
         }
@@ -196,7 +196,8 @@ export default function BuyPage() {
                 </p>
             )}
 
-            <MatchesSheet open={sheet === 'matches'} onClose={() => setSheet(null)} supply={supplyData} size={size} />
+            <MatchesSheet open={sheet === 'matches'} onClose={() => setSheet(null)} supply={supplyData} size={size}
+                loading={supplyLoading} failed={!supplyData && (supplyService.isError || supplyProduct.isError)} />
             <Sheet open={sheet === 'options'} onClose={() => setSheet(null)} title="More options"
                 footer={<button type="button" className="sys-tone-btn" style={{ '--tone': 'var(--pop)' }} onClick={() => setSheet(null)}>Done</button>}>
                 <div className="aa-stack" style={{ gap: 18 }}>

@@ -142,6 +142,14 @@ const get = async (uid, q) => {
   return { status: r.status, json: await r.json() };
 };
 
+test("GET /supply: accepts the 25-job wallet batch size", async () => {
+  const r = await get(U, "kind=product&window_days=3&pack=25");
+  assert.equal(r.status, 200);
+  assert.equal(r.json.pack, 25);
+  assert.ok(r.json.count > 0);
+  assert.ok(r.json.sample.length > 0);
+});
+
 test("GET /supply: walks the broadening ladder until the pack size", async () => {
   const r = await get(U, "kind=product&window_days=3");
   assert.equal(r.status, 200);
@@ -155,7 +163,7 @@ test("GET /supply: walks the broadening ladder until the pack size", async () =>
   assert.equal(r.json.widened, "incl. related roles, across India, last 90 days");
   assert.deepEqual(r.json.widened_parts, ["window", "locations", "titles"]);
   assert.equal(r.json.by_ats.lever, 1);
-  assert.ok(r.json.sample.length <= 5);
+  assert.ok(r.json.sample.length <= 25);
   assert.deepEqual(Object.keys(r.json.sample[0]).sort(), ["company", "location", "posted_at", "title"]);
   assert.equal(r.json.broaden, undefined);
 });

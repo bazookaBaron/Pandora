@@ -414,7 +414,8 @@ export async function readyItems({ db, userId, now = new Date(), all = false, ma
     .order("created_at", { ascending: true })
     .limit(MAX_ITEMS);
   if (error) throw error;
-  const list = items || [];
+  // "did it go through?" items are settled automatically (verifyAuto.js), never shown to the user
+  const list = (items || []).filter((i) => !isVerifyItem(i));
   const ids = [...new Set(list.map((i) => i.task_id).filter(Boolean))];
   const tasks = new Map();
   if (ids.length) {
@@ -596,12 +597,12 @@ export function readyPushPayload(n) {
 export async function notifyReadyNeedsYou({ db, send, now = new Date(), limit = 1000 }) {
   const { data: items, error } = await db
     .from("aa_needs_you")
-    .select("id, user_id, kind, task_id, batch_id, created_at")
+    .select("id, user_id, kind, payload, task_id, batch_id, created_at")
     .is("resolved_at", null)
     .neq("kind", "profile")
     .limit(limit);
   if (error) throw error;
-  const list = items || [];
+  const list = (items || []).filter((i) => !isVerifyItem(i));
   const missingBatch = [...new Set(list.filter((i) => !i.batch_id && i.task_id).map((i) => i.task_id))];
   const taskBatch = new Map();
   if (missingBatch.length) {
