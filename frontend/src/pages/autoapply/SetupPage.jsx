@@ -16,7 +16,7 @@ import {
     MIN_SCORE_LEVELS, PROFILE_KEYS, SCHEMA_BY_KEY, SCHOOLS, SKILLS, TITLE_OPTIONS,
     checkAnswer, isRequired, normalisePhone, scoreLevel, validateProfileDraft, validateSetupAnswers,
 } from '../../../lib/autoapply/setupOptions.js'
-import { CompanyChips, CompanyCombo, FieldError, ListCombo, MonthYearInput, SelectWithOther, SkillChips, validateOrgName } from './inputs'
+import { CompanyChips, CompanyCombo, FieldError, ListCombo, MonthYearInput, SearchSelect, SelectWithOther, SkillChips, validateOrgName } from './inputs'
 
 // Setup = one Stepper, 5 screens: Role & experience -> Location -> Resume -> Common questions -> Review.
 // Every Continue saves to the server (PUT /profile, /answers), so progress survives leaving; the step id is
@@ -74,7 +74,7 @@ function EntryField({ group, k, i, ik, iv, item, value, errors, onChange }) {
             </>
         )
     } else if (group === 'education' && ik === 'degree') {
-        input = <SelectWithOther id={fid} value={iv || ''} onChange={set} options={DEGREES.map((d) => ({ value: d, label: d }))} invalid={!!fe} describedBy={desc}
+        input = <SearchSelect id={fid} allowOther value={iv || ''} onChange={set} options={DEGREES.map((d) => ({ value: d, label: d }))} invalid={!!fe} describedBy={desc} placeholder="Search degree"
             check={(t) => validateOrgName(t, { min: 2, max: 80, label: 'degree' })} />
     } else if (group === 'education' && YEAR_KEYS.has(ik)) {
         const ys = yearOptions()
@@ -239,9 +239,10 @@ function AnswerInput({ q, value, onChange, onBlur, error }) {
         input = <YesNo id={id} value={value} onChange={(v) => { onChange(v); onBlur() }} options={options} invalid={!!error} describedBy={describedBy} />
     } else if (q.type === 'multiselect') {
         input = <MultiPick id={id} value={value} onChange={(v) => { onChange(v); onBlur() }} options={options} max={q.maxItems} joiner={q.joiner} describedBy={describedBy} />
-    } else if (q.type === 'select' && q.allowOther) {
+    } else if (q.type === 'select' && (q.allowOther || options.length > 8)) {
         input = (
-            <SelectWithOther id={id} value={value ?? ''} onChange={onChange} onBlur={onBlur} options={options} required={req} invalid={!!error} describedBy={describedBy}
+            <SearchSelect id={id} value={value ?? ''} onChange={onChange} onBlur={onBlur} options={options} required={req} invalid={!!error} describedBy={describedBy}
+                allowOther={!!q.allowOther} placeholder={`Search ${q.label.toLowerCase()}`}
                 check={(t) => checkAnswer(q, t).ok ? null : checkAnswer(q, t).message} />
         )
     } else if (q.type === 'select') {
@@ -632,7 +633,7 @@ function AnswersStep({ onNext, onBack, draft }) {
             hint={`Common questions · part ${gi + 1} of ${groups.length} · ${done}/${group.list.length} done`}
             onBack={gi > 0 ? () => setG(gi - 1) : onBack} onNext={next} busy={save.isPending}
             error={noteText(note) || (tried && groupErr.length ? `${groupErr.length} to fix: ${groupErr[0].label}` : null)}>
-            <div className="aa-stack" style={{ gap: 16 }}>
+            <div className="aa-compact">
                 {group.list.map((q) => (
                     <AnswerInput key={q.key} q={q} value={values[q.key]} error={shownErr(q.key)}
                         onChange={(v) => { setValues((s) => ({ ...s, [q.key]: v })); if (serverErr[q.key]) setServerErr((s) => ({ ...s, [q.key]: null })) }}

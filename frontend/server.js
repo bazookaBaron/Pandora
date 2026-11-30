@@ -70,6 +70,7 @@ import {
   decodedLen,
 } from "./lib/validate.js";
 import { supabaseAdmin } from "./lib/supabaseAdmin.js";
+import { applyTechTitleFilter, isTechTitle } from "./lib/techTitles.js";
 import { classifyRoute, renderIndex, baseUrl, escapeHtml, evaluateJobHubIndexability } from "./lib/seoHead.js";
 import { cached, invalidate, hasFresh } from "./lib/microCache.js";
 import * as pdfPool from "./lib/pdfPool.js";
@@ -2250,7 +2251,7 @@ async function getJobsCompanyPayload(slug) {
       .order("posted_at", { ascending: false })
       .limit(300);
 
-    const postings = (rows || []).filter((r) => r.url);
+    const postings = (rows || []).filter((r) => r.url && isTechTitle(r.title));
     const recordCount = postings.length;
     const completeRecordCount = postings.filter((r) => r.title && r.location).length;
     const uniqueFactCount = new Set(postings.map((r) => `${r.title}|${r.location}`)).size;
@@ -2611,6 +2612,8 @@ app.get("/api/jobs", catalogLimiter, optionalAuth, async (req, res) => {
         // and the weighted merge below softly favors India (~70%) / US (~30%).
         q = countryFilter ? q.eq("country", countryFilter) : q.in("country", COUNTRIES);
         if (companyType) q = q.eq("company.company_type", companyType);
+        // tech roles only (software / SDET / security / platform / product ...): lib/techTitles.js
+        q = applyTechTitleFilter(q);
         return q;
       };
 
@@ -2635,7 +2638,11 @@ app.get("/api/jobs", catalogLimiter, optionalAuth, async (req, res) => {
         const pooled = await cached(poolKey, 90000, async () => {
           const r = await runQuery();
           const pool = willWeight ? weightedStrataMerge(r.data, (row) => jobStratumOf(row, companyTypeMap)) : r.data;
-          return { spaced: spaceByCompany(pool, JOBS_SPREAD_GAP, true), count: r.count };
+          // Strict spacing leaves colliding rows out of the pool (they are reached through the DB region after it).
+          // That only works when the pool is full; a filtered result that fits in the pool (one company, a niche
+          // search) would lose every repeat row and show a count of 1, so it is spaced without dropping anything.
+          const full = r.data.length >= JOBS_INTERLEAVE_POOL;
+          return { spaced: spaceByCompany(pool, JOBS_SPREAD_GAP, full), count: full ? r.count : Math.min(r.count ?? r.data.length, JOBS_INTERLEAVE_POOL) };
         });
         if (pastCap) {
           rows = [];
@@ -2783,7 +2790,7 @@ app.get("/api/jobs/facets", catalogLimiter, optionalAuth, async (req, res) => {
           .not("title", "is", null)
           .limit(2500);
         if (error) throw error;
-        const candidates = (rows || []).map((r) => String(r.title || "").trim());
+        const candidates = (rows || []).map((r) => String(r.title || "").trim()).filter(isTechTitle);
         return { field, options: rankFacet(candidates, q, limit) };
       }
 
@@ -4100,12 +4107,13 @@ app.post(
   checkoutLimiter,
   async (req, res) => {
     let redeemed = null;
+    let creditedPaise = 0;
     try {
       const code = normCouponCode(req.body && req.body.code);
       if (!code) return res.status(400).json({ error: "coupon_invalid", message: COUPON_MESSAGES.coupon_invalid });
       let billingPeriod = PERIODS.includes(req.body && req.body.billingPeriod) ? req.body.billingPeriod : "monthly";
       const peek = await redeemCoupon(supabaseAdmin, { code, userId: req.user.id, target: "plan", dry: true });
-      if (peek.kind !== "free_all") {
+      if (peek.kind !== "free_all" && peek.kind !== "wallet_credit") {
         return res.status(400).json({ error: "coupon_not_applicable", message: "This coupon works on AutoApply packs, not plans." });
       }
       const { data: existing } = await supabaseAdmin
@@ -4113,7 +4121,9 @@ app.post(
         .select("plan, status, provider, current_period_end")
         .eq("user_id", req.user.id)
         .maybeSingle();
-      if (existing && effectivePlanFromRow(existing) !== "free") {
+      const hasPlan = !!existing && effectivePlanFromRow(existing) !== "free";
+      // wallet_credit: credits the wallet and grants the plan only when the user has none (a paid plan is left alone)
+      if (hasPlan && peek.kind !== "wallet_credit") {
         return res.status(409).json({ error: "already_subscribed", message: "You already have an active plan." });
       }
       // Coupons grant a monthly term unless the coupon row explicitly allows yearly (sql/50).
@@ -4126,6 +4136,21 @@ app.post(
 
       redeemed = await redeemCoupon(supabaseAdmin, { code, userId: req.user.id, target: "plan" });
       const plan = redeemed.plan;
+      if (redeemed.kind === "wallet_credit") {
+        if (redeemed.creditPaise > 0) {
+          const { error: wErr } = await supabaseAdmin.rpc("aa_wallet_adjust", {
+            p_user: req.user.id,
+            p_delta: redeemed.creditPaise,
+            p_kind: "adjust",
+            p_key: `coupon:${redeemed.redemptionId}`,
+            p_note: `coupon ${code}`,
+          });
+          if (wErr) throw wErr;
+          creditedPaise = redeemed.creditPaise;
+        }
+        if (hasPlan) return res.json({ ok: true, plan: effectivePlanFromRow(existing), current_period_end: existing.current_period_end, credited_paise: creditedPaise });
+        billingPeriod = "monthly";
+      }
       const end = computePeriodEnd({ termDays: TERM_DAYS[billingPeriod], existing, plan });
       const { error } = await supabaseAdmin.from("subscriptions").upsert(
         {
@@ -4142,9 +4167,9 @@ app.post(
       );
       if (error) throw error;
       invalidateUser(req.user.id);
-      res.json({ ok: true, plan, current_period_end: end.toISOString() });
+      res.json({ ok: true, plan, current_period_end: end.toISOString(), credited_paise: creditedPaise });
     } catch (err) {
-      if (redeemed) await releaseCoupon(supabaseAdmin, redeemed.redemptionId);
+      if (redeemed && !creditedPaise) await releaseCoupon(supabaseAdmin, redeemed.redemptionId);
       if (err instanceof CouponError) return res.status(400).json({ error: err.code, message: err.message });
       console.error("[payments/coupon]", redact((err && (err.stack || err.message)) || String(err)));
       res.status(500).json({ error: "coupon_failed" });

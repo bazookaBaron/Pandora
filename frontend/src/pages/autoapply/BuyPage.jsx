@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { ListFilter, Search } from 'lucide-react'
+import { useQueryClient } from '@tanstack/react-query'
+import { apiFetch } from '../../lib/apiClient'
 import { ErrorState, errorText } from '../../components/shared/states'
 import { HelpChip, PageHeader, Row, Sheet, StatusBanner } from '../../components/ui'
 import { track, TRACK } from '../../lib/track'
@@ -71,6 +73,28 @@ export default function BuyPage() {
     const [must, setMust] = useState(() => (params.get('must') || '').split('|').map((x) => x.trim()).filter(Boolean).slice(0, 10))
     const [mustQuery, setMustQuery] = useState('')
     const [note, setNote] = useState(null)
+    const qc = useQueryClient()
+    const [codeOpen, setCodeOpen] = useState(false)
+    const [code, setCode] = useState('')
+    const [codeBusy, setCodeBusy] = useState(false)
+    const [codeMsg, setCodeMsg] = useState(null)
+
+    async function redeemCode() {
+        const c = code.trim().toUpperCase()
+        if (!c) return
+        setCodeBusy(true)
+        setCodeMsg(null)
+        try {
+            const r = await apiFetch('/api/payments/coupon', { json: { code: c } })
+            qc.invalidateQueries()
+            setCodeMsg({ ok: true, text: r.credited_paise ? `₹${Math.round(r.credited_paise / 100).toLocaleString('en-IN')} added to your wallet.` : 'Code applied.' })
+            setCode('')
+        } catch (err) {
+            setCodeMsg({ ok: false, text: err?.body?.message || err?.message || 'Could not apply the code.' })
+        } finally {
+            setCodeBusy(false)
+        }
+    }
 
     useEffect(() => {
         if (windowDays === null && me.data) setWindowDays(config.window_days_default ?? 30)
@@ -195,6 +219,18 @@ export default function BuyPage() {
                     <button type="button" className="buy-code-link" onClick={() => setTopup(true)}>Add money</button>
                 </p>
             )}
+            <p className="wl-note" style={{ marginTop: 8 }}>
+                <button type="button" className="buy-code-link" onClick={() => { setCodeOpen(true); setCodeMsg(null) }}>Have a coupon code?</button>
+            </p>
+            <Sheet open={codeOpen} onClose={() => setCodeOpen(false)} title="Have a coupon code?" description="Codes add wallet credit and, if you have no plan, unlock one.">
+                <form onSubmit={(e) => { e.preventDefault(); redeemCode() }} className="aa-stack" style={{ gap: 12 }}>
+                    <label htmlFor="buy-coupon" className="field-label">Coupon code</label>
+                    <input id="buy-coupon" className="input-field" maxLength={40} value={code} autoComplete="off" autoCapitalize="characters"
+                        onChange={(e) => { setCode(e.target.value); setCodeMsg(null) }} disabled={codeBusy} />
+                    <button type="submit" className="sys-tone-btn" disabled={!code.trim() || codeBusy}>{codeBusy ? 'Applying…' : 'Apply code'}</button>
+                    {codeMsg && <p role="status" className="aa-muted" style={{ color: codeMsg.ok ? 'var(--good, inherit)' : 'var(--bad, inherit)' }}>{codeMsg.text}</p>}
+                </form>
+            </Sheet>
 
             <MatchesSheet open={sheet === 'matches'} onClose={() => setSheet(null)} supply={supplyData} size={size}
                 loading={supplyLoading} failed={!supplyData && (supplyService.isError || supplyProduct.isError)} />

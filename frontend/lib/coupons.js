@@ -41,7 +41,7 @@ export async function redeemCoupon(db, { code, userId, target, dry = false }) {
   if (!row) throw new CouponError("coupon_invalid");
   const fromRow = row.max_pack_size === undefined || row.max_pack_size === null ? null : Number(row.max_pack_size);
   const maxPackSize = fromRow || (row.kind === "free_all" ? FREE_ALL_MAX_PACK : null);
-  return { redemptionId: row.redemption_id || null, kind: row.kind, plan: row.plan, maxPackSize };
+  return { redemptionId: row.redemption_id || null, kind: row.kind, plan: row.plan, maxPackSize, creditPaise: Number(row.credit_paise) || 0 };
 }
 
 export async function releaseCoupon(db, redemptionId) {
