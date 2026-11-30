@@ -476,19 +476,9 @@ test("GET /batches/:id/tasks/:taskId/proof: owner only, 5-minute signed URL from
   assert.equal((await call("GET", `/api/autoapply/batches/${BATCH}/tasks/${T_APPLIED}/proof`, { user: null })).status, 401);
 });
 
-test("PUT /batches/:id/must-companies: validated server-side, owner only, active batches only", async () => {
-  const ok = await call("PUT", `/api/autoapply/batches/${BATCH}/must-companies`, { body: { must_companies: [" Stripe ", "stripe", "Infosys"] } });
-  assert.equal(ok.status, 200, JSON.stringify(ok.json));
-  assert.deepEqual(ok.json.batch.must_companies, ["Stripe", "Infosys"]);
-  const tooMany = await call("PUT", `/api/autoapply/batches/${BATCH}/must-companies`, { body: { must_companies: Array.from({ length: 11 }, (_, i) => `C${i}`) } });
-  assert.equal(tooMany.status, 400);
-  assert.equal(tooMany.json.error.code, "invalid_input");
-  assert.equal((await call("PUT", `/api/autoapply/batches/${BATCH}/must-companies`, { body: { must_companies: ["x".repeat(81)] } })).status, 400);
-  assert.equal((await call("PUT", `/api/autoapply/batches/${OTHER_BATCH}/must-companies`, { body: { must_companies: ["A"] } })).status, 404);
-  db.rows("aa_batches").push({ id: crypto.randomUUID(), user_id: U1, status: "completed", credits_total: 50 });
-  const done = db.rows("aa_batches").at(-1);
-  assert.equal((await call("PUT", `/api/autoapply/batches/${done.id}/must-companies`, { body: { must_companies: ["A"] } })).status, 409);
-  assert.deepEqual(db.rows("aa_batches").find((b) => b.id === BATCH).must_companies, ["Stripe", "Infosys"]);
+test("PUT /batches/:id/must-companies: retired (batches are open-ended)", async () => {
+  const r = await call("PUT", `/api/autoapply/batches/${BATCH}/must-companies`, { body: { must_companies: ["Stripe"] } });
+  assert.equal(r.status, 410);
 });
 
 test("POST /orders: must_companies saved on the new batch, invalid input rejected before any order", async () => {

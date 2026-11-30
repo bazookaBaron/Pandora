@@ -23,7 +23,7 @@ import * as realRazorpay from "../services/razorpay.js";
 import * as realResend from "../services/resend.js";
 
 import { publicQuestions, validateAnswer, isValidKey, isRequiredKey, learnedKey, LEARNED_KEY_RE } from "../lib/autoapply/questions.js";
-import { validatePrefsInput, sanitizeProfileDraft, cleanText } from "../lib/autoapply/setupOptions.js";
+import { validatePrefsInput, sanitizeProfileDraft, cleanText, MIN_SCORE_DEFAULT } from "../lib/autoapply/setupOptions.js";
 import { decryptSecret } from "../lib/autoapply/vault.js";
 import { engineState, liveCounts, liveStatus } from "../lib/autoapply/liveStatus.js";
 import { batchState, restartBatch } from "../lib/autoapply/batchStates.js";
@@ -274,7 +274,11 @@ function cleanCompany(v, field, errors) {
 }
 function normPrefs(prefs, saved) {
   if (!isPlainObject(prefs)) throw bad("prefs must be an object.");
-  const { prefs: out, errors } = validatePrefsInput(prefs, { saved: isPlainObject(saved) ? saved : undefined });
+  // No user knobs for match strictness or company lists: the matcher always uses its default (open-ended).
+  const { min_score: _ms, blocked_companies: _bc, ...input } = prefs;
+  const { prefs: out, errors } = validatePrefsInput({ ...input, min_score: MIN_SCORE_DEFAULT }, { saved: isPlainObject(saved) ? saved : undefined });
+  out.min_score = MIN_SCORE_DEFAULT;
+  out.blocked_companies = [];
   if (out.blocked_companies !== undefined) {
     if (!Array.isArray(out.blocked_companies) || out.blocked_companies.some((x) => typeof x !== "string")) errors.blocked_companies = "Must be a list of company names.";
     else {
@@ -841,9 +845,8 @@ export function createAutoApplyRouter(deps = {}) {
     "/batches",
     checkoutLimiter,
     wrap("batches/start", async (req, res) => {
-      const must = normMustCompanies(req.body && req.body.must_companies);
-      if (!must.ok) throw bad(must.message);
-      const out = await startBatch({ db, requiresActivePlan, getUserPlan, userId: req.user.id, body: req.body, must: must.value, now: now() });
+      // must-apply companies are not offered any more: every batch is open-ended
+      const out = await startBatch({ db, requiresActivePlan, getUserPlan, userId: req.user.id, body: { ...(req.body || {}), must_companies: [] }, must: [], now: now() });
       res.status(201).json(out);
     }),
   );
@@ -1112,16 +1115,12 @@ export function createAutoApplyRouter(deps = {}) {
     }),
   );
 
-  // Must-apply companies of a batch (<= 10); the scheduler shortlists their matching jobs first.
+  // Must-apply companies are no longer offered (batches are open-ended).
   router.put(
     "/batches/:id/must-companies",
     writeLimiter,
-    wrap("batch/must-companies", async (req, res) => {
-      const batch = await ownBatch(req.user.id, req.params.id);
-      const must = normMustCompanies(req.body && req.body.must_companies);
-      if (!must.ok) throw bad(must.message);
-      const updated = await updateBatchIf(batch, EDITABLE_BATCH, { must_companies: must.value });
-      res.json({ batch: updated });
+    wrap("batch/must-companies", async () => {
+      throw new AAError(410, "gone", "Must-apply companies are no longer available.");
     }),
   );
 

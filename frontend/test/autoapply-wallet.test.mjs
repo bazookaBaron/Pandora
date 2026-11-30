@@ -208,7 +208,7 @@ test("POST /batches: plan, consent, size, balance >= one application, then a wal
   assert.equal(b.rate_service_paise, 1200);
   assert.equal(b.pack_kind, null, "not tied to one company kind");
   assert.equal(ok.json.wallet.balance_paise, before, "starting a batch moves no money");
-  assert.deepEqual(b.must_companies, ["Stripe"]);
+  assert.deepEqual(b.must_companies || [], [], "must-apply companies are ignored: open-ended batch");
 });
 
 test("POST /batches: balance below one application -> 402 with the shortfall", async () => {

@@ -13,10 +13,10 @@ import { toast } from '../../lib/toast'
 import { ROLE_SUGGESTIONS } from '../../lib/roleSuggestions'
 import {
     ANYWHERE_IN_INDIA, DEGREES, EMAIL_RE, GRAD_YEARS, GROUPS, LANGUAGES, LOCATION_OPTIONS, MAX_LOCATIONS, MAX_SKILLS, MAX_TITLES,
-    MIN_SCORE_LEVELS, PROFILE_KEYS, SCHEMA_BY_KEY, SCHOOLS, SKILLS, TITLE_OPTIONS,
-    checkAnswer, isRequired, normalisePhone, scoreLevel, validateProfileDraft, validateSetupAnswers,
+    PROFILE_KEYS, SCHEMA_BY_KEY, SCHOOLS, SKILLS, TITLE_OPTIONS,
+    checkAnswer, isRequired, normalisePhone, validateProfileDraft, validateSetupAnswers,
 } from '../../../lib/autoapply/setupOptions.js'
-import { CompanyChips, CompanyCombo, FieldError, ListCombo, MonthYearInput, SearchSelect, SelectWithOther, SkillChips, validateOrgName } from './inputs'
+import { CompanyCombo, FieldError, ListCombo, MonthYearInput, SearchSelect, SelectWithOther, SkillChips, validateOrgName } from './inputs'
 
 // Setup = one Stepper, 5 screens: Role & experience -> Location -> Resume -> Common questions -> Review.
 // Every Continue saves to the server (PUT /profile, /answers), so progress survives leaving; the step id is
@@ -397,8 +397,6 @@ function prefsState(p, me) {
     return {
         titles,
         locations: locs.length ? locs : suggestLocations(me),
-        minScore: p.min_score === undefined || p.min_score === null || p.min_score === "" ? 20 : scoreLevel(p.min_score),
-        blocked: Array.isArray(p.blocked_companies) ? p.blocked_companies : [],
         employer: p.current_employer || '',
     }
 }
@@ -435,7 +433,7 @@ function usePrefsForm(me) {
         setTried(true)
         if (keys.some((k) => errors[k])) return
         save.mutate({
-            prefs: { titles: st.titles, locations: st.locations, min_score: st.minScore, blocked_companies: st.blocked, current_employer: employer },
+            prefs: { titles: st.titles, locations: st.locations, current_employer: employer },
         }, {
             onSuccess: () => onDone(),
             onError: (error) => { setServerErr(serverFields(error) || {}); setNote(error) },
@@ -454,17 +452,6 @@ function RoleStep({ me, onNext }) {
             onNext={() => f.submit(keys, onNext)} busy={f.busy} error={noteText(f.note) || f.firstErr(keys)}>
             <div className="aa-stack" style={{ gap: 18 }}>
                 <TitlePicker values={f.st.titles} onChange={f.edit('titles')} />
-                <div className="aa-field">
-                    <span className="field-label" id="pf-score-lab">How close a match</span>
-                    <div className="aa-score-opts" role="radiogroup" aria-labelledby="pf-score-lab">
-                        {MIN_SCORE_LEVELS.map((l) => (
-                            <button key={l.value} type="button" role="radio" aria-checked={f.st.minScore === l.value} className="aa-choice" onClick={() => f.edit('minScore')(l.value)}>
-                                <span className="aa-choice-title">{l.label}</span>
-                                <span className="aa-muted">{l.help}</span>
-                            </button>
-                        ))}
-                    </div>
-                </div>
                 <div className={`aa-field${f.err('employer') ? ' is-invalid' : ''}`}>
                     <label className="field-label" htmlFor="pf-employer">Current or last employer<span className="aa-req" aria-hidden> *</span></label>
                     <CompanyCombo id="pf-employer" value={f.st.employer} onChange={f.edit('employer')} maxLength={80} placeholder="Search or type, e.g. Infosys"
@@ -472,10 +459,6 @@ function RoleStep({ me, onNext }) {
                     <div id="pf-employer-hint" className="field-hint">We never apply here. Not in the list? Type it and keep it (Other).</div>
                     <FieldError id="pf-employer-err" msg={f.err('employer')} />
                 </div>
-                <details className="aa-more">
-                    <summary>Block other companies{f.st.blocked.length ? ` (${f.st.blocked.length})` : ''}</summary>
-                    <CompanyChips id="pf-blocked" label="Never apply to (optional)" values={f.st.blocked} onChange={f.edit('blocked')} max={50} hint="Pick a company or type one and add it anyway. Up to 50." />
-                </details>
             </div>
         </Stepper>
     )

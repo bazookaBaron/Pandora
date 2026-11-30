@@ -1,14 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import { ListFilter, Search } from 'lucide-react'
+import { Search } from 'lucide-react'
 import { useQueryClient } from '@tanstack/react-query'
 import { apiFetch } from '../../lib/apiClient'
 import { ErrorState, errorText } from '../../components/shared/states'
 import { HelpChip, PageHeader, Row, Sheet, StatusBanner } from '../../components/ui'
 import { track, TRACK } from '../../lib/track'
-import { useAutoApplyMe, useCompanySuggest, useStartBatch, useSupply, useWallet } from '../../lib/useAutoApply'
+import { useAutoApplyMe, useStartBatch, useSupply, useWallet } from '../../lib/useAutoApply'
 import { TIERS } from '../../../config/tiers.js'
-import { AALayout, BATCH_SIZES, MustCompaniesInput, PRICE_LINE, fmtDate, matchShown, rupees, setupLinkFor } from './ui'
+import { AALayout, BATCH_SIZES, PRICE_LINE, fmtDate, matchShown, rupees, setupLinkFor } from './ui'
 import WalletTopUp from './WalletTopUp'
 import './buy.css'
 import './wallet.css'
@@ -60,18 +60,15 @@ export default function BuyPage() {
     const [params] = useSearchParams()
     const start = useStartBatch()
     const [topup, setTopup] = useState(false)
-    const [sheet, setSheet] = useState(null) // 'matches' | 'options'
+    const [sheet, setSheet] = useState(null) // 'matches'
 
     const config = me.data?.config || {}
-    const maxWindow = config.window_days_max ?? 30
     const sizes = config.wallet?.batch_sizes || BATCH_SIZES
-    // "Start again with remaining" pre-fills size, window and must-apply companies (?size=&days=&must=)
+    // "Start again with remaining" pre-fills size and window (?size=&days=)
     const qSize = Number(params.get('size'))
     const qDays = Number(params.get('days'))
     const [size, setSize] = useState(BATCH_SIZES.includes(qSize) ? qSize : 50)
     const [windowDays, setWindowDays] = useState(Number.isInteger(qDays) && qDays >= 1 && qDays <= 30 ? qDays : null)
-    const [must, setMust] = useState(() => (params.get('must') || '').split('|').map((x) => x.trim()).filter(Boolean).slice(0, 10))
-    const [mustQuery, setMustQuery] = useState('')
     const [note, setNote] = useState(null)
     const qc = useQueryClient()
     const [codeOpen, setCodeOpen] = useState(false)
@@ -101,7 +98,6 @@ export default function BuyPage() {
     }, [me.data, windowDays, config.window_days_default])
     const wd = windowDays ?? 30
     const debouncedWd = useDebounced(wd, 350)
-    const suggest = useCompanySuggest(useDebounced(mustQuery, 250))
 
     const supplyWd = me.data && windowDays !== null && debouncedWd === wd ? debouncedWd : 0
     const supplyService = useSupply('service', supplyWd, size)
@@ -138,7 +134,7 @@ export default function BuyPage() {
         setNote(null)
         track(TRACK.PAY_START, { pack: 'wallet', size })
         try {
-            const out = await start.mutateAsync({ size, window_days: wd, must_companies: must })
+            const out = await start.mutateAsync({ size, window_days: wd })
             track(TRACK.PAY_SUCCESS, { pack: 'wallet', size, amount: 0 })
             navigate(out?.batch?.id ? `/autoapply/batches/${out.batch.id}?new=1` : '/autoapply')
         } catch (err) {
@@ -187,7 +183,6 @@ export default function BuyPage() {
 
             <ul className="sys-rows buy-rows">
                 <li><Row leading={<Search size={18} />} title="See matching jobs" onClick={() => setSheet('matches')} /></li>
-                <li><Row leading={<ListFilter size={18} />} title="More options" sub={must.length ? `${must.length} must-apply companies` : `Jobs from the last ${wd} days`} onClick={() => setSheet('options')} /></li>
             </ul>
 
             {note?.kind === 'eligible' && (
@@ -234,20 +229,6 @@ export default function BuyPage() {
 
             <MatchesSheet open={sheet === 'matches'} onClose={() => setSheet(null)} supply={supplyData} size={size}
                 loading={supplyLoading} failed={!supplyData && (supplyService.isError || supplyProduct.isError)} />
-            <Sheet open={sheet === 'options'} onClose={() => setSheet(null)} title="More options"
-                footer={<button type="button" className="sys-tone-btn" style={{ '--tone': 'var(--pop)' }} onClick={() => setSheet(null)}>Done</button>}>
-                <div className="aa-stack" style={{ gap: 18 }}>
-                    <div>
-                        <label className="field-label" htmlFor="buy-wd">Jobs posted in the last <span style={{ color: 'var(--pop)' }}>{wd} day{wd === 1 ? '' : 's'}</span></label>
-                        <input id="buy-wd" type="range" className="aa-range" min={1} max={maxWindow} value={wd} onChange={(e) => setWindowDays(Number(e.target.value))} disabled={busy} aria-valuetext={`${wd} days`} />
-                    </div>
-                    <div>
-                        <div className="field-label" id="buy-must">Must-apply companies</div>
-                        <MustCompaniesInput idPrefix="buy-must" value={must} onChange={setMust} query={mustQuery} onQuery={setMustQuery}
-                            suggestions={suggest.data?.companies || []} disabled={busy} />
-                    </div>
-                </div>
-            </Sheet>
             <WalletTopUp open={topup} onClose={() => setTopup(false)} wallet={wallet.data} shortfallPaise={shortfall} />
         </AALayout>
     )

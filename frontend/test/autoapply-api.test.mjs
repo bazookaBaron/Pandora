@@ -178,10 +178,13 @@ test("answers GET/PUT", async () => {
 test("PUT /profile prefs: dropdown values only, field errors", async () => {
   const bad = await call("PUT", "/api/autoapply/profile", { body: { prefs: { titles: ["Chief Vibes Officer"], locations: ["Atlantis"], min_score: 60 } } });
   assert.equal(bad.status, 400);
-  assert.ok(bad.json.error.fields["prefs.titles"] && bad.json.error.fields["prefs.locations"] && bad.json.error.fields["prefs.min_score"]);
+  assert.ok(bad.json.error.fields["prefs.titles"] && bad.json.error.fields["prefs.locations"]);
+  assert.equal(bad.json.error.fields["prefs.min_score"], undefined, "min_score is not a user setting any more");
   const ok = await call("PUT", "/api/autoapply/profile", { body: { prefs: { titles: ["backend engineer"], locations: ["Pan India"], min_score: 0, current_employer: "Acme" } } });
   assert.equal(ok.status, 200, JSON.stringify(ok.json));
   assert.deepEqual(ok.json.profile.prefs.titles, ["Backend Engineer"]);
+  assert.equal(ok.json.profile.prefs.min_score, 20, "always the default match level");
+  assert.deepEqual(ok.json.profile.prefs.blocked_companies, []);
   const badJob = await call("PUT", "/api/autoapply/profile", { body: { profile: { first_name: "Asha", experience: [{ title: "SDE" }] } } });
   assert.equal(badJob.status, 400);
   assert.ok(badJob.json.error.fields["profile.experience.0.company"]);

@@ -153,7 +153,6 @@ function WalletCard({ wallet, onAdd, config }) {
 function RetriggerCard({ b }) {
     const r = b.retrigger
     const q = new URLSearchParams({ size: String(r.size), days: String(r.window_days), from: b.id })
-    if (r.must_companies?.length) q.set('must', r.must_companies.join('|'))
     return (
         <section className="aa-pack is-compact tone-success" aria-label="Finished batch">
             <div className="aa-compact">

@@ -5,16 +5,16 @@ import { safeHref } from './InterviewCard'
 import { EmptyState, ErrorState, LoadingState, errorText } from '../../components/shared/states'
 import { HelpChip, PageHeader, Progress, Row, Sheet, SmallTabs, StatusBanner, TabPanel } from '../../components/ui'
 import { CTA, TERMS } from '../../lib/copy'
-import { fetchTaskProof, useAutoApplyRealtime, useBatch, useBatchAction, useCompanySuggest, useSetMustCompanies, useWallet } from '../../lib/useAutoApply'
+import { fetchTaskProof, useAutoApplyRealtime, useBatch, useBatchAction, useWallet } from '../../lib/useAutoApply'
 import WalletTopUp from './WalletTopUp'
 import { BatchStateLine } from './RestartBatch'
 import {
-    AALayout, BatchStatusPill, EmptyArt, InlineConfirm, MustCompaniesInput, fmtDate, num, packTitle, reasonText, rupees, setupLinkFor,
+    AALayout, BatchStatusPill, EmptyArt, InlineConfirm, fmtDate, num, packTitle, reasonText, rupees, setupLinkFor,
 } from './ui'
 
 // Pack detail: progress bar, then Applied · Answers needed · Skipped as small tabs of one-line rows.
 // A row opens a sheet with the details (company, role, time, proof link, the reason in plain words).
-// Pause / resume / approve and must-apply companies live in the "Manage pack" sheet.
+// Pause / resume / approve live in the "Manage pack" sheet.
 
 // Ticks every second on its own, so only this text re-renders, not the whole page.
 function Countdown({ iso, fallback }) {
@@ -26,16 +26,6 @@ const shortDate = (iso) => {
     const d = new Date(iso)
     return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })
 }
-
-function useDebounced(value, ms) {
-    const [v, setV] = useState(value)
-    useEffect(() => {
-        const t = setTimeout(() => setV(value), ms)
-        return () => clearTimeout(t)
-    }, [value, ms])
-    return v
-}
-
 function useCountdown(iso) {
     const [now, setNow] = useState(Date.now())
     useEffect(() => {
@@ -134,41 +124,6 @@ function ProofButton({ batchId, task }) {
     )
 }
 
-function MustCompaniesEditor({ batch }) {
-    const save = useSetMustCompanies()
-    const current = Array.isArray(batch.must_companies) ? batch.must_companies : []
-    const [editing, setEditing] = useState(false)
-    const [draft, setDraft] = useState(current)
-    const [query, setQuery] = useState('')
-    const suggest = useCompanySuggest(useDebounced(query, 250), batch.pack_kind)
-    const editable = ['paid', 'shortlisting', 'review', 'running', 'paused', 'waiting_supply', 'waiting_profile', 'waiting_funds'].includes(batch.status)
-    if (!current.length && !editable) return null
-    return (
-        <section className="aa-stack" aria-labelledby="must-h" style={{ gap: 8 }}>
-            <div className="aa-spread">
-                <h3 id="must-h" className="aa-h">Must-apply companies</h3>
-                {editable && !editing && <button type="button" className="aa-btn" onClick={() => { setDraft(current); setEditing(true) }}>{current.length ? 'Edit' : 'Add'}</button>}
-            </div>
-            {editing ? (
-                <div className="aa-stack">
-                    <MustCompaniesInput idPrefix="batch-must" value={draft} onChange={setDraft} query={query} onQuery={setQuery} suggestions={suggest.data?.companies || []} disabled={save.isPending} />
-                    <div className="aa-row">
-                        <button type="button" className="aa-btn is-primary" disabled={save.isPending}
-                            onClick={() => { if (!save.isPending) save.mutate({ id: batch.id, companies: draft }, { onSuccess: () => setEditing(false) }) }}>
-                            {save.isPending ? 'Saving…' : 'Save'}
-                        </button>
-                        <button type="button" className="aa-btn" onClick={() => setEditing(false)} disabled={save.isPending}>Cancel</button>
-                    </div>
-                </div>
-            ) : current.length ? (
-                <div className="aa-chips">{current.map((c) => <span key={c} className="aa-chip">{c}</span>)}</div>
-            ) : (
-                <p className="aa-faint" style={{ margin: 0 }}>None. Add up to 10 to apply to first.</p>
-            )}
-        </section>
-    )
-}
-
 const SKIPPED = ['skipped', 'failed', 'removed', 'cancelled']
 
 // One compact line per job: "Company · Role" and a date (or the reason, on Skipped). Tap opens the sheet.
@@ -234,7 +189,6 @@ function ManageSheet({ open, onClose, batch, live }) {
                 </dl>
                 <p className="aa-muted" style={{ margin: 0 }}>{batch.rate_paise != null ? 'You are only charged for applications we submit.' : 'Credits are only used for submitted applications.'}</p>
                 <Controls batch={batch} />
-                <MustCompaniesEditor key={(batch.must_companies || []).join('|')} batch={batch} />
             </div>
         </Sheet>
     )
@@ -271,7 +225,6 @@ export default function BatchDetailPage() {
         } else if (batch.status === 'finished_partial' && q.data?.retrigger) {
             const r = q.data.retrigger
             const qs = new URLSearchParams({ size: String(r.size), days: String(r.window_days), from: batch.id })
-            if (r.must_companies?.length) qs.set('must', r.must_companies.join('|'))
             banner = <StatusBanner tone="info" text={`${num(r.remaining)} application${r.remaining === 1 ? '' : 's'} left unused. Nothing was charged for them.`} action={{ label: 'Start again with remaining', to: `/autoapply/buy?${qs.toString()}` }} />
         } else if (batch.status === 'waiting_profile') {
             banner = <StatusBanner tone="warn" text="Waiting for your profile" action={{ label: 'Finish', to: setupLinkFor(batch.waiting_detail?.missing) }} />
