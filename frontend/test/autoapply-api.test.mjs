@@ -361,7 +361,7 @@ test("pause / resume / cancel = pause (never a refund) / refunds cron leaves it 
   inflight.status = "applied";
 });
 
-test("needs-you: list, answer -> aa_answers + task queued; done; double resolve", async () => {
+test("needs-you: list, answer -> aa_answers + task closed (no retry); done; double resolve", async () => {
   const b2 = db.rows("aa_batches").find((x) => x.user_id === PRO && x.pack_kind === "product");
   const [ta, tb] = seedTasks(b2.id, ["needs_you", "needs_you"]);
   const label = "Are you willing to work from our Pune office?";
@@ -378,7 +378,7 @@ test("needs-you: list, answer -> aa_answers + task queued; done; double resolve"
   const key = learnedKey(label);
   assert.equal(a.json.item.answer_key, key);
   assert.equal(db.rows("aa_answers").find((r) => r.user_id === PRO && r.question_key === key).answer, "Yes");
-  assert.equal(ta.status, "queued");
+  assert.equal(ta.status, "skipped", "answer saved for next time; no retry");
   // a retry of the same action is idempotent (200, the stored item); another action on it is a conflict
   const again = await call("POST", `/api/autoapply/needs-you/${n1.id}`, { body: { action: "answer", answer: "Yes" } });
   assert.equal(again.status, 200);

@@ -45,7 +45,7 @@ import { sendInterviewReminders } from "../lib/autoapply/reminders.js";
 import { extractText, draftFromText, maybeEnrichWithAi } from "../lib/autoapply/resumeParse.js";
 import { isVerifyItem, confirmSubmitted, notSubmitted } from "../lib/autoapply/verify.js";
 import { autoResolveVerify } from "../lib/autoapply/verifyAuto.js";
-import { readyItems, buildForm, publicForm, parseSubmission, applySubmission, notifyReadyNeedsYou, expireFinalBatchNeedsYou, metaFromItem, purgeOnceAnswers } from "../lib/autoapply/needsYouForm.js";
+import { readyItems, buildForm, publicForm, parseSubmission, applySubmission, notifyReadyNeedsYou, expireFinalBatchNeedsYou, metaFromItem, purgeOnceAnswers, closeWaitingTasks } from "../lib/autoapply/needsYouForm.js";
 
 export { AAError, handleAutoApplyWebhook, handleWalletWebhook };
 
@@ -1320,7 +1320,7 @@ export function createAutoApplyRouter(deps = {}) {
       } else if (item.task_id) {
         const taskPatch =
           action === "answer"
-            ? { status: "queued", not_before: now().toISOString(), reason_code: null, reason_detail: null }
+            ? { status: "skipped", claimed_by: null, claimed_at: null, lease_until: null } // answer saved for the next applications; no retry
             : { status: "skipped", reason_code: action === "done" ? "done_by_user" : "dismissed" };
         const { error: tErr } = await db
           .from("aa_tasks")
@@ -1718,6 +1718,12 @@ export function runAutoApplyRefunds(deps = {}) {
 /** Every 15 min: needs-you hygiene for final batches, then at most ONE "a few details needed" push per batch. */
 export async function runWalletFundsNotices(deps = {}) {
   const db = deps.db || supabaseAdmin;
+  try {
+    // jobs waiting on the user are not retried: close them (not charged) so the batch moves on
+    out.closed = await closeWaitingTasks({ db, now });
+  } catch (e) {
+    console.error("[autoapply/needs-you] close:", (e && e.message) || String(e));
+  }
   try {
     // "did it go through?" is never asked: settled from the user's inbox, else not charged and not retried
     out.verified = await autoResolveVerify({ db, mailDb: deps.mailDb || (deps.db ? deps.db : realMailDb), now });

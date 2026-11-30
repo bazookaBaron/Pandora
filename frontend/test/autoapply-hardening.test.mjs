@@ -278,7 +278,7 @@ test("needs-you: a failed answer write leaves the item open, so the retry succee
   const ok = await call("POST", `/api/autoapply/needs-you/${ny.id}`, { body: { action: "answer", answer: "30" } });
   assert.equal(ok.status, 200);
   assert.equal(ok.json.item.resolution, "answered");
-  assert.equal(db.rows("aa_tasks").find((x) => x.id === t.id).status, "queued");
+  assert.equal(db.rows("aa_tasks").find((x) => x.id === t.id).status, "skipped");
 });
 
 test("push/subscribe never reassigns another user's device; returns the subscription", async () => {

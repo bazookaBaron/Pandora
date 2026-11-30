@@ -414,8 +414,9 @@ export async function readyItems({ db, userId, now = new Date(), all = false, ma
     .order("created_at", { ascending: true })
     .limit(MAX_ITEMS);
   if (error) throw error;
-  // "did it go through?" items are settled automatically (verifyAuto.js), never shown to the user
-  const list = (items || []).filter((i) => !isVerifyItem(i));
+  // Only reusable questions (saved for the next applications) and the profile item are asked. Captcha / sign-in /
+  // "did it go through?" items are never shown: those jobs are closed (closeWaitingTasks) or settled from the inbox.
+  const list = (items || []).filter((i) => !isVerifyItem(i) && (i.kind === "question" || i.kind === "profile"));
   const ids = [...new Set(list.map((i) => i.task_id).filter(Boolean))];
   const tasks = new Map();
   if (ids.length) {
@@ -470,6 +471,63 @@ async function resolveItems(db, userId, ids, resolution, now) {
     .select("id");
   if (error) throw error;
   return (data || []).length;
+}
+
+async function closeTasks(db, userId, taskIds) {
+  if (!taskIds.length) return 0;
+  const { data, error } = await db
+    .from("aa_tasks")
+    .update({ status: "skipped", claimed_by: null, claimed_at: null, lease_until: null })
+    .eq("user_id", userId)
+    .in("id", taskIds)
+    .eq("status", "needs_you")
+    .select("id");
+  if (error) throw error;
+  return (data || []).length;
+}
+
+/**
+ * Cron: a job that needs the user (a question, captcha, sign-in, account step) is not retried. Its task is closed
+ * as 'skipped' (reason_code kept, nothing charged) so the batch moves on to other jobs; question items stay open on
+ * the answers page (the answer is saved for the next applications), every other item is resolved 'expired'.
+ * 'did it go through?' tasks are left to verifyAuto.js (they may already be submitted).
+ */
+export async function closeWaitingTasks({ db, now = new Date(), limit = 2000 }) {
+  const { data: tasks, error } = await db
+    .from("aa_tasks")
+    .select("id, user_id, reason_code")
+    .eq("status", "needs_you")
+    .limit(limit);
+  if (error) throw error;
+  const close = (tasks || []).filter((t) => t.reason_code !== "verify_submission");
+  const out = { tasks: 0, items: 0 };
+  if (!close.length) return out;
+  const ids = close.map((t) => t.id);
+  for (let i = 0; i < ids.length; i += 200) {
+    const chunk = ids.slice(i, i + 200);
+    const { data: up, error: uErr } = await db
+      .from("aa_tasks")
+      .update({ status: "skipped", claimed_by: null, claimed_at: null, lease_until: null })
+      .in("id", chunk)
+      .eq("status", "needs_you")
+      .neq("reason_code", "verify_submission")
+      .select("id");
+    if (uErr) throw uErr;
+    out.tasks += (up || []).length;
+    const { data: its, error: iErr } = await db
+      .from("aa_needs_you")
+      .select("id, kind, payload")
+      .in("task_id", chunk)
+      .is("resolved_at", null);
+    if (iErr) throw iErr;
+    const expire = (its || []).filter((it) => it.kind !== "question" && it.kind !== "profile" && !isVerifyItem(it)).map((it) => it.id);
+    if (expire.length) {
+      const { data: res, error: rErr } = await db.from("aa_needs_you").update({ resolved_at: now.toISOString(), resolution: "expired" }).in("id", expire).is("resolved_at", null).select("id");
+      if (rErr) throw rErr;
+      out.items += (res || []).length;
+    }
+  }
+  return out;
 }
 
 async function requeueTasks(db, userId, taskIds, now) {
@@ -531,7 +589,8 @@ export async function applySubmission({ db, userId, form, parsed, items, now = n
       answeredItems.push(...ids);
     }
   }
-  out.requeued += await requeueTasks(db, userId, readyTasks, now);
+  // no retries: the answers are saved for the next applications; jobs still waiting are closed (not charged)
+  out.skipped += await closeTasks(db, userId, readyTasks);
 
   // account / verify-email sites marked done: retry their applications
   const siteItems = parsed.sites.flatMap((s) => s.jobs);

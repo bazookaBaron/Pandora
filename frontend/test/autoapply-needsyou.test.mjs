@@ -127,7 +127,7 @@ function seedTask(b, status, extra = {}) {
   return t;
 }
 
-test("needs-you shows at once (even while the batch works) as ONE deduped form; Save answers + re-queues", async () => {
+test("needs-you shows at once (even while the batch works) as ONE deduped form; answers are saved, jobs are closed (no retry)", async () => {
   const b = seedBatch();
   const ta = seedTask(b, "needs_you");
   const tb = seedTask(b, "needs_you");
@@ -155,14 +155,13 @@ test("needs-you shows at once (even while the batch works) as ONE deduped form; 
   assert.equal(badRes.status, 400);
   assert.equal(badRes.json.error.code, "invalid_input");
 
-  // answer only the Pune question: task A re-queued; task B still lacks its DOB -> stays needs_you
+  // answer only the Pune question: saved for next time; task A closed (no retry); task B still lacks its DOB
   const s1 = await call("POST", "/api/autoapply/needs-you/form", { answers: { [learnedKey(label)]: "yes" } });
   assert.equal(s1.status, 200, JSON.stringify(s1.json));
   assert.equal(db.rows("aa_answers").find((r) => r.question_key === learnedKey(label)).answer, "Yes");
-  assert.equal(ta.status, "queued");
-  assert.ok(ta.not_before);
+  assert.equal(ta.status, "skipped", "no retry: the answer is used by the next applications");
   assert.equal(tb.status, "needs_you");
-  assert.equal(s1.json.result.requeued, 1);
+  assert.equal(s1.json.result.requeued, 0);
   assert.equal(db.rows("aa_needs_you").find((n) => n.id === n1.id).resolution, "answered");
   assert.equal(db.rows("aa_needs_you").find((n) => n.id === n2.id).resolved_at, null);
 
@@ -172,11 +171,11 @@ test("needs-you shows at once (even while the batch works) as ONE deduped form; 
   const ans = Object.fromEntries(db.rows("aa_answers").map((r) => [r.question_key, r.answer]));
   assert.equal(ans["facts.date_of_birth"], "1995-03-15");
   assert.equal(ans[learnedKey("Date of Birth - Year")], "1995");
-  assert.equal(tb.status, "queued");
+  assert.equal(tb.status, "skipped");
   assert.equal(s2.json.fields.length, 0);
 });
 
-test("needs-you form: verify-email site retries its jobs; manual 'applied' skips with no credit; 'did it go through?' is never asked but settled from the inbox", async () => {
+test("needs-you: captcha / account jobs are never asked, just closed (no retry, no credit); 'did it go through?' is settled from the inbox", async () => {
   const b = seedBatch({ status: "waiting_supply" });
   const ta = seedTask(b, "needs_you");
   const tb = seedTask(b, "needs_you");
@@ -190,19 +189,15 @@ test("needs-you form: verify-email site retries its jobs; manual 'applied' skips
   ];
   db.rows("aa_needs_you").push(...items);
   const f = await call("GET", "/api/autoapply/needs-you/form");
-  const site = f.json.sites.find((s) => s.kind === "verify_email");
-  assert.ok(site);
-  const used = b.credits_used;
-  const r = await call("POST", "/api/autoapply/needs-you/form", {
-    sites: { [site.id]: "done" },
-    manual: { [items[1].id]: "applied" },
-  });
+  assert.deepEqual(f.json.sites, [], "no per-job actions");
   assert.deepEqual(f.json.unconfirmed, [], "never asked");
-  assert.equal(r.status, 200, JSON.stringify(r.json));
-  assert.equal(ta.status, "queued");
+  const used = b.credits_used;
+  const closed = await closeWaitingTasks({ db });
+  assert.equal(closed.tasks, 2);
+  assert.equal(closed.items, 2);
+  assert.equal(ta.status, "skipped");
   assert.equal(tb.status, "skipped");
-  assert.equal(tb.reason_code, "done_by_user");
-  assert.equal(tc.status, "needs_you");
+  assert.equal(tc.status, "needs_you", "left to the inbox check");
   // cron: a receipt mail from tc's company confirms it (one credit); td has none and, after the grace, is skipped
   tc.company = "Lyzr";
   td.company = "Certa";
@@ -416,6 +411,7 @@ test("buildForm: payload.input_type picks the control; repeats across jobs count
 import { checkKind, normaliseTel, cleanMeta, inferFromLabel } from "../lib/autoapply/answerTypes.js";
 import { validateAnswer } from "../lib/autoapply/questions.js";
 import { autoResolveVerify } from "../lib/autoapply/verifyAuto.js";
+import { closeWaitingTasks } from "../lib/autoapply/needsYouForm.js";
 
 test("answerTypes: number min/max/finite, email, tel, url, date, text length per kind", () => {
   assert.equal(checkKind("number", "12", { min: 0, max: 60 }).value, "12");
