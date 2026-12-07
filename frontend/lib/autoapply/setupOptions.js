@@ -120,20 +120,20 @@ const G_ID = "About you", G_CONTACT = "Contact and address", G_WORK = "Work and 
 export const QUESTIONS = [
   q("fields.first_name", "Legal first name", G_ID, { gate: true, min: 1, max: 50, pattern: NAME_RE, patternMsg: "Letters, spaces, . ' - only." }),
   q("fields.last_name", "Legal last name", G_ID, { gate: true, min: 1, max: 50, pattern: NAME_RE, patternMsg: "Letters, spaces, . ' - only." }),
-  q("fields.preferred_name", "Preferred name", G_ID, { min: 1, max: 40, pattern: NAME_RE, patternMsg: "Letters, spaces, . ' - only.", help: "What recruiters should call you." }),
-  q("facts.date_of_birth", "Date of birth", G_ID, { type: "date", widget: "dmy", minAge: 16, maxAge: 80 }),
+  q("fields.preferred_name", "Preferred name", G_ID, { required: false, min: 1, max: 40, pattern: NAME_RE, patternMsg: "Letters, spaces, . ' - only.", help: "What recruiters should call you." }),
+  q("facts.date_of_birth", "Date of birth", G_ID, { type: "date", widget: "dmy", minAge: 16, maxAge: 80, required: false }),
   sel("facts.gender", "Gender", G_ID, GENDERS, { default: "decline" }),
   sel("facts.nationality", "Nationality", G_ID, NATIONALITIES, { default: "indian", allowOther: true, otherPattern: NAME_RE }),
   q("facts.languages", "Languages you speak", G_ID, { type: "multiselect", options: opts(LANGUAGES), maxItems: 6, default: "English" }),
 
   q("fields.phone", "Mobile number", G_CONTACT, { gate: true, help: "Indian mobile, +91 then 10 digits.", placeholder: "+91 98765 43210" }),
-  q("fields.address_line1", "Address line", G_CONTACT, { min: 5, max: 150, help: "House / street / area." }),
+  q("fields.address_line1", "Address line", G_CONTACT, { min: 5, max: 150, required: false, help: "House / street / area. Skip if you prefer; jobs that ask for it will wait for you." }),
   sel("fields.city", "Current city", G_CONTACT, [...INDIAN_CITIES.map((c) => o(c)), o("Other")], { gate: true, allowOther: true, otherPattern: NAME_RE }),
   sel("fields.state", "State / UT", G_CONTACT, [...INDIAN_STATES.map((c) => o(c)), o("Outside India")]),
-  q("fields.postal_code", "PIN code", G_CONTACT, { pattern: "^[1-9][0-9]{5}$", patternMsg: "6-digit PIN code.", inputMode: "numeric", max: 6 }),
+  q("fields.postal_code", "PIN code", G_CONTACT, { required: false, pattern: "^[1-9][0-9]{5}$", patternMsg: "6-digit PIN code.", inputMode: "numeric", max: 6 }),
   sel("fields.country", "Country", G_CONTACT, COUNTRIES.map((c) => o(c)), { gate: true, default: "India" }),
-  q("fields.linkedin", "LinkedIn profile URL", G_CONTACT, { max: 200, pattern: LINKEDIN_RE, patternMsg: "Use https://www.linkedin.com/in/your-name", placeholder: "https://www.linkedin.com/in/your-name" }),
-  q("fields.github", "GitHub or portfolio URL", G_CONTACT, { max: 200, pattern: URL_RE, patternMsg: "A full https:// link.", placeholder: "https://github.com/you" }),
+  q("fields.linkedin", "LinkedIn profile URL", G_CONTACT, { required: false, max: 200, pattern: LINKEDIN_RE, patternMsg: "Use https://www.linkedin.com/in/your-name", placeholder: "https://www.linkedin.com/in/your-name" }),
+  q("fields.github", "GitHub or portfolio URL", G_CONTACT, { required: false, max: 200, pattern: URL_RE, patternMsg: "A full https:// link.", placeholder: "https://github.com/you" }),
   q("fields.website", "Other website (optional)", G_CONTACT, { required: false, max: 200, pattern: URL_RE, patternMsg: "A full https:// link." }),
 
   sel("facts.total_experience_years", "Total experience", G_WORK, EXPERIENCE_YEARS, { gate: true }),
@@ -151,7 +151,7 @@ export const QUESTIONS = [
 
   sel("facts.highest_degree", "Highest education level", G_EDU, HIGHEST_DEGREE),
   sel("fields.degree", "Degree", G_EDU, DEGREES.map((d) => o(d)), { allowOther: true, otherPattern: ORG_RE }),
-  sel("facts.education_branch", "Branch / specialisation", G_EDU, BRANCHES.map((d) => o(d)), { allowOther: true, otherPattern: ORG_RE }),
+  sel("facts.education_branch", "Branch / specialisation", G_EDU, BRANCHES.map((d) => o(d)), { required: false, allowOther: true, otherPattern: ORG_RE }),
   q("fields.school", "College / university", G_EDU, { min: 2, max: 120, suggest: "schools", pattern: ORG_RE, patternMsg: "Letters, numbers and . , & ' ( ) / + - only." }),
   q("facts.graduation_year", "Graduation year", G_EDU, { type: "select", options: "GRAD_YEARS" }),
 
@@ -218,7 +218,7 @@ export function checkAnswer(question, raw, { today = new Date() } = {}) {
   if (raw === null || raw === undefined) return { ok: true, value: "" };
   if (Array.isArray(raw)) raw = raw.join(qq.joiner || ", ");
   if (typeof raw !== "string" && typeof raw !== "number" && typeof raw !== "boolean") return { ok: false, message: "Must be text or a number." };
-  const v = cleanText(raw);
+  let v = cleanText(raw);
   if (!v) return { ok: true, value: "" };
   if (v.length > MAX_FREE_LEN) return { ok: false, message: "Too long." };
   const options = optionsOf(qq);
@@ -271,6 +271,9 @@ export function checkAnswer(question, raw, { today = new Date() } = {}) {
         const p = normalisePhone(v);
         return p ? { ok: true, value: p } : { ok: false, message: "Enter an Indian mobile number: +91 and 10 digits starting 6–9." };
       }
+      // "-", "n/a" ... typed for something the user does not have: treated as empty (an optional field passes, a required one says "Required.")
+      if (PLACEHOLDER_RE.test(v)) return { ok: true, value: "" };
+      if (URL_KEYS.has(qq.key)) v = normaliseUrl(v, qq.key);
       if (ANGLE_RE.test(v)) return { ok: false, message: "Remove < and > characters." };
       if (qq.min && v.length < qq.min) return { ok: false, message: `At least ${qq.min} characters.` };
       if (qq.max && v.length > qq.max) return { ok: false, message: `At most ${qq.max} characters.` };
@@ -278,6 +281,18 @@ export function checkAnswer(question, raw, { today = new Date() } = {}) {
       return { ok: true, value: v };
     }
   }
+}
+
+const PLACEHOLDER_RE = /^(?:-+|–|—|n\/?a|na|nil|none|not applicable|not available)$/i;
+const URL_KEYS = new Set(["fields.linkedin", "fields.github", "fields.website"]);
+/** 'linkedin.com/in/x?trk=1' / 'http://www.github.com/x/' -> 'https://...' (query and fragment dropped for LinkedIn). */
+export function normaliseUrl(v, key = "") {
+  let u = String(v ?? "").trim();
+  if (!u || /\s/.test(u)) return u;
+  if (/^http:\/\//i.test(u)) u = `https://${u.slice(7)}`;
+  else if (!/^https:\/\//i.test(u) && /^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+(\/|$)/.test(u)) u = `https://${u}`;
+  if (key === "fields.linkedin") u = u.replace(/[?#].*$/, "");
+  return u;
 }
 
 /** Is this question required given the other answers? */
@@ -383,6 +398,7 @@ export function sanitizeProfileDraft(p = {}, { strict = false, today = new Date(
   const str = (v) => (v === null || v === undefined ? "" : typeof v === "string" || typeof v === "number" ? String(v) : null);
   if (!p || typeof p !== "object" || Array.isArray(p)) return { profile: {}, errors: { profile: "Must be an object." } };
   for (const [k, v] of Object.entries(p)) {
+    if (k === "suggested_answers") continue; // parser hint used to pre-fill the questions; never stored
     if (!PROFILE_KEYS.has(k)) { errors[k] = "Unknown field."; continue; }
     if (k === "skills" || k === "experience" || k === "education" || k === "languages") continue;
     if (Array.isArray(v) || (v && typeof v === "object")) { if (["projects", "certifications", "achievements"].includes(k)) out[k] = strip(v); else errors[k] = "Invalid value."; continue; }
@@ -421,6 +437,11 @@ export function sanitizeProfileDraft(p = {}, { strict = false, today = new Date(
     if (s && e && e !== "Present" && e < s) errors[`${prefix}.${i}.end`] = "End must be on or after the start.";
     if (s && s > `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}`) errors[`${prefix}.${i}.start`] = "Start cannot be in the future.";
   };
+  // plain-line lists (what the resume parser produces) are trimmed to the limit instead of blocking the user
+  const trimLines = (list, max) => (Array.isArray(list) && list.length > max && list.every((x) => typeof x === "string") ? list.slice(0, max) : list);
+  p = { ...p, experience: trimLines(p.experience, 30), education: trimLines(p.education, 10) };
+  if (p.experience === undefined) delete p.experience;
+  if (p.education === undefined) delete p.education;
   if (p.experience !== undefined) {
     if (!Array.isArray(p.experience) || p.experience.length > 30) errors.experience = "Experience must be a list (30 entries max).";
     else {

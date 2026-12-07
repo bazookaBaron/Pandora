@@ -49,6 +49,8 @@ const labelize = (k) => k.replace(/[_.]/g, ' ').replace(/\b\w/g, (c) => c.toUppe
 /** server 400s carry {error: {fields: {key: message}}} */
 const serverFields = (err) => (err?.body?.error?.fields && typeof err.body.error.fields === 'object' ? err.body.error.fields : null)
 
+// parser / bookkeeping keys: kept in the draft (and saved when they are profile fields) but never shown as inputs
+const HIDDEN_DRAFT_KEYS = new Set(['source', 'suggested_answers', 'resume_path', 'resume_name', 'resume_uploaded_at', 'consent_at', 'parsed_at'])
 const DATE_KEYS = new Set(['start', 'end', 'start_date', 'end_date'])
 const YEAR_KEYS = new Set(['year', 'end_year', 'start_year'])
 const yearOptions = () => GRAD_YEARS().map((o) => o.value)
@@ -142,6 +144,7 @@ function DraftField({ k, value, onChange, errors }) {
         return (
             <fieldset className="aa-field" style={{ border: 0, padding: 0, margin: 0 }}>
                 <legend className="field-label">{labelize(k)}</legend>
+                <FieldError id={`${id}-err`} msg={err} />
                 <div className="aa-stack">
                     {value.map((item, i) => (
                         <div key={i} className="aa-card" style={{ padding: 12, background: 'var(--surface)' }}>
@@ -158,9 +161,10 @@ function DraftField({ k, value, onChange, errors }) {
     }
     if (value && typeof value === 'object') return null
     return (
-        <div className="aa-field">
+        <div className={`aa-field${err ? ' is-invalid' : ''}`}>
             <label className="field-label" htmlFor={id}>{labelize(k)}</label>
-            <input id={id} className="input-field" value={value ?? ''} maxLength={TEXT_MAX} onChange={(e) => onChange(e.target.value)} />
+            <input id={id} className="input-field" value={value ?? ''} maxLength={k === 'summary' ? 1200 : TEXT_MAX} aria-invalid={!!err} aria-describedby={err ? `${id}-err` : undefined} onChange={(e) => onChange(e.target.value)} />
+            <FieldError id={`${id}-err`} msg={err} />
         </div>
     )
 }
@@ -269,8 +273,12 @@ function AnswerInput({ q, value, onChange, onBlur, error }) {
         input = (
             <>
                 <input id={id} className="input-field" value={value ?? ''} onChange={(e) => onChange(e.target.value)}
-                    onBlur={() => { if (isPhone) { const p = normalisePhone(value); if (p) onChange(p) } onBlur() }}
-                    type={isPhone ? 'tel' : isUrl ? 'url' : 'text'} inputMode={isPhone ? 'tel' : q.inputMode || undefined}
+                    onBlur={() => {
+                        if (isPhone) { const p = normalisePhone(value); if (p) onChange(p) }
+                        else if (isUrl && value) { const r = checkAnswer(q, value); if (r.ok && r.value !== value) onChange(r.value) }
+                        onBlur()
+                    }}
+                    type={isPhone ? 'tel' : 'text'} inputMode={isPhone ? 'tel' : q.inputMode || undefined}
                     autoComplete={isPhone ? 'tel' : q.key === 'fields.first_name' ? 'given-name' : q.key === 'fields.last_name' ? 'family-name' : q.key === 'fields.postal_code' ? 'postal-code' : q.key === 'fields.address_line1' ? 'address-line1' : 'off'}
                     maxLength={isPhone ? 20 : q.max || TEXT_MAX} placeholder={q.placeholder}
                     aria-required={req} aria-invalid={!!error} aria-describedby={describedBy} />
@@ -298,23 +306,24 @@ const firstOption = (q, raw) => {
     return r.ok ? r.value : ''
 }
 
-/** Pre-fill empty answers from the parsed resume draft and the question defaults. */
+/** Pre-fill empty answers from the parsed resume draft (and its suggested_answers) and the question defaults. */
 function seedAnswers(saved, draft, questions) {
     const base = { ...(saved || {}) }
     const d = draft || {}
+    const sg = d.suggested_answers && typeof d.suggested_answers === 'object' ? d.suggested_answers : {}
     const setIf = (key, raw) => {
         const q = SCHEMA_BY_KEY.get(key)
         if (q && !base[key] && raw) { const v = firstOption(q, raw); if (v) base[key] = v }
     }
-    if (d.name) {
-        const parts = String(d.name).trim().split(/\s+/)
-        setIf('fields.first_name', d.first_name || parts[0])
-        setIf('fields.last_name', d.last_name || parts.slice(1).join(' '))
-        setIf('fields.preferred_name', d.first_name || parts[0])
-    }
+    const parts = String(d.name || '').trim().split(/\s+/).filter(Boolean)
+    const first = d.first_name || parts[0]
+    setIf('fields.first_name', first)
+    setIf('fields.last_name', d.last_name || parts.slice(1).join(' '))
+    setIf('fields.preferred_name', first)
     setIf('fields.phone', d.phone)
     setIf('fields.linkedin', d.linkedin)
-    setIf('fields.github', d.github || d.website)
+    setIf('fields.github', d.github)
+    setIf('fields.website', d.website)
     const loc = String(d.location || d.city || '').split(',')[0].trim()
     setIf('fields.city', d.city || loc)
     setIf('fields.state', d.state)
@@ -322,8 +331,16 @@ function seedAnswers(saved, draft, questions) {
     setIf('fields.current_company', d.current_company || job.company)
     setIf('fields.current_title', d.current_title || job.title)
     const ed = (Array.isArray(d.education) ? d.education : []).find((e) => e && typeof e === 'object') || {}
-    setIf('fields.school', ed.school || ed.institution)
-    setIf('facts.graduation_year', ed.end_year || ed.year)
+    setIf('fields.school', ed.school || ed.institution || sg['fields.school'])
+    setIf('fields.degree', ed.degree || sg['fields.degree'])
+    setIf('facts.graduation_year', ed.end_year || ed.year || sg['facts.graduation_year'])
+    // whole years (the dropdown has no halves); a parsed 4.5 becomes 5
+    const yrs = Number(d.total_experience_years ?? sg['facts.total_experience_years'])
+    if (Number.isFinite(yrs) && yrs >= 0) {
+        const y = String(Math.min(30, Math.round(yrs)))
+        setIf('facts.total_experience_years', y)
+        setIf('facts.relevant_experience_years', y)
+    }
     for (const q of questions) {
         if (!base[q.key] && q.default != null) base[q.key] = firstOption(SCHEMA_BY_KEY.get(q.key) || q, q.default)
     }
@@ -422,11 +439,11 @@ function usePrefsForm(me) {
 
     const employer = st.employer.trim()
     const errors = {}
-    if (!st.titles.length) errors.titles = 'Pick at least one job title.'
+    if (!st.titles.length) errors.titles = 'Pick at least one job title (tap Back and choose one).'
     if (!st.locations.length) errors.locations = 'Pick at least one location.'
-    if (employer.length < 2) errors.employer = 'Enter your current or last employer. We never apply there.'
-    else errors.employer = validateOrgName(employer, { label: 'employer' }) || undefined
-    if (!errors.employer) delete errors.employer
+    // optional: freshers have none. When given it must be a real name.
+    const employerErr = employer ? validateOrgName(employer, { label: 'employer' }) : null
+    if (employerErr) errors.employer = employerErr
 
     function submit(keys, onDone) {
         setNote(null)
@@ -453,10 +470,10 @@ function RoleStep({ me, onNext }) {
             <div className="aa-stack" style={{ gap: 18 }}>
                 <TitlePicker values={f.st.titles} onChange={f.edit('titles')} />
                 <div className={`aa-field${f.err('employer') ? ' is-invalid' : ''}`}>
-                    <label className="field-label" htmlFor="pf-employer">Current or last employer<span className="aa-req" aria-hidden> *</span></label>
+                    <label className="field-label" htmlFor="pf-employer">Current or last employer <span className="aa-faint">(optional)</span></label>
                     <CompanyCombo id="pf-employer" value={f.st.employer} onChange={f.edit('employer')} maxLength={80} placeholder="Search or type, e.g. Infosys"
                         invalid={!!f.err('employer')} describedBy={`pf-employer-hint${f.err('employer') ? ' pf-employer-err' : ''}`} />
-                    <div id="pf-employer-hint" className="field-hint">We never apply here. Not in the list? Type it and keep it (Other).</div>
+                    <div id="pf-employer-hint" className="field-hint">We never apply here. Fresher? Leave it empty. Not in the list? Type it and keep it (Other).</div>
                     <FieldError id="pf-employer-err" msg={f.err('employer')} />
                 </div>
             </div>
@@ -466,7 +483,7 @@ function RoleStep({ me, onNext }) {
 
 function LocationStep({ me, onNext, onBack }) {
     const f = usePrefsForm(me)
-    const keys = ['locations']
+    const keys = ['titles', 'locations']
     return (
         <Stepper step={stepNo('location')} total={TOTAL} title="Where do you want to work?" hint="Pick up to 10 places."
             onBack={onBack} onNext={() => f.submit(keys, onNext)} busy={f.busy} error={noteText(f.note) || f.firstErr(keys)}>
@@ -492,8 +509,7 @@ function ResumeStep({ me, onNext, onBack, draft, setDraft }) {
         if (!/\.(pdf|docx)$/i.test(f.name)) { setFileErr('Upload a PDF or DOCX file.'); return }
         if (f.size > MAX_RESUME_BYTES) { setFileErr('That file is over 5 MB.'); return }
         upload.mutate(f, {
-            // suggested_answers is parser metadata, not a profile field: keeping it makes the strict check fail with an invisible "Unknown field"
-            onSuccess: (res) => { const { suggested_answers: _s, ...parsed } = res?.parsed || {}; setDraft(parsed); setJustRead(true) },
+            onSuccess: (res) => { setDraft(res?.parsed || {}); setJustRead(true) },
             onError: (err) => setFileErr(errorText(err)),
         })
     }
@@ -502,8 +518,10 @@ function ResumeStep({ me, onNext, onBack, draft, setDraft }) {
     // skills and every past job's title + company are what forms ask for; the worker reads them from here
     const withSkills = entries.length && draft.skills === undefined ? { ...draft, skills: [] } : draft
     const errors = entries.length ? validateProfileDraft(withSkills || {}, { strict: true }) : {}
-    const shown = entries.length ? [...entries, ...(draft.skills === undefined ? [['skills', []]] : []), ...(draft.languages === undefined ? [['languages', []]] : [])] : entries
+    const shown = (entries.length ? [...entries, ...(draft.skills === undefined ? [['skills', []]] : []), ...(draft.languages === undefined ? [['languages', []]] : [])] : entries)
+        .filter(([k]) => !HIDDEN_DRAFT_KEYS.has(k))
     const nErr = Object.keys(errors).length
+    const [firstKey, firstMsg] = Object.entries(errors)[0] || []
 
     function next() {
         setNote(null)
@@ -514,7 +532,8 @@ function ResumeStep({ me, onNext, onBack, draft, setDraft }) {
         save.mutate({ profile: known }, { onSuccess: () => onNext(), onError: (error) => setNote(error) })
     }
 
-    const fixMsg = nErr ? `${nErr} item${nErr === 1 ? '' : 's'} to fix in what we read.` : null
+    // name the first problem, so it is never an unexplained "1 item to fix"
+    const fixMsg = nErr ? `${nErr} item${nErr === 1 ? '' : 's'} to fix in what we read: ${labelize(String(firstKey).replace(/\.(\d+)\./, ' $1 '))} - ${firstMsg}` : null
     return (
         <Stepper step={stepNo('resume')} total={TOTAL} title="Add your resume" hint="PDF or DOCX, up to 5 MB."
             onBack={onBack} onNext={next} canNext={!!(onFile || entries.length) && !upload.isPending} busy={save.isPending}
@@ -739,7 +758,7 @@ export default function SetupSection({ initialStep = null }) {
     const NON_ANSWER = new Set(['onboarding', 'resume', 'email', 'prefs', 'titles', 'consent'])
     const resumeDone = !!(m.resume_path || prof.resume_path) && !missing.includes('resume')
     const done = {
-        role: Array.isArray(pf.titles) && pf.titles.length > 0 && !!pf.current_employer,
+        role: Array.isArray(pf.titles) && pf.titles.length > 0,
         location: Array.isArray(pf.locations) && pf.locations.length > 0,
         resume: resumeDone,
         answers: resumeDone && !missing.some((k) => !NON_ANSWER.has(k)),

@@ -99,6 +99,61 @@ function yearsFromRanges(lines, now = new Date()) {
   return Number.isFinite(min) ? Math.max(0, max - min) : null;
 }
 
+
+// ── current role (title + company) from the experience section ─────────────
+const MONTHS_RE = "(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\\.?";
+const DATE_TOKEN = `(?:${MONTHS_RE}\\s+)?(?:19|20)\\d{2}|\\d{1,2}[/-](?:19|20)\\d{2}`;
+const DATE_RANGE_RE = new RegExp(`(?:${DATE_TOKEN})\\s*(?:-|–|—|to)\\s*(?:${DATE_TOKEN}|present|current|now|till date|ongoing)`, "i");
+const DATE_ANY_RE = new RegExp(`\\b(?:${DATE_TOKEN})\\b`, "gi");
+const TITLE_WORD_RE = /\b(engineer|developer|programmer|analyst|manager|lead|intern|trainee|consultant|architect|designer|scientist|administrator|specialist|associate|executive|officer|director|head|sde|sdet|tester|qa|devops|sre|researcher|professor|lecturer|teacher|coordinator|supervisor|president|founder|co-?founder|owner|assistant|representative|technician|accountant|auditor|writer|editor|strategist|advisor|trainer|mentor)\b/i;
+
+/** a value that can stand as a job title or company name (not a bare year/date, a bullet or a sentence) */
+function plausibleName(t) {
+  const v = String(t || "").trim();
+  if (v.length < 2 || v.length > 80) return false;
+  if (!/[A-Za-z]/.test(v)) return false;
+  if (/^[-•*·▪]/.test(v) || /[.!?]\s+[A-Z]/.test(v) || v.split(/\s+/).length > 10) return false;
+  return true;
+}
+const tidy = (t) => String(t || "").replace(/[\t ]+/g, " ").replace(/^[\s,|:@·•–—-]+|[\s,|:@·•–—-]+$/g, "").trim();
+
+/**
+ * Best-effort { title, company } of the most recent job. Handles "Title, Company  2022 - 2026", "Company | Title",
+ * and the stacked layout "Company" / "Title   2022 - 2026". Returns "" for what it cannot tell (never a date).
+ */
+export function currentRole(lines) {
+  const ls = (lines || []).map((l) => String(l).trim()).filter(Boolean).slice(0, 40);
+  const isBullet = (l) => /^[-•*·▪]/.test(l);
+  let at = ls.findIndex((l) => !isBullet(l) && DATE_RANGE_RE.test(l));
+  if (at < 0) at = ls.findIndex((l) => !isBullet(l) && l.length <= 120);
+  if (at < 0) return { title: "", company: "" };
+  const strip = (l) => tidy(l.replace(DATE_RANGE_RE, " ").replace(DATE_ANY_RE, " ").replace(/\(\s*\)|\[\s*\]/g, " "));
+  const around = (i) => (i >= 0 && i < ls.length && !isBullet(ls[i]) && !DATE_RANGE_RE.test(ls[i]) && plausibleName(tidy(ls[i])) ? tidy(ls[i]) : "");
+  let idx = at;
+  let rest = strip(ls[at]);
+  if (!rest) {
+    // a line of dates only: the role sits on the line above it (or, failing that, below)
+    idx = around(at - 1) ? at - 1 : around(at + 1) ? at + 1 : at;
+    rest = idx === at ? "" : strip(ls[idx]);
+  }
+  const prev = around(idx - 1);
+  const next = around(idx + 1);
+  let title = "";
+  let company = "";
+  const parts = rest.split(/\s+(?:at|@|\||–|—|-)\s+|\s*\|\s*|,\s+/i).map(tidy).filter(Boolean);
+  if (parts.length >= 2) {
+    const tIdx = parts.findIndex((x) => TITLE_WORD_RE.test(x));
+    if (tIdx >= 0) { title = parts[tIdx]; company = parts.find((_, i) => i !== tIdx) || ""; }
+    else { [title, company] = parts; }
+  } else if (parts.length === 1) {
+    if (TITLE_WORD_RE.test(parts[0])) { title = parts[0]; company = prev && !TITLE_WORD_RE.test(prev) ? prev : next && !TITLE_WORD_RE.test(next) ? next : ""; }
+    else { company = parts[0]; title = [prev, next].find((x) => x && TITLE_WORD_RE.test(x)) || ""; }
+  }
+  title = plausibleName(title) ? title.slice(0, 80) : "";
+  company = plausibleName(company) ? company.slice(0, 80) : "";
+  return { title, company };
+}
+
 export function draftFromText(text, now = new Date()) {
   const clean = String(text || "").replace(/\r/g, "").replace(/ /g, " ");
   const lines = clean.split("\n").map((l) => l.trim()).filter(Boolean);
@@ -136,8 +191,7 @@ export function draftFromText(text, now = new Date()) {
 
   const expLines = sec.experience.slice(0, 80);
   const years = experienceYears(all) ?? yearsFromRanges(expLines, now);
-  const firstRole = expLines.find((l) => l.length <= 120 && !/^[-•*]/.test(l)) || "";
-  const roleParts = firstRole.split(/\s+(?:at|@|\||–|—|-|,)\s+/);
+  const role = currentRole(expLines);
 
   const location = (sec.header.find((l) => /,\s*[A-Za-z]+/.test(l) && !EMAIL_RE.test(l) && !/https?:|linkedin|github/i.test(l) && l.length < 60) || "").trim();
 
@@ -153,11 +207,11 @@ export function draftFromText(text, now = new Date()) {
     website: website ? norm(website) : "",
     summary: sec.summary.join(" ").slice(0, 1200),
     skills,
-    experience: expLines.slice(0, 40),
+    experience: expLines.slice(0, 30),
     education,
     total_experience_years: years,
-    current_title: roleParts.length > 1 ? roleParts[0].trim().slice(0, 80) : "",
-    current_company: roleParts.length > 1 ? roleParts[1].trim().slice(0, 80) : "",
+    current_title: role.title,
+    current_company: role.company,
     source: "rules",
   };
 

@@ -567,8 +567,9 @@ export function createAutoApplyRouter(deps = {}) {
       const file = req.file;
       if (!file || !file.buffer || !file.buffer.length) throw new AAError(400, "invalid_file", "Attach the resume as form field 'resume'.");
       const ext = RESUME_TYPES[file.mimetype] || (/\.(pdf|docx)$/i.exec(file.originalname || "") || [])[1].toLowerCase();
-      const head = file.buffer.subarray(0, 4).toString("latin1");
-      if ((ext === "pdf" && head !== "%PDF") || (ext === "docx" && head.slice(0, 2) !== "PK")) {
+      // a PDF may carry junk bytes (BOM, whitespace) before %PDF; readers accept it anywhere in the first 1 KB
+      const head = file.buffer.subarray(0, 1024).toString("latin1");
+      if ((ext === "pdf" && !head.includes("%PDF-")) || (ext === "docx" && head.slice(0, 2) !== "PK")) {
         throw new AAError(400, "invalid_file", "The file is not a valid PDF or DOCX.");
       }
       const contentType = ext === "pdf" ? "application/pdf" : "application/vnd.openxmlformats-officedocument.wordprocessingml.document";

@@ -166,3 +166,19 @@ test("supply: prefs matching + alias slug", () => {
   assert.equal(slugFirstName("Débopriyo!"), "debopriyo");
   assert.equal(slugFirstName("  "), "user");
 });
+
+test("resume: current role from common layouts (never a date)", async () => {
+  const { currentRole } = await import("../lib/autoapply/resumeParse.js");
+  const cases = [
+    [["Amdocs", "Software Developer    2022 - 2026", "- built things"], "Software Developer", "Amdocs"],
+    [["Software Developer, Amdocs   Jun 2022 – Present", "• did things"], "Software Developer", "Amdocs"],
+    [["Amdocs | Software Developer | 2022 - 2026"], "Software Developer", "Amdocs"],
+    [["Senior Engineer at Google (2019-2023)"], "Senior Engineer", "Google"],
+    [["Amdocs  2022 - 2026", "Software Developer"], "Software Developer", "Amdocs"],
+    [["Backend Engineer - Acme Corp - Jan 2020 to Mar 2023"], "Backend Engineer", "Acme Corp"],
+    [["Software Developer 2022 - 2026"], "Software Developer", ""],
+    [["2022 - 2026"], "", ""],
+  ];
+  for (const [lines, title, company] of cases) assert.deepEqual(currentRole(lines), { title, company }, lines.join(" / "));
+});
+

@@ -19,8 +19,10 @@ test("setup: keys the worker reads are all asked (profile_build.py)", () => {
     "facts.total_experience_years", "facts.work_authorized_in", "facts.needs_sponsorship", "facts.willing_to_relocate",
     "facts.currently_employed", "facts.highest_degree", "facts.graduation_year", "facts.gender", "facts.ethnicity", "facts.disability",
     "facts.veteran", "facts.how_did_you_hear", "facts.earliest_start_days"]) assert.ok(keys.has(k), k);
-  // everything but the optional extra website is required
-  assert.deepEqual(QUESTIONS.filter((q) => !q.required && !q.requiredIf).map((q) => q.key), ["fields.website"]);
+  // what a person may not have (links, address, DOB ...) is optional so setup never dead-ends; everything the gate needs stays required
+  assert.deepEqual(QUESTIONS.filter((q) => !q.required && !q.requiredIf).map((q) => q.key).sort(),
+    ["facts.date_of_birth", "facts.education_branch", "fields.address_line1", "fields.github", "fields.linkedin", "fields.postal_code", "fields.preferred_name", "fields.website"]);
+  for (const q of QUESTIONS.filter((x) => x.gate)) assert.ok(q.required || q.requiredIf, q.key);
 });
 
 test("setup: phone is normalised to +91, other numbers rejected", () => {
@@ -33,7 +35,11 @@ test("setup: urls, pin, names, dates", () => {
   assert.equal(checkAnswer(Q("fields.linkedin"), "linkedin.com/asha").ok, false);
   assert.equal(checkAnswer(Q("fields.linkedin"), "javascript:alert(1)").ok, false);
   assert.equal(checkAnswer(Q("fields.github"), "https://github.com/asha").ok, true);
-  assert.equal(checkAnswer(Q("fields.github"), "http://github.com/asha").ok, false);
+  // forgivable URL forms are fixed up instead of rejected
+  assert.deepEqual(checkAnswer(Q("fields.github"), "http://github.com/asha"), { ok: true, value: "https://github.com/asha" });
+  assert.deepEqual(checkAnswer(Q("fields.github"), "github.com/asha/"), { ok: true, value: "https://github.com/asha/" });
+  assert.equal(checkAnswer(Q("fields.linkedin"), "linkedin.com/in/asha-rao?trk=x").value, "https://linkedin.com/in/asha-rao");
+  assert.equal(checkAnswer(Q("fields.github"), "ftp://github.com/asha").ok, false);
   assert.equal(checkAnswer(Q("fields.postal_code"), "560001").ok, true);
   assert.equal(checkAnswer(Q("fields.postal_code"), "05600").ok, false);
   assert.equal(checkAnswer(Q("fields.first_name"), "Débo Priyo").ok, true);
@@ -160,10 +166,30 @@ test("resume draft: month/year dates, end >= start, Present, degree, year, skill
   assert.ok(validateProfileDraft({ education: "x" }).education);
 });
 
-test("setup: a freshly parsed resume (minus suggested_answers) passes the strict review check", async () => {
+test("setup: a freshly parsed resume passes the strict review check as-is", async () => {
   const { draftFromText } = await import("../lib/autoapply/resumeParse.js");
   const d = draftFromText("Priya Sharma\npriya@example.com\nSKILLS\nJava, Go\nEXPERIENCE\nSDE, Acme 2020 - 2024\nEDUCATION\nB.Tech, Some University 2016 - 2020");
-  assert.ok(validateProfileDraft(d, { strict: true }).suggested_answers, "raw parser output still carries the metadata key");
-  const { suggested_answers, ...profile } = d;
-  assert.deepEqual(validateProfileDraft(profile, { strict: true }), {});
+  assert.ok(d.suggested_answers, "parser hint is present");
+  assert.deepEqual(validateProfileDraft(d, { strict: true }), {});
+  assert.equal(sanitizeProfileDraft(d, { strict: true }).profile.suggested_answers, undefined, "the hint is never stored");
+});
+
+test("setup: a long resume is trimmed to the limits instead of blocking", () => {
+  const d = { skills: ["Go"], experience: Array.from({ length: 45 }, (_, i) => `line ${i}`), education: Array.from({ length: 12 }, (_, i) => `edu ${i}`) };
+  assert.deepEqual(validateProfileDraft(d, { strict: true }), {});
+  const { profile } = sanitizeProfileDraft(d, { strict: true });
+  assert.equal(profile.experience.length, 30);
+  assert.equal(profile.education.length, 10);
+  // structured entries are still checked
+  assert.ok(validateProfileDraft({ skills: ["Go"], experience: Array.from({ length: 31 }, () => ({ title: "A", company: "B" })) }, { strict: true }).experience);
+});
+
+test("setup: '-' / n/a for something the user does not have never blocks an optional answer", () => {
+  for (const raw of ["-", "n/a", "N/A", "none", "—"]) assert.deepEqual(checkAnswer(Q("fields.github"), raw), { ok: true, value: "" }, raw);
+  const { errors } = validateSetupAnswers({ "fields.github": "-", "fields.linkedin": "NA", "fields.address_line1": "-" });
+  assert.equal(errors["fields.github"], undefined);
+  assert.equal(errors["fields.linkedin"], undefined);
+  assert.equal(errors["fields.address_line1"], undefined);
+  assert.equal(errors["fields.first_name"], "Required.");
+  assert.equal(validateSetupAnswers({ "fields.first_name": "-" }).errors["fields.first_name"], "Required.");
 });
