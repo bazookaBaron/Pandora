@@ -492,7 +492,8 @@ function ResumeStep({ me, onNext, onBack, draft, setDraft }) {
         if (!/\.(pdf|docx)$/i.test(f.name)) { setFileErr('Upload a PDF or DOCX file.'); return }
         if (f.size > MAX_RESUME_BYTES) { setFileErr('That file is over 5 MB.'); return }
         upload.mutate(f, {
-            onSuccess: (res) => { setDraft(res?.parsed || {}); setJustRead(true) },
+            // suggested_answers is parser metadata, not a profile field: keeping it makes the strict check fail with an invisible "Unknown field"
+            onSuccess: (res) => { const { suggested_answers: _s, ...parsed } = res?.parsed || {}; setDraft(parsed); setJustRead(true) },
             onError: (err) => setFileErr(errorText(err)),
         })
     }

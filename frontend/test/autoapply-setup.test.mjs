@@ -159,3 +159,11 @@ test("resume draft: month/year dates, end >= start, Present, degree, year, skill
   assert.ok(validateProfileDraft({ skills: [] }, { strict: true }).skills);
   assert.ok(validateProfileDraft({ education: "x" }).education);
 });
+
+test("setup: a freshly parsed resume (minus suggested_answers) passes the strict review check", async () => {
+  const { draftFromText } = await import("../lib/autoapply/resumeParse.js");
+  const d = draftFromText("Priya Sharma\npriya@example.com\nSKILLS\nJava, Go\nEXPERIENCE\nSDE, Acme 2020 - 2024\nEDUCATION\nB.Tech, Some University 2016 - 2020");
+  assert.ok(validateProfileDraft(d, { strict: true }).suggested_answers, "raw parser output still carries the metadata key");
+  const { suggested_answers, ...profile } = d;
+  assert.deepEqual(validateProfileDraft(profile, { strict: true }), {});
+});
