@@ -299,7 +299,7 @@ function seedTasks(bId, statuses) {
   });
 }
 
-test("batch review: remove task, approve queues shortlisted", async () => {
+test("batch review (older batches): remove task; no approve route any more", async () => {
   const b = db.rows("aa_batches").find((x) => x.id === batchId);
   b.status = "running";
   const [t0, t1] = seedTasks(batchId, ["shortlisted", "shortlisted", "applied"]);
@@ -316,10 +316,47 @@ test("batch review: remove task, approve queues shortlisted", async () => {
   const foreign = await call("GET", `/api/autoapply/batches/${batchId}`, { user: FREE });
   assert.equal(foreign.status, 404);
   const ap = await call("POST", `/api/autoapply/batches/${batchId}/approve`);
-  assert.equal(ap.status, 200);
-  assert.equal(ap.json.batch.status, "running");
-  assert.equal(db.rows("aa_tasks").find((t) => t.id === t1.id).status, "queued");
+  assert.equal(ap.status, 404);
+  assert.equal(db.rows("aa_tasks").find((t) => t.id === t1.id).status, "shortlisted", "the scheduler releases it, not the API");
   assert.equal(db.rows("aa_tasks").find((t) => t.id === t0.id).status, "removed");
+  b.status = "running";                  // as the scheduler leaves it after the review window
+  b.review_until = null;
+});
+
+test("your answers: one row per question with the site's options; a change must be one of them", async () => {
+  const [ta, tb] = seedTasks(batchId, ["applied", "applied"]);
+  const kNotice = learnedKey("Notice period");
+  const kWhy = learnedKey("Why do you want to join?");
+  const t = (m) => new Date(Date.now() - m * 60000).toISOString();
+  db.rows("aa_task_answers").push(
+    { id: 1, task_id: ta.id, user_id: PRO, batch_id: batchId, question_key: kNotice, label: "Notice period", type: "select", options: ["Immediate", "30 days"], answer: "30 days", source: "llm", created_at: t(10) },
+    { id: 2, task_id: tb.id, user_id: PRO, batch_id: batchId, question_key: kNotice, label: "Notice Period", type: "select", options: ["30 days", "60 days"], answer: "60 days", source: "llm", created_at: t(5) },
+    { id: 3, task_id: tb.id, user_id: PRO, batch_id: batchId, question_key: kWhy, label: "Why do you want to join?", type: "textarea", options: [], answer: "Growth", source: "llm", created_at: t(4) },
+    { id: 4, task_id: tb.id, user_id: FREE, batch_id: batchId, question_key: kWhy, label: "x", type: "text", options: [], answer: "not mine", source: "llm", created_at: t(1) },
+  );
+  const r = await call("GET", `/api/autoapply/batches/${batchId}/answers`);
+  assert.equal(r.status, 200, JSON.stringify(r.json));
+  assert.equal(r.json.questions.length, 2);
+  const notice = r.json.questions.find((q) => q.key === kNotice);
+  assert.equal(notice.answer, "60 days", "latest answer");
+  assert.deepEqual(notice.options, ["30 days", "60 days", "Immediate"]);
+  assert.equal(notice.control, "select");
+  assert.equal(notice.jobs.length, 2);
+  assert.equal(r.json.questions.find((q) => q.key === kWhy).control, "text");
+  assert.equal((await call("GET", `/api/autoapply/batches/${batchId}/answers`, { user: FREE })).status, 404);
+
+  const wrong = await call("PUT", `/api/autoapply/batches/${batchId}/answers/${kNotice}`, { body: { answer: "90 days" } });
+  assert.equal(wrong.status, 400);
+  const ok = await call("PUT", `/api/autoapply/batches/${batchId}/answers/${kNotice}`, { body: { answer: "immediate" } });
+  assert.equal(ok.status, 200, JSON.stringify(ok.json));
+  assert.equal(ok.json.answer, "Immediate", "the site's own spelling");
+  const saved = db.rows("aa_answers").find((a) => a.user_id === PRO && a.question_key === kNotice);
+  assert.equal(saved.answer, "Immediate");
+  assert.equal(saved.source, "user");
+  assert.deepEqual(saved.meta.options, ["30 days", "60 days", "Immediate"]);
+  const again = await call("GET", `/api/autoapply/batches/${batchId}/answers`);
+  assert.equal(again.json.questions.find((q) => q.key === kNotice).saved, "Immediate");
+  assert.equal((await call("PUT", `/api/autoapply/batches/${batchId}/answers/q.0000000000000000`, { body: { answer: "x" } })).status, 404);
 });
 
 test("pause / resume / cancel = pause (never a refund) / refunds cron leaves it alone", async () => {

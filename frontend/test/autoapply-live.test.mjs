@@ -32,7 +32,7 @@ test("queued and due", () => {
 test("other batch states", () => {
   const st = (status, extra = {}) => liveStatus({ batch: { status, credits_total: 50, ...extra }, counts: { applied: 7 }, now }).message;
   assert.match(st("waiting_profile"), /profile is complete/);
-  assert.match(st("review"), /approve/);
+  assert.match(st("review"), /Applying starts/);
   assert.match(st("completed"), /7 applications submitted/);
   assert.match(st("refunded"), /refunded/);
   assert.match(st("paused", { cancel_requested_at: now.toISOString() }), /Resume any time/, "no cancel-and-refund any more");

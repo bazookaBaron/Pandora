@@ -45,6 +45,7 @@ const AutoApplyLanding = lazy(() => import('./pages/autoapply/AutoApplyLanding')
 const AutoApplyAccount = lazy(() => import('./pages/autoapply/AccountPage'))
 const AutoApplyBuy = lazy(() => import('./pages/autoapply/BuyPage'))
 const AutoApplyBatchDetail = lazy(() => import('./pages/autoapply/BatchDetailPage'))
+const AutoApplyBatchAnswers = lazy(() => import('./pages/autoapply/AnswersReviewPage'))
 const AutoApplyNeedsYou = lazy(() => import('./pages/autoapply/NeedsYouPage'))
 const AutoApplySavedAnswers = lazy(() => import('./pages/autoapply/SavedAnswersPage'))
 const AutoApplyInbox = lazy(() => import('./pages/autoapply/InboxPage'))
@@ -213,6 +214,7 @@ export default function App() {
                         <Route path="/autoapply/interviews" element={<RedirectKeep to="/autoapply/inbox?f=interview" />} />
                         <Route path="/autoapply/buy" element={<ProtectedRoute><AutoApplyBuy /></ProtectedRoute>} />
                         <Route path="/autoapply/batches/:id" element={<ProtectedRoute><AutoApplyBatchDetail /></ProtectedRoute>} />
+                        <Route path="/autoapply/batches/:id/answers" element={<ProtectedRoute><AutoApplyBatchAnswers /></ProtectedRoute>} />
                         <Route path="/autoapply/needs-you" element={<ProtectedRoute><AutoApplyNeedsYou /></ProtectedRoute>} />
                         <Route path="/autoapply/answers" element={<ProtectedRoute><AutoApplySavedAnswers /></ProtectedRoute>} />
                         <Route path="/autoapply/inbox" element={<ProtectedRoute><AutoApplyInbox /></ProtectedRoute>} />

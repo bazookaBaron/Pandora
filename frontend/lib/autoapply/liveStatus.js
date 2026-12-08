@@ -81,7 +81,8 @@ export function liveStatus({ batch, counts = {}, nextAt = null, engine = "off", 
     const left = Math.max(0, total - used);
     message = `Wallet empty. Add money to continue (${left} application${left === 1 ? "" : "s"} left in this batch). It resumes by itself after you top up.`;
   } else if (st === "review") {
-    message = "Your shortlist is ready. Review it and approve to start applying.";
+    // older batches only (no approval step any more, sql/62): the scheduler queues them on its next pass
+    message = "Jobs picked. Applying starts in a few minutes.";
   } else if (st === "paused") {
     message = wallet
       ? "Paused. Resume any time; the money held for this batch stays reserved."

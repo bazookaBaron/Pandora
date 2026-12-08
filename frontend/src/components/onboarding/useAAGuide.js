@@ -63,7 +63,6 @@ export function useAAGuide() {
         const waitingProfile = batches.find((b) => b.status === 'waiting_profile')
         const pastReview = batches.some((b) => PAST_REVIEW.includes(b.status))
         const needCount = (needsQ.data?.unique_count ?? needsQ.data?.items?.length) || 0
-        const reviewHours = d.config?.review_hours ?? 6
         const skipReview = d.review_before_apply === false
 
         const done = {
@@ -102,7 +101,7 @@ export function useAAGuide() {
             },
             consent: {
                 title: 'Give consent',
-                text: 'Confirm we may apply on your behalf and whether you want to review the shortlist first.',
+                text: 'Confirm we may apply on your behalf.',
                 cta: { to: '/autoapply/account?step=consent', label: 'Confirm' },
             },
             buy: {
@@ -111,18 +110,16 @@ export function useAAGuide() {
                 cta: { to: '/autoapply/buy', label: 'Buy a pack' },
             },
             review: inReview ? {
-                title: 'Review your shortlist',
-                text: `Remove jobs you don't want or approve early; we start applying after the ${reviewHours}-hour window.`,
-                cta: { to: `/autoapply/batches/${inReview.id}`, label: 'Review shortlist' },
+                title: 'Jobs picked',
+                text: 'We start applying in a few minutes.',
+                cta: { to: `/autoapply/batches/${inReview.id}`, label: 'Open batch' },
             } : waitingProfile ? {
                 title: 'Your batch is waiting for your profile',
                 text: 'Finish the missing profile items and we build your shortlist right away.',
                 cta: { to: `/autoapply/batches/${waitingProfile.id}`, label: 'Open batch' },
             } : {
                 title: 'We are building your shortlist',
-                text: skipReview
-                    ? 'You chose to skip the review, so we start applying as soon as the shortlist is ready.'
-                    : `We'll let you review it for ${reviewHours} hours before applying.`,
+                text: 'We start applying as soon as jobs match.',
                 cta: { to: building ? `/autoapply/batches/${building.id}` : '/autoapply', label: 'Open batch' },
             },
             track: needCount > 0 ? {

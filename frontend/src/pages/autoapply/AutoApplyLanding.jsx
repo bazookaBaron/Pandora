@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { BarChart3, CalendarCheck, CheckCircle2, Hand, History, Inbox, KeyRound, Radio, RotateCcw, UserCog, Wallet } from 'lucide-react'
+import { BarChart3, CalendarCheck, CheckCircle2, Hand, History, Inbox, KeyRound, ListChecks, Radio, RotateCcw, UserCog, Wallet } from 'lucide-react'
 import { ErrorState, LoadingState } from '../../components/shared/states'
 import { HelpChip, PageHeader, Row, Sheet, StatTile, StatTiles, StatusBanner } from '../../components/ui'
 import { CTA, TERMS } from '../../lib/copy'
@@ -197,15 +197,16 @@ function Dashboard({ batches, needCount, me, wallet, onAdd }) {
     const [pastOpen, setPastOpen] = useState(false)
     const active = batches.filter((b) => ACTIVE_BATCH.includes(b.status))
     const past = batches.filter((b) => !ACTIVE_BATCH.includes(b.status))
+    // "Your answers": the latest finished batch that sent applications
+    const answersBatch = past.find((b) => Number(b.credits_used) > 0)
     const applied = batches.reduce((n, b) => n + (Number(b.credits_used) || 0), 0)
     const { upcoming } = splitInterviews(ivs.data?.interviews || [])
     const unreadCount = unread.data?.count || 0
     const waitingProfile = active.find((b) => b.status === 'waiting_profile')
     const waitingFunds = active.find((b) => b.status === 'waiting_funds')
     const retrigger = batches.find((b) => b.status === 'finished_partial' && b.retrigger)
-    const inReview = active.find((b) => b.status === 'review')
 
-    // one status line at most: answers first, then a blocked profile, then a shortlist to check
+    // one status line at most: answers first, then a blocked profile
     let banner = null
     if (waitingFunds) {
         const left = Math.max(0, (waitingFunds.credits_total ?? 0) - (waitingFunds.credits_used ?? 0))
@@ -214,8 +215,6 @@ function Dashboard({ batches, needCount, me, wallet, onAdd }) {
         banner = <StatusBanner tone="action" text={`${num(needCount)} question${needCount === 1 ? ' needs' : 's need'} your answer`} action={{ label: CTA.answerNow, to: '/autoapply/needs-you' }} />
     } else if (waitingProfile) {
         banner = <StatusBanner tone="warn" text="Finish your profile to start applying" action={{ label: 'Finish', to: setupLinkFor(waitingProfile.waiting_detail?.missing) }} />
-    } else if (inReview) {
-        banner = <StatusBanner tone="info" text="Your shortlist is ready to check" action={{ label: 'Review', to: `/autoapply/batches/${inReview.id}` }} />
     }
 
     return (
@@ -239,6 +238,7 @@ function Dashboard({ batches, needCount, me, wallet, onAdd }) {
 
             <ul className="sys-rows">
                 <li><Row leading={<Inbox size={20} />} title={TERMS.inbox.one} meta={unreadCount ? `${unreadCount > 99 ? '99+' : unreadCount} new` : undefined} metaTone="attention" to="/autoapply/inbox" /></li>
+                {answersBatch && <li><Row leading={<ListChecks size={20} />} title="Your answers" sub="Change what we answered, for the next batch" to={`/autoapply/batches/${answersBatch.id}/answers`} /></li>}
                 <li><Row leading={<History size={20} />} title="Past batches" meta={past.length ? num(past.length) : undefined} onClick={() => setPastOpen(true)} /></li>
                 <li><Row leading={<KeyRound size={20} />} title={TERMS.portalLogins.plural} to="/autoapply/account#sites" /></li>
                 <li><Row leading={<BarChart3 size={20} />} title={TERMS.results.one} to="/autoapply/account#stats" /></li>
