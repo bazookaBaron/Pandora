@@ -159,9 +159,32 @@ test("PUT /profile creates a unique alias once, validates input", async () => {
 test("answers GET/PUT", async () => {
   const g = await call("GET", "/api/autoapply/answers");
   assert.ok(g.json.questions.length > 20);
-  const p = await call("PUT", "/api/autoapply/answers", { body: { answers: { "fields.city": "Bengaluru", "facts.notice_period_days": 30, "facts.needs_sponsorship": "No" } } });
+  // a save may not leave a required answer of the groups it touches blank
+  const partial = await call("PUT", "/api/autoapply/answers", { body: { answers: { "fields.city": "Bengaluru" } } });
+  assert.equal(partial.status, 400);
+  assert.deepEqual(Object.keys(partial.json.error.fields).sort(), ["fields.country", "fields.phone", "fields.state"]);
+  const contact = { "fields.phone": "9876543210", "fields.city": "Bengaluru", "fields.state": "Karnataka", "fields.country": "India" };
+  const auth = { "facts.work_authorized_in": "IN", "facts.visa_status": "none", "facts.needs_sponsorship": "No" };
+  const p = await call("PUT", "/api/autoapply/answers", { body: { answers: { ...contact, ...auth } } });
   assert.equal(p.status, 200);
-  assert.deepEqual(p.json.answers, { "fields.city": "Bengaluru", "facts.notice_period_days": "30", "facts.needs_sponsorship": "no" });
+  assert.equal(p.json.answers["fields.phone"], "+91 98765 43210");
+  assert.equal(p.json.answers["facts.needs_sponsorship"], "no");
+  // the Role step saves total experience on its own
+  const yoe = await call("PUT", "/api/autoapply/answers", { body: { answers: { "facts.total_experience_years": 4 } } });
+  assert.equal(yoe.status, 200);
+  // Currently employed = Yes switches on employer and title
+  const emp = await call("PUT", "/api/autoapply/answers", { body: { answers: { "facts.currently_employed": "yes" } } });
+  assert.equal(emp.status, 400);
+  assert.ok(emp.json.error.fields["fields.current_company"] && emp.json.error.fields["fields.current_title"]);
+  // option membership: a title not in the list is rejected
+  const work = { "facts.relevant_experience_years": "3", "facts.currently_employed": "yes", "fields.current_company": "Initech", "facts.notice_period_days": 30,
+    "facts.earliest_start_days": "30", "facts.current_ctc_lpa": "10", "facts.expected_ctc_lpa": "14", "facts.willing_to_relocate": "yes", "facts.willing_wfo": "yes", "facts.willing_shifts": "no" };
+  const badTitle = await call("PUT", "/api/autoapply/answers", { body: { answers: { ...work, "fields.current_title": "Chief Vibes Officer" } } });
+  assert.equal(badTitle.status, 400);
+  assert.ok(badTitle.json.error.fields["fields.current_title"]);
+  const okWork = await call("PUT", "/api/autoapply/answers", { body: { answers: { ...work, "fields.current_title": "backend engineer" } } });
+  assert.equal(okWork.status, 200);
+  assert.equal(okWork.json.answers["fields.current_title"], "Backend Engineer");
   // required answers cannot be cleared; optional ones can
   const del = await call("PUT", "/api/autoapply/answers", { body: { answers: { "fields.city": "" } } });
   assert.equal(del.status, 400);
@@ -170,7 +193,7 @@ test("answers GET/PUT", async () => {
   const delOpt = await call("PUT", "/api/autoapply/answers", { body: { answers: { "fields.website": "" } } });
   assert.equal(delOpt.status, 200);
   assert.equal(delOpt.json.answers["fields.website"], undefined);
-  const bad = await call("PUT", "/api/autoapply/answers", { body: { answers: { "facts.notice_period_days": "soon", "fields.phone": "12345", "fields.city": "Bengaluru" } } });
+  const bad = await call("PUT", "/api/autoapply/answers", { body: { answers: { ...contact, ...work, "fields.current_title": "Backend Engineer", "facts.notice_period_days": "soon", "fields.phone": "12345" } } });
   assert.equal(bad.status, 400);
   assert.deepEqual(Object.keys(bad.json.error.fields).sort(), ["facts.notice_period_days", "fields.phone"]);
 });

@@ -13,6 +13,7 @@ import { QUESTIONS } from "./questions.js";
 
 export const PROFILE_LABELS = {
   onboarding: "Finish the AutoApply onboarding",
+  consent: "Agree to the AutoApply terms (consent to apply on your behalf)",
   resume: "Upload your resume",
   email: "Set the email address we apply with",
   name: "Full name",
@@ -76,10 +77,11 @@ function evaluate(user, answers) {
   const u = user || {};
   const a = answers || u.answers || {};
   const p = isObj(u.profile) ? u.profile : {};
-  // onboarding counts as finished only with the AutoApply consent recorded (aa_profiles.consent_at)
-  const done = !!u.onboarding_done && !!u.consent_at;
+  // same keys as profile_gate.py: onboarding and consent (aa_profiles.consent_at) are separate items
+  const done = !!u.onboarding_done;
   const miss = [];
   if (!done) miss.push("onboarding");
+  if (!u.consent_at) miss.push("consent");
   if (!s(u.resume_path)) miss.push("resume");
   if (u.email_mode === "gmail_forward") {
     if (!s(u.contact_email)) miss.push("email");
@@ -111,7 +113,7 @@ function evaluate(user, answers) {
     if (Object.entries(COVERED).some(([item, qs]) => miss.includes(item) && qs.includes(key))) { blocked++; continue; }
     miss.push(key);
   }
-  const total = 3 + Object.keys(has).length + Object.keys(REQUIRED_QUESTIONS).length;
+  const total = 4 + Object.keys(has).length + Object.keys(REQUIRED_QUESTIONS).length;
   return { missing: miss, total, blocked };
 }
 
@@ -123,9 +125,20 @@ export function profileCheck(user, answers) {
   return { ok: r.ok, missing: missingPayload(r.missing) };
 }
 
-// missing key -> the Setup step that fixes it (same mapping as the client's setupStepFor in pages/autoapply/ui.jsx)
-const FIX_STEP = { onboarding: "consent", resume: "resume", email: "email" };
-export const fixLinkFor = (key) => `/autoapply/setup?step=${FIX_STEP[key] || "answers"}${FIX_STEP[key] ? "" : `&field=${encodeURIComponent(key)}`}`;
+// missing key -> the Setup step that fixes it (same step ids as SETUP_ORDER / setupStepFor in pages/autoapply/ui.jsx:
+// role, location, resume, answers, review) and, on the Your answers step, the question to open
+const FIX_STEP = { onboarding: "review", consent: "review", email: "review", resume: "resume", prefs: "role", titles: "role", locations: "location" };
+const FIX_FIELD = {
+  name: "fields.first_name", phone: "fields.phone", location: "fields.city", current_company: "fields.current_company",
+  current_title: "fields.current_title", experience_years: "facts.total_experience_years", education: "fields.degree",
+};
+export const fixLinkFor = (key) => {
+  if (FIX_STEP[key]) return `/autoapply/account?step=${FIX_STEP[key]}`;
+  const field = FIX_FIELD[key] || key;
+  const q = Q_BY_KEY.get(field);
+  if (q && q.step === "role") return "/autoapply/account?step=role";
+  return `/autoapply/account?step=answers&field=${encodeURIComponent(field)}`;
+};
 
 /**
  * Readiness score for the home / Buy pages: the same items as the gate, as a percentage.

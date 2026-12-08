@@ -633,3 +633,14 @@ html[data-nav-compact] .aa-sticky-cta { padding-bottom: calc(12px + var(--safe-b
 .aa-ss-list .aa-opt, .aa-multi-opts .aa-opt { text-align: left; width: 100%; min-height: 36px; }
 .aa-opt.is-hi { background: var(--pop-soft, rgba(34, 211, 238, .16)); outline: 1px solid var(--pop, #22d3ee); }
 .aa-ss { cursor: text; }
+
+/* setup: phone = country code + digits; resume "We read" list; match slider stops */
+.aa-phone { display: grid; grid-template-columns: minmax(0, 11rem) minmax(0, 1fr); gap: 6px; }
+@media (max-width: 420px) { .aa-phone { grid-template-columns: minmax(0, 8.5rem) minmax(0, 1fr); } }
+.aa-readlist { margin: 0; display: grid; gap: 6px; }
+.aa-readlist > div { display: grid; grid-template-columns: minmax(0, 10rem) minmax(0, 1fr); gap: 8px; font-size: var(--fs-small); }
+.aa-readlist dt { color: var(--text-muted, inherit); opacity: 0.8; }
+.aa-readlist dd { margin: 0; overflow-wrap: anywhere; }
+.aa-range-stops { display: flex; justify-content: space-between; margin-top: 2px; }
+.aa-range-stops button { background: none; border: 0; padding: 4px 2px; font: inherit; font-size: var(--fs-small); color: inherit; opacity: 0.7; cursor: pointer; }
+.aa-range-stops button.is-on { opacity: 1; font-weight: 600; color: var(--pop); }

@@ -38,12 +38,15 @@ test("gate: complete profile is ready (answers arg or row.answers)", () => {
 test("gate: nothing at all", () => {
   const [ok, missing] = ready({}, {});
   assert.equal(ok, false);
-  assert.deepEqual(missing.slice(0, 3), ["onboarding", "resume", "email"]);
+  // same keys and order as profile_gate.py: consent is its own item
+  assert.deepEqual(missing.slice(0, 4), ["onboarding", "consent", "resume", "email"]);
   for (const k of ["name", "phone", "location", "current_company", "current_title", "experience_years", "education", "facts.notice_period_days", "facts.currently_employed"]) {
     assert.ok(missing.includes(k), k);
   }
   assert.ok(!missing.includes("fields.first_name") && !missing.includes("fields.phone"));
-  assert.deepEqual(ready(null, null)[1].slice(0, 3), ["onboarding", "resume", "email"]);
+  assert.deepEqual(ready(null, null)[1].slice(0, 4), ["onboarding", "consent", "resume", "email"]);
+  // onboarding done without consent: only consent is missing (not folded into onboarding)
+  assert.deepEqual(ready({ ...ROW, consent_at: null }, COMPLETE), [false, ["consent"]]);
 });
 
 test("gate: parsed resume fills the profile items", () => {

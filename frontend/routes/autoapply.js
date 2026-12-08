@@ -22,7 +22,7 @@ import { getUserPlan as realGetUserPlan, requiresActivePlan as realRequiresActiv
 import * as realRazorpay from "../services/razorpay.js";
 import * as realResend from "../services/resend.js";
 
-import { publicQuestions, validateAnswer, isValidKey, isRequiredKey, learnedKey, LEARNED_KEY_RE } from "../lib/autoapply/questions.js";
+import { publicQuestions, validateAnswer, isValidKey, isRequiredKey, missingRequired, learnedKey, LEARNED_KEY_RE, QUESTION_BY_KEY } from "../lib/autoapply/questions.js";
 import { validatePrefsInput, sanitizeProfileDraft, cleanText, MIN_SCORE_DEFAULT } from "../lib/autoapply/setupOptions.js";
 import { decryptSecret } from "../lib/autoapply/vault.js";
 import { engineState, liveCounts, liveStatus } from "../lib/autoapply/liveStatus.js";
@@ -631,8 +631,12 @@ export function createAutoApplyRouter(deps = {}) {
         if (v.value === null) { delete merged[k]; deletes.push(k); }
         else { merged[k] = v.value; upserts.push({ user_id: uid, question_key: k, answer: v.value, source: "user", updated_at: now().toISOString() }); }
       }
-      // every setup question is mandatory: a standard answer cannot be cleared while it is still required
+      // a standard answer cannot be cleared while it is still required
       for (const k of deletes) if (!errors[k] && isRequiredKey(k, merged)) errors[k] = "This answer is required.";
+      // and a save cannot leave a required answer of the groups it touches blank (setup saves one group per
+      // Continue), nor one that a saved answer switches on (Currently employed = Yes -> employer and title)
+      const stdKeys = keys.filter((k) => QUESTION_BY_KEY.has(k));
+      for (const [k, msg] of Object.entries(missingRequired(stdKeys, merged))) if (!errors[k]) errors[k] = msg === "Required." ? "This answer is required." : msg;
       if (Object.keys(errors).length) throw badFields(errors);
       if (upserts.length) {
         const { error } = await db.from("aa_answers").upsert(upserts, { onConflict: "user_id,question_key" });
@@ -641,6 +645,17 @@ export function createAutoApplyRouter(deps = {}) {
       if (deletes.length) {
         const { error } = await db.from("aa_answers").delete().eq("user_id", uid).in("question_key", deletes);
         if (error) throw error;
+      }
+      // one employer: fields.current_company is the answer; an older prefs.current_employer (the Role step used to
+      // ask it) follows it, so the matcher never skips a stale employer
+      if (keys.includes("fields.current_company")) {
+        const prof = await getProfile(uid);
+        const prefs = prof && isPlainObject(prof.prefs) ? prof.prefs : null;
+        const emp = merged["fields.current_company"] || "";
+        if (prefs && prefs.current_employer !== undefined && prefs.current_employer !== emp) {
+          const { error } = await db.from("aa_profiles").update({ prefs: { ...prefs, current_employer: emp } }).eq("user_id", uid);
+          if (error) throw error;
+        }
       }
       res.json({ questions: publicQuestions(), answers: await getAnswers(uid) });
     }),
