@@ -488,7 +488,7 @@ function usePrefsForm(me) {
     }, [prefsKey])
 
     const errors = {}
-    if (!st.titles.length) errors.titles = 'Pick at least one job title (tap Back and choose one).'
+    if (!st.titles.length) errors.titles = 'Pick at least one job title.'
     if (!st.locations.length) errors.locations = 'Pick at least one location.'
 
     function submit(keys, onDone, extraErrors = {}) {
@@ -630,7 +630,7 @@ function ResumeStep({ me, onNext, onBack, draft, setDraft }) {
     // name the first problem, so it is never an unexplained "1 item to fix"
     const fixMsg = nErr ? `${nErr} item${nErr === 1 ? '' : 's'} to fix in what we read: ${labelize(String(firstKey).replace(/\.(\d+)\./, ' $1 '))} - ${firstMsg}` : null
     return (
-        <Stepper step={stepNo('resume')} total={TOTAL} title="Add your resume" hint="PDF or DOCX, up to 5 MB."
+        <Stepper step={stepNo('resume')} total={TOTAL} title="Resume" hint="PDF or DOCX, up to 5 MB."
             onBack={onBack} onNext={next} canNext={!!(onFile || entries.length) && !upload.isPending} busy={save.isPending}
             error={fileErr || noteText(note) || fixMsg}>
             <div className="aa-stack">
@@ -880,6 +880,13 @@ export default function SetupSection({ initialStep = null }) {
         }
     }
     const back = idx > 0 ? () => setStep(SETUP_ORDER[idx - 1]) : undefined
+
+    // pin the open step in the URL: a step derived from "first unfinished" would jump ahead (and unmount the
+    // step mid-save) as soon as a Continue saves it, e.g. Role also stores the default location, skipping Location
+    useEffect(() => {
+        if (me.data && answersQ.data && !SETUP_ORDER.includes(wanted)) setStep(stepId, true)
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [me.data, answersQ.data, wanted])
 
     // a deep link to a locked step falls back to the first unfinished one
     useEffect(() => {

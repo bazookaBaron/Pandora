@@ -16,7 +16,7 @@
 import { ROLE_SUGGESTIONS } from "../../src/lib/roleSuggestions.js";
 import { BRANCHES_ALL, COMPANIES_ALL, DEGREES_ALL, INDIAN_CITIES_ALL, SCHOOLS_ALL, SKILLS_ALL } from "./setupData.js";
 
-const o = (value, label = value) => ({ value: String(value), label });
+const o = (value, label = value) => ({ value: String(value), label: String(label) });
 const opts = (list) => list.map((x) => (Array.isArray(x) ? o(x[0], x[1]) : o(x)));
 
 // ── option lists ──────────────────────────────────────────────────────────
