@@ -1,6 +1,7 @@
 import "dotenv/config";
 import { COUPON_MESSAGES, CouponError, normCouponCode, redeemCoupon, releaseCoupon } from "./lib/coupons.js";
 import { spaceByCompany, feedWindow } from "./lib/jobsFeed.js";
+import { createSnapshotStore, filterKey, filterRows, buildFeed, feedPage } from "./lib/jobsSnapshot.js";
 import { companyLogoFields } from "./lib/companyLogo.js";
 import express from "express";
 import compression from "compression";
@@ -69,7 +70,7 @@ import {
   looksBase64,
   decodedLen,
 } from "./lib/validate.js";
-import { supabaseAdmin } from "./lib/supabaseAdmin.js";
+import { supabaseAdmin, hasServiceRole } from "./lib/supabaseAdmin.js";
 import { applyTechTitleFilter, isTechTitle } from "./lib/techTitles.js";
 import { classifyRoute, renderIndex, baseUrl, escapeHtml, evaluateJobHubIndexability } from "./lib/seoHead.js";
 import { cached, invalidate, hasFresh } from "./lib/microCache.js";
@@ -277,6 +278,9 @@ const generalLimiter = makeLimiter({
 });
 const aiLimiter = makeLimiter({ windowMs: 60 * 1000, max: 20 });
 const catalogLimiter = makeLimiter({ windowMs: 60 * 1000, max: 60 });
+// The Jobs board's list + autocomplete fire on every filter pick and search
+// pause; sharing the 60/min catalog bucket made typing hit 429s.
+const jobsLimiter = makeLimiter({ windowMs: 60 * 1000, max: 300 });
 const referralLimiter = makeLimiter({ windowMs: 60 * 1000, max: 15 });
 const runLimiter = makeLimiter({ windowMs: 60 * 1000, max: 15 });
 const paymentsLimiter = makeLimiter({ windowMs: 60 * 1000, max: 30 });
@@ -2485,16 +2489,219 @@ function jobsNotReady(res) {
   });
 }
 
-app.get("/api/jobs", catalogLimiter, optionalAuth, async (req, res) => {
+// ── In-memory jobs snapshot (lib/jobsSnapshot.js) ─────────────────────
+// The whole eligible set (open, US/IN, tech title, posted ≤ JOBS_MAX_AGE_DAYS)
+// is loaded once, in DB order, and rebuilt every JOBS_SNAPSHOT_REFRESH_MS in
+// the background. /api/jobs filters it in memory, so a filter change no longer
+// costs a 1,000-row DB read + merge. The DB path below stays as the fallback.
+const JOBS_SNAPSHOT_REFRESH_MS = Number(process.env.JOBS_SNAPSHOT_REFRESH_MS) || 180_000;
+const JOBS_SNAPSHOT_MAX_ROWS = Number(process.env.JOBS_SNAPSHOT_MAX_ROWS) || 60_000;
+const JOBS_ROW_COLS =
+  "id, company_slug, title, location, location_type, employment_type, url, source, first_seen_at, last_seen_at, posted_at, status, country";
+
+// Pages by id (keyset, PAGE rows at a time: PostgREST caps responses at 1000)
+// so rows inserted mid-load can't shift a page boundary. -> rows, any order.
+async function fetchAllById(buildQuery, cap) {
+  const PAGE = 1000;
+  const out = [];
+  let lastId = null;
+  while (out.length < cap) {
+    let q = buildQuery().order("id", { ascending: false }).limit(PAGE);
+    if (lastId !== null) q = q.lt("id", lastId);
+    const { data, error } = await q;
+    if (error) throw error;
+    out.push(...(data || []));
+    if (!data || data.length < PAGE) break;
+    lastId = data[data.length - 1].id;
+  }
+  return out;
+}
+
+async function loadJobsSnapshot() {
+  const base = (withSeniority) => () =>
+    applyTechTitleFilter(
+      jobsDb()
+        .from(JOBS_TABLE)
+        .select(JOBS_ROW_COLS + (withSeniority ? ", seniority" : ""))
+        .eq("status", "open")
+        .gte("posted_at", jobsMaxAgeISO())
+        .in("country", COUNTRIES),
+    );
+  let rows;
+  try {
+    rows = await fetchAllById(base(true), JOBS_SNAPSHOT_MAX_ROWS);
+  } catch (e) {
+    // `seniority` comes from a later crawler migration
+    if (!/seniority/i.test(String((e && e.message) || e))) throw e;
+    rows = await fetchAllById(base(false), JOBS_SNAPSHOT_MAX_ROWS);
+  }
+  // DB feed order: posted_at DESC, id DESC
+  rows.sort((a, b) => (a.posted_at === b.posted_at ? b.id - a.id : (a.posted_at || "") < (b.posted_at || "") ? 1 : -1));
+
+  let companyTypeMap = null;
+  try {
+    companyTypeMap = await getCompanyTypeMap();
+  } catch {
+    companyTypeMap = null; // company_type not ready yet — unweighted feed
+  }
+  // Display names + logos for every company in the snapshot, in URL-safe chunks.
+  const slugs = [...new Set(rows.map((r) => r.company_slug).filter(Boolean))];
+  const names = {};
+  const meta = {};
+  const CHUNK = 150;
+  const chunks = [];
+  for (let i = 0; i < slugs.length; i += CHUNK) chunks.push(slugs.slice(i, i + CHUNK));
+  for (let i = 0; i < chunks.length; i += 4) {
+    const got = await Promise.all(chunks.slice(i, i + 4).map((c) => fetchCompanyMeta(c)));
+    for (const g of got) { Object.assign(names, g.names); Object.assign(meta, g.meta); }
+  }
+  const sources = [...new Set(rows.map((r) => r.source).filter(Boolean))].sort().slice(0, 40);
+  return { rows, companyTypeMap, names, meta, sources };
+}
+
+const jobsSnapshot = createSnapshotStore({
+  load: loadJobsSnapshot,
+  refreshMs: JOBS_SNAPSHOT_REFRESH_MS,
+  log: (m) => console.log(m),
+});
+if (hasServiceRole && process.env.NODE_ENV !== "test" && process.env.JOBS_SNAPSHOT !== "off") {
+  jobsSnapshot.refresh().catch((e) => console.warn("[jobs] snapshot warm-up failed:", redact(String(e && e.message))));
+  setInterval(() => jobsSnapshot.refresh().catch(() => {}), JOBS_SNAPSHOT_REFRESH_MS).unref();
+}
+
+// Ids matching a free-text search (search_tsv + title ilike + synonyms, same
+// filter the DB path applies). Cached per search string.
+async function jobsSearchIds(search) {
+  const orStr = buildSearchOr(search);
+  if (!orStr) return null;
+  return cached(`jobs-search-ids:${search.toLowerCase()}`, 180_000, async () => {
+    const rows = await fetchAllById(
+      () => jobsDb().from(JOBS_TABLE).select("id").eq("status", "open").gte("posted_at", jobsMaxAgeISO()).or(orStr),
+      JOBS_SNAPSHOT_MAX_ROWS,
+    );
+    return new Set(rows.map((r) => r.id));
+  });
+}
+
+function parseJobsQuery(query) {
+  const str = (v, n) => String(v || "").trim().slice(0, n);
+  const companyType = str(query.company_type, 20).toLowerCase();
+  const country = str(query.country, 4).toUpperCase();
+  const sort = str(query.sort || "newest", 20);
+  return {
+    search: str(query.search, 120),
+    company: str(query.company, 80),
+    locations: String(query.location || "").split(",").map((s) => s.trim()).filter(Boolean).slice(0, 12).map((s) => s.slice(0, 80)),
+    locationType: str(query.location_type, 20).toLowerCase(),
+    source: str(query.source, 40),
+    seniority: str(query.seniority, 20).toLowerCase(),
+    postedWithinDays: Math.max(0, Math.min(31, parseInt(query.posted_within, 10) || 0)),
+    companyType: COMPANY_TYPES.includes(companyType) ? companyType : "",
+    country: COUNTRIES.includes(country) ? country : "",
+    sort: ["newest", "oldest", "company"].includes(sort) ? sort : "newest",
+    page: Math.max(1, parseInt(query.page, 10) || 1),
+  };
+}
+
+const jobsFacetsMeta = () => ({
+  locationTypes: ["remote", "hybrid", "onsite"],
+  seniorities: SENIORITY_ORDER,
+  companyTypes: COMPANY_TYPES,
+  countries: COUNTRIES,
+});
+
+async function jobsPayloadFromSnapshot(query, jobsLimit, jobsUnlimited) {
+  const f = parseJobsQuery(query);
+  const snap = await jobsSnapshot.get();
+  const searchIds = f.search ? await jobsSearchIds(f.search) : null;
+  const ctm = snap.companyTypeMap;
+  const feed = jobsSnapshot.feed(snap, filterKey(f), () =>
+    buildFeed(
+      filterRows(snap.rows, f, { companyTypeMap: ctm, searchIds, maxAgeISO: jobsMaxAgeISO(), countries: COUNTRIES }),
+      {
+        sort: f.sort,
+        pool: JOBS_INTERLEAVE_POOL,
+        gap: JOBS_SPREAD_GAP,
+        weightFn: ctm ? (row) => jobStratumOf(row, ctm) : null,
+        mergeFn: weightedStrataMerge,
+      },
+    ),
+  );
+  const from = (f.page - 1) * JOBS_PAGE_SIZE;
+  const to = from + JOBS_PAGE_SIZE - 1;
+  const cappedTo = jobsUnlimited ? to : Math.min(to, jobsLimit - 1);
+  const pastCap = !jobsUnlimited && from > cappedTo;
+  const w = pastCap
+    ? { rows: [], count: feed.count }
+    : await feedPage(feed, { from, to: cappedTo, pool: JOBS_INTERLEAVE_POOL, gap: JOBS_SPREAD_GAP });
+  const items = w.rows.map((r) => normalizeJob(r, snap.names, ctm, snap.meta)).filter((j) => j.url);
+  const total = w.count ?? items.length;
+  return {
+    items,
+    total,
+    page: f.page,
+    pageCount: jobsUnlimited ? Math.max(1, Math.ceil(total / JOBS_PAGE_SIZE)) : 1,
+    locked: jobsUnlimited ? 0 : Math.max(0, total - jobsLimit),
+    limit: serializeLimit(jobsLimit),
+    facets: { sources: snap.sources, ...jobsFacetsMeta() },
+  };
+}
+
+// GET /api/jobs payload for one plan + querystring. Also seeds the `/` HTML.
+// `src` (optional) receives where the payload came from, for the timing log.
+async function buildJobsPayload(req, plan, src = {}) {
+  const jobsLimit = getLimit(plan, "jobs_visible");
+  const jobsUnlimited = isUnlimited(jobsLimit);
+  const key = `jobs:${plan}:${qsKey(req)}`;
+  src.kind = hasFresh(key) ? "cache" : "snapshot";
+  return cached(key, 60000, async () => {
+    if (process.env.JOBS_SNAPSHOT !== "off") {
+      try {
+        return await jobsPayloadFromSnapshot(req.query || {}, jobsLimit, jobsUnlimited);
+      } catch (e) {
+        console.warn("[jobs] snapshot path failed, using DB:", redact(String((e && e.message) || e)));
+      }
+    }
+    src.kind = "db";
+    return jobsPayloadFromDb(req, jobsLimit, jobsUnlimited);
+  });
+}
+
+app.get("/api/jobs", jobsLimiter, optionalAuth, async (req, res) => {
+  const t0 = performance.now();
+  const src = {};
   try {
     const plan = req.user ? await getUserPlan(req.user.id) : "free";
-    const jobsLimit = getLimit(plan, "jobs_visible");
-    const jobsUnlimited = isUnlimited(jobsLimit);
-    const key = `jobs:${plan}:${qsKey(req)}`;
-    const wasHit = hasFresh(key);
-    // TTL covers the whole response — the 600-row interleave pool + company
-    // spacing + company-name resolve are all re-used from cache within 90s.
-    const payload = await cached(key, 90000, async () => {
+    const payload = await buildJobsPayload(req, plan, src);
+    const ms = performance.now() - t0;
+    res.set("Server-Timing", `jobs;desc="${src.kind}";dur=${ms.toFixed(1)}`);
+    if (process.env.JOBS_TIMING_LOG === "1" || ms > 500) {
+      console.log(`[jobs] ${ms.toFixed(1)}ms ${src.kind} items=${payload.items.length} total=${payload.total} qs=${qsKey(req).slice(0, 120)}`);
+    }
+    // Payload now varies by plan (free-tier cap) — browser cache only.
+    res.set("Cache-Control", PLAN_GATED_CACHE);
+    res.set("X-Cache", src.kind === "cache" ? "HIT" : "MISS");
+    res.json(payload);
+  } catch (err) {
+    // Until the crawler has run its migrations (and `crawler` is added to the
+    // project's exposed schemas) the table is unreachable — degrade to a soft
+    // empty instead of a 500.
+    const msg = String((err && err.message) || err);
+    if (
+      /relation .* does not exist|column .* does not exist|Could not find the (table|.*column)|schema cache|schema must be one of|The schema must be|not exposed|PGRST106|PGRST205/i.test(
+        msg,
+      )
+    ) {
+      return jobsNotReady(res);
+    }
+    fail(res, err, "jobs", "Failed to load jobs.");
+  }
+});
+
+// The original DB-backed feed (1,000-row pool per filter set). Fallback only:
+// used when the in-memory snapshot can't be built.
+async function jobsPayloadFromDb(req, jobsLimit, jobsUnlimited) {
+    {
       const search = String(req.query.search || "").trim().slice(0, 120);
       const company = String(req.query.company || "").trim().slice(0, 80);
       // `location` may be a comma-separated list — any match keeps the row.
@@ -2711,33 +2918,14 @@ app.get("/api/jobs", catalogLimiter, optionalAuth, async (req, res) => {
           countries: COUNTRIES,
         },
       };
-    });
-
-    // Payload now varies by plan (free-tier cap) — browser cache only.
-    res.set("Cache-Control", PLAN_GATED_CACHE);
-    res.set("X-Cache", wasHit ? "HIT" : "MISS");
-    res.json(payload);
-  } catch (err) {
-    // Until the crawler has run its migrations (and `crawler` is added to the
-    // project's exposed schemas) the table is unreachable — degrade to a soft
-    // empty instead of a 500.
-    const msg = String((err && err.message) || err);
-    if (
-      /relation .* does not exist|column .* does not exist|Could not find the (table|.*column)|schema cache|schema must be one of|The schema must be|not exposed|PGRST106|PGRST205/i.test(
-        msg,
-      )
-    ) {
-      return jobsNotReady(res);
     }
-    fail(res, err, "jobs", "Failed to load jobs.");
-  }
-});
+}
 
 // GET /api/jobs/company/:slug → { company, postings, eligible } for one
 // company's programmatic hub page (JobsCompanyPage.jsx). `eligible` mirrors
 // the robots directive the HTML shell route applies to the same slug — the
 // client uses it only to show a "not yet indexed" note, never to hide content.
-app.get("/api/jobs/company/:slug", catalogLimiter, optionalAuth, async (req, res) => {
+app.get("/api/jobs/company/:slug", jobsLimiter, optionalAuth, async (req, res) => {
   try {
     const slug = String(req.params.slug || "").trim().toLowerCase();
     if (!JOBS_COMPANY_SLUG_RE.test(slug)) return res.status(404).json({ error: "Unknown company." });
@@ -2763,10 +2951,36 @@ app.get("/api/jobs/company/:slug", catalogLimiter, optionalAuth, async (req, res
   }
 });
 
+// Distinct candidate values for one facet field over the open, in-window set.
+async function loadJobFacetCandidates(field) {
+  const col = field === "company" ? "company_slug" : field;
+  const { data: rows, error } = await jobsDb()
+    .from(JOBS_TABLE)
+    .select(col)
+    .eq("status", "open")
+    .gte("posted_at", jobsMaxAgeISO())
+    .not(col, "is", null)
+    .limit(2500);
+  if (error) throw error;
+  if (field === "title") {
+    return [...new Set((rows || []).map((r) => String(r.title || "").trim()).filter(isTechTitle))];
+  }
+  if (field === "company") {
+    const slugs = [...new Set((rows || []).map((r) => r.company_slug).filter(Boolean))];
+    const nameBySlug = {};
+    for (let i = 0; i < slugs.length; i += 150) {
+      const { data: cRows } = await jobsDb().from("company").select("slug, name").in("slug", slugs.slice(i, i + 150));
+      for (const c of cRows || []) nameBySlug[c.slug] = c.name;
+    }
+    return [...new Set(slugs.map((s) => nameBySlug[s] || s.replace(/-/g, " ")))];
+  }
+  return [...new Set((rows || []).map((r) => String(r.location || "").trim()).filter(Boolean))];
+}
+
 // GET /api/jobs/facets?field=company|location|title&q=… → up to `limit` distinct
 // values that actually occur in the OPEN job set, fuzzy-ranked against `q`.
 // Powers the result-aware autocomplete on the Jobs filters + search box.
-app.get("/api/jobs/facets", catalogLimiter, optionalAuth, async (req, res) => {
+app.get("/api/jobs/facets", jobsLimiter, optionalAuth, async (req, res) => {
   const field = String(req.query.field || "").trim().toLowerCase();
   try {
     const q = String(req.query.q || "").trim().slice(0, 60);
@@ -2775,55 +2989,14 @@ app.get("/api/jobs/facets", catalogLimiter, optionalAuth, async (req, res) => {
       return res.status(400).json({ error: "field must be 'company', 'location' or 'title'" });
     }
 
-    const key = `jobs-facet:${field}:${q}`;
+    // Candidates are fetched once per field and cached 10 min, independent of
+    // `q`; ranking against what's typed runs in memory (a keystroke no longer
+    // re-reads 2,500 rows).
+    if (field === "title" && !q) return res.json({ field, options: [] }); // thousands of titles: suggest only once typing
+    const key = `jobs-facet-cands:${field}`;
     const wasHit = hasFresh(key);
-    const payload = await cached(key, 300000, async () => {
-      if (field === "title") {
-        // No blank-query list for titles — there are thousands; only suggest once
-        // the user has typed something.
-        if (!q) return { field, options: [] };
-        const { data: rows, error } = await jobsDb()
-          .from(JOBS_TABLE)
-          .select("title")
-          .eq("status", "open")
-          .gte("posted_at", jobsMaxAgeISO())
-          .not("title", "is", null)
-          .limit(2500);
-        if (error) throw error;
-        const candidates = (rows || []).map((r) => String(r.title || "").trim()).filter(isTechTitle);
-        return { field, options: rankFacet(candidates, q, limit) };
-      }
-
-      if (field === "company") {
-        const { data: rows, error } = await jobsDb()
-          .from(JOBS_TABLE)
-          .select("company_slug")
-          .eq("status", "open")
-          .gte("posted_at", jobsMaxAgeISO())
-          .not("company_slug", "is", null)
-          .limit(2500);
-        if (error) throw error;
-        const slugs = [...new Set((rows || []).map((r) => r.company_slug).filter(Boolean))];
-        const nameBySlug = {};
-        if (slugs.length) {
-          const { data: cRows } = await jobsDb().from("company").select("slug, name").in("slug", slugs);
-          for (const c of cRows || []) nameBySlug[c.slug] = c.name;
-        }
-        const candidates = slugs.map((s) => nameBySlug[s] || s.replace(/-/g, " "));
-        return { field, options: rankFacet(candidates, q, limit) };
-      }
-
-      const { data: rows, error } = await jobsDb()
-        .from(JOBS_TABLE)
-        .select("location")
-        .eq("status", "open")
-        .gte("posted_at", jobsMaxAgeISO())
-        .not("location", "is", null)
-        .limit(2500);
-      if (error) throw error;
-      const candidates = (rows || []).map((r) => String(r.location || "").trim());
-      return { field, options: rankFacet(candidates, q, limit) };
-    });
+    const candidates = await cached(key, 600_000, () => loadJobFacetCandidates(field));
+    const payload = { field, options: rankFacet(candidates, q, limit) };
 
     res.set("Cache-Control", "public, max-age=120, s-maxage=300");
     res.set("X-Cache", wasHit ? "HIT" : "MISS");
@@ -4985,6 +5158,15 @@ app.get(/^(?!\/api).*/, async (req, res, next) => {
       initialData = { hldList: await cached(key, 120000, () => buildHldCatalogPayload({ plan: "free" })) };
     } catch (e) {
       console.warn("[seo] hld initial-data fetch failed", redact(String(e && e.message)));
+    }
+  } else if (c.kind === "public" && c.key === "jobs" && jobsSnapshot.peek()) {
+    // First page of the default feed (free/anon view), so the list paints
+    // without waiting for the bundle -> lazy chunk -> /api/jobs chain. Only
+    // when the snapshot is warm: the shell must never wait on a DB load.
+    try {
+      initialData = { jobsList: await buildJobsPayload({ query: {} }, "free") };
+    } catch (e) {
+      console.warn("[seo] jobs initial-data fetch failed", redact(String(e && e.message)));
     }
   }
   if (c.kind === "public" && c.key === "jobsCompany") {

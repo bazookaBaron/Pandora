@@ -15,13 +15,21 @@ export default function FacetCombobox({ field, value, onChange, placeholder, lab
     const listId = `${useId()}-list`
 
     useEffect(() => { if (!multiple) setText(value || '') }, [value, multiple])
-    // Debounce the suggestion query; for single-select, also apply free text live.
+    // Suggestions follow typing after a short pause. For single-select the
+    // free text is applied to the list on Enter, or after a longer 600 ms
+    // pause, so each keystroke doesn't refetch the jobs list.
+    const applyTimer = useRef(null)
     useEffect(() => {
-        const t = setTimeout(() => {
-            setQ(text.trim())
-            if (!multiple) onChange(text.trim())
-        }, 250)
+        const t = setTimeout(() => setQ(text.trim()), 200)
         return () => clearTimeout(t)
+    }, [text])
+    useEffect(() => {
+        if (multiple) return undefined
+        applyTimer.current = setTimeout(() => {
+            applyTimer.current = null
+            if (text.trim() !== (value || '')) onChange(text.trim())
+        }, 600)
+        return () => { clearTimeout(applyTimer.current); applyTimer.current = null }
     }, [text]) // eslint-disable-line react-hooks/exhaustive-deps
 
     const { options } = useJobFacet(field, q, open)
@@ -43,6 +51,7 @@ export default function FacetCombobox({ field, value, onChange, placeholder, lab
             setText(''); setOpen(false)
             return
         }
+        clearTimeout(applyTimer.current); applyTimer.current = null
         setText(v); onChange(v); setOpen(false)
     }
     const removeChip = (chip) => onChange(selected.filter((s) => s !== chip))

@@ -35,20 +35,30 @@ export function useJobs(params) {
         queryFn: () => apiFetch('/api/jobs?' + jobsQueryString(params)),
         placeholderData: keepPreviousData,
         staleTime: 60_000,
+        // `/` ships the default first page in the HTML (server.js, free/anon
+        // view). Paint it at once, but treat it as stale so the real (maybe
+        // signed-in) list still loads behind it.
+        initialData: () => (jobsQueryString(params) === '' ? consumeInitialData('jobsList') : undefined),
+        initialDataUpdatedAt: 0,
     })
 
     // Warm the next page in the background so "Next" renders from cache.
+    // Delayed and cancelled on the next change, so nothing is prefetched for
+    // the in-between states while someone is still typing or picking filters.
     const page = params.page || 1
     const hasNext = !query.isPlaceholderData && page < (query.data?.pageCount ?? 1)
     const nextParams = hasNext ? { ...params, page: page + 1 } : null
     const nextKey = nextParams ? JSON.stringify(nextParams) : null
     useEffect(() => {
         if (!nextParams) return
-        queryClient.prefetchQuery({
-            queryKey: ['jobs', nextParams],
-            queryFn: () => apiFetch('/api/jobs?' + jobsQueryString(nextParams)),
-            staleTime: 60_000,
-        })
+        const t = setTimeout(() => {
+            queryClient.prefetchQuery({
+                queryKey: ['jobs', nextParams],
+                queryFn: () => apiFetch('/api/jobs?' + jobsQueryString(nextParams)),
+                staleTime: 60_000,
+            })
+        }, 1200)
+        return () => clearTimeout(t)
         // nextKey captures nextParams by value.
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [nextKey, queryClient])
