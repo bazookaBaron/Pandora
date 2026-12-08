@@ -3,7 +3,7 @@
 .wl-card.is-empty { border-color: var(--warm, var(--pop)); box-shadow: inset 3px 0 0 var(--warm, var(--pop)); }
 .wl-top { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .wl-label { margin: 0; font-size: var(--fs-small); color: var(--muted); }
-.wl-bal { margin: 2px 0 0; font-size: 1.75rem; line-height: 1.1; font-weight: var(--fw-strong); color: var(--bright); font-variant-numeric: tabular-nums; }
+.wl-bal { margin: 2px 0 0; font-size: var(--text-2xl); line-height: 1.1; font-weight: var(--fw-strong); color: var(--bright); font-variant-numeric: tabular-nums; }
 .wl-sub { margin: 2px 0 0; font-size: var(--fs-small); color: var(--muted); }
 .wl-add { white-space: nowrap; }
 .wl-presets { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
