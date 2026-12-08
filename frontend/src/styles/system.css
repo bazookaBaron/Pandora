@@ -431,12 +431,35 @@ a.sys-row:hover, button.sys-row:hover, a.sys-row:focus-visible, button.sys-row:f
    --bnav-h is the bottom tab bar height (0 on desktop and on full-height workspaces);
    anything fixed / sticky to the bottom must sit at `bottom: var(--bnav-h)`. */
 :root {
-    --fs-title: 1.25rem;   /* 20px */
-    --fs-body: 1rem;       /* 16px */
-    --fs-small: 0.8125rem; /* 13px */
+    /* Typography tokens. Families: Inter for every piece of UI text, JetBrains Mono for
+       code only. Six sizes, four weights; nothing outside this set.
+         page title       --text-2xl (28) / --fw-bold     / --lh-heading
+         section heading  --text-xl (22) or --text-lg (18) / --fw-semibold / --lh-heading
+         body             --text-md (16) / --fw-regular  / --lh-body
+         meta, secondary  --text-sm (14) / --fw-regular  / muted colour
+         label, button    --text-sm (14) or --text-xs (12) / --fw-semibold
+         code             --font-mono, --text-sm */
+    --font-sans: "Inter Variable", "Inter", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    --text-xs: 0.75rem;    /* 12px */
+    --text-sm: 0.875rem;   /* 14px */
+    --text-md: 1rem;       /* 16px */
+    --text-lg: 1.125rem;   /* 18px */
+    --text-xl: 1.375rem;   /* 22px */
+    --text-2xl: 1.75rem;   /* 28px */
     --fw-regular: 400;
-    --fw-strong: 600;
-    --lh: 1.5;
+    --fw-medium: 500;
+    --fw-semibold: 600;
+    --fw-bold: 700;
+    --lh-body: 1.5;
+    --lh-heading: 1.25;
+    --lh-tight: 1.2;
+    /* role aliases (older names; keep using them, they point at the scale) */
+    --fs-title: var(--text-xl);
+    --fs-body: var(--text-md);
+    --fs-small: var(--text-sm);
+    --fw-strong: var(--fw-semibold);
+    --lh: var(--lh-body);
     --tap: 44px;           /* minimum touch target */
     --bnav-bar: 56px;
     --bnav-h: 0px;

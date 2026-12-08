@@ -1,5 +1,10 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
+// Self-hosted fonts (no render-blocking third-party request): Inter for all UI text,
+// JetBrains Mono for code only.
+import '@fontsource-variable/inter'
+import '@fontsource/jetbrains-mono/400.css'
+import '@fontsource/jetbrains-mono/600.css'
 import './index.css'
 // Shared UI system (semantic tones, .sys-* classes) - must come right after the brand tokens.
 import './styles/system.css'
