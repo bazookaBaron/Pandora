@@ -39,7 +39,7 @@ export default function SessionExpiredBanner() {
                 backdropFilter: 'blur(8px)',
             }}
         >
-            <span style={{ fontSize: '0.8rem', color: 'var(--warm)', fontWeight: 700 }}>
+            <span style={{ fontSize: 'var(--text-xs)', color: 'var(--warm)', fontWeight: 'var(--fw-bold)' }}>
                 Your session expired — please sign in again.
             </span>
             <button
@@ -47,7 +47,7 @@ export default function SessionExpiredBanner() {
                 style={{
                     padding: '4px 14px', borderRadius: 6, border: '1px solid color-mix(in srgb, var(--warm) 50%, transparent)',
                     background: 'none', color: 'var(--warm)', cursor: 'pointer',
-                    fontSize: '0.72rem', fontWeight: 900, textTransform: 'uppercase', letterSpacing: '0.06em',
+                    fontSize: 'var(--text-xs)', fontWeight: 'var(--fw-bold)', textTransform: 'uppercase', letterSpacing: '0.06em',
                 }}
             >
                 Sign in
@@ -57,7 +57,7 @@ export default function SessionExpiredBanner() {
                 aria-label="Dismiss"
                 style={{
                     background: 'none', border: 'none', color: 'var(--muted)', cursor: 'pointer',
-                    fontSize: '1rem', lineHeight: 1, padding: '0 4px',
+                    fontSize: 'var(--text-md)', lineHeight: 1, padding: '0 4px',
                 }}
             >
                 ×

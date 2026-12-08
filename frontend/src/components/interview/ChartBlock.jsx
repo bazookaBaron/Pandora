@@ -31,10 +31,10 @@ function normalizeSeries(config) {
 function JsonFallback({ config }) {
     return (
         <details style={{ margin: '12px 0', border: '1px solid var(--subtle)', borderRadius: 6, background: 'var(--surface-2)' }}>
-            <summary style={{ cursor: 'pointer', padding: '8px 12px', fontSize: '0.62rem', fontWeight: 900, textTransform: 'uppercase', letterSpacing: '0.09em', color: 'var(--faint)' }}>
+            <summary style={{ cursor: 'pointer', padding: '8px 12px', fontSize: 'var(--text-xs)', fontWeight: 'var(--fw-bold)', textTransform: 'uppercase', letterSpacing: '0.09em', color: 'var(--faint)' }}>
                 Chart data
             </summary>
-            <pre style={{ margin: 0, padding: '10px 12px', overflowX: 'auto', fontSize: '0.72rem', lineHeight: 1.6, color: 'var(--accent)' }}>
+            <pre style={{ margin: 0, padding: '10px 12px', overflowX: 'auto', fontSize: 'var(--text-xs)', lineHeight: 1.6, color: 'var(--accent)' }}>
                 {JSON.stringify(config, null, 2)}
             </pre>
         </details>
@@ -64,7 +64,7 @@ export default function ChartBlock({ config }) {
     return (
         <figure style={{ margin: '12px 0' }}>
             {title && (
-                <figcaption style={{ fontSize: '0.62rem', fontWeight: 900, textTransform: 'uppercase', letterSpacing: '0.09em', color: 'var(--faint)', marginBottom: 6 }}>
+                <figcaption style={{ fontSize: 'var(--text-xs)', fontWeight: 'var(--fw-bold)', textTransform: 'uppercase', letterSpacing: '0.09em', color: 'var(--faint)', marginBottom: 6 }}>
                     {title}
                 </figcaption>
             )}

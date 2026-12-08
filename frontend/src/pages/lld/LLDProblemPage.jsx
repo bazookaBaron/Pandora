@@ -96,7 +96,7 @@ function FileTree({ node, depth = 0, onOpen, openFiles, activeFile }) {
                                 cursor: 'pointer', borderRadius: 4, margin: '1px 0',
                                 background: isActive ? 'var(--warm-dim)' : 'transparent',
                                 color: isActive ? 'var(--warm)' : 'var(--accent)',
-                                fontSize: '0.78rem',
+                                fontSize: 'var(--text-xs)',
                                 transition: 'background 0.1s, color 0.1s',
                                 borderLeft: isActive ? '2px solid var(--warm)' : '2px solid transparent',
                             }}
@@ -118,13 +118,13 @@ function FileTree({ node, depth = 0, onOpen, openFiles, activeFile }) {
                             style={{
                                 display: 'flex', alignItems: 'center', gap: 5,
                                 padding: `4px 8px 4px ${12 + depth * 14}px`,
-                                cursor: 'pointer', color: 'var(--muted)', fontSize: '0.75rem', fontWeight: 700,
+                                cursor: 'pointer', color: 'var(--muted)', fontSize: 'var(--text-xs)', fontWeight: 'var(--fw-bold)',
                                 textTransform: 'uppercase', letterSpacing: '0.04em',
                             }}
                             onMouseEnter={e => e.currentTarget.style.color = 'var(--bright)'}
                             onMouseLeave={e => e.currentTarget.style.color = 'var(--muted)'}
                         >
-                            <span style={{ fontSize: '0.6rem' }}>{isOpen ? '▼' : '▶'}</span>
+                            <span style={{ fontSize: 'var(--text-xs)' }}>{isOpen ? '▼' : '▶'}</span>
                             <span>📁</span>
                             <span>{key}</span>
                         </div>
@@ -154,13 +154,13 @@ function ConsolePanel({ run, compile, apiError, status, onClose }) {
                 borderBottom: '1px solid var(--panel)', background: 'var(--surface-2)', flexShrink: 0,
             }}>
                 <span style={{ width: 8, height: 8, borderRadius: '50%', background: status === 'running' ? 'var(--sys-waiting)' : status === 'done' ? 'var(--green)' : 'var(--faint)', flexShrink: 0, transition: 'background 0.3s' }} />
-                <span style={{ fontSize: '0.6rem', fontWeight: 900, color: 'var(--faint)', textTransform: 'uppercase', letterSpacing: '0.08em', flex: 1 }}>Console</span>
+                <span style={{ fontSize: 'var(--text-xs)', fontWeight: 'var(--fw-bold)', color: 'var(--faint)', textTransform: 'uppercase', letterSpacing: '0.08em', flex: 1 }}>Console</span>
                 {run?.code !== undefined && run.code !== 0 && (
-                    <span style={{ fontSize: '0.58rem', color: 'var(--red)', fontFamily: 'monospace' }}>exit {run.code}</span>
+                    <span style={{ fontSize: 'var(--text-xs)', color: 'var(--red)' }}>exit {run.code}</span>
                 )}
-                <button type="button" onClick={onClose} aria-label="Close console" style={{ background: 'none', border: 'none', color: 'var(--faint)', cursor: 'pointer', fontSize: '0.75rem', padding: '0 4px' }}>×</button>
+                <button type="button" onClick={onClose} aria-label="Close console" style={{ background: 'none', border: 'none', color: 'var(--faint)', cursor: 'pointer', fontSize: 'var(--text-xs)', padding: '0 4px' }}>×</button>
             </div>
-            <div style={{ flex: 1, overflowY: 'auto', padding: '8px 12px', fontFamily: 'monospace', fontSize: '0.75rem', lineHeight: 1.6 }}>
+            <div style={{ flex: 1, overflowY: 'auto', padding: '8px 12px', fontFamily: 'var(--font-mono)', fontSize: 'var(--text-xs)', lineHeight: 1.6 }}>
                 {status === 'running' && (
                     <div style={{ color: 'var(--muted)', display: 'flex', alignItems: 'center', gap: 8 }}>
                         <div style={{ width: 8, height: 8, borderRadius: '50%', background: 'var(--sys-waiting)', animation: 'pulse 1s infinite' }} />
@@ -429,7 +429,7 @@ export default function LLDProblemPage() {
                 <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', marginBottom: 8 }}>
                     {notesOpen ? (
                         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-                            {notesSave === 'error' && <span role="alert" style={{ fontSize: '0.66rem', color: 'var(--red)' }}>Save failed</span>}
+                            {notesSave === 'error' && <span role="alert" style={{ fontSize: 'var(--text-xs)', color: 'var(--red)' }}>Save failed</span>}
                             <Button
                                 variant="warm"
                                 busy={notesSave === 'saving'}
@@ -467,10 +467,10 @@ export default function LLDProblemPage() {
     const DiagramPane = (
         <div style={{ height: '100%', overflow: 'hidden', position: 'relative' }}>
             <div style={{ position: 'absolute', top: 8, right: 8, zIndex: 10, display: 'flex', gap: 6 }}>
-                <span style={{ fontSize: '0.6rem', fontWeight: 900, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '0.08em', alignSelf: 'center' }}>UML</span>
+                <span style={{ fontSize: 'var(--text-xs)', fontWeight: 'var(--fw-bold)', color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '0.08em', alignSelf: 'center' }}>UML</span>
                 {diagrams[0]?.original_url && (
                     <a href={diagrams[0].original_url} target="_blank" rel="noopener noreferrer"
-                        style={{ fontSize: '0.65rem', padding: '3px 8px', background: 'var(--subtle)', border: '1px solid var(--subtle-strong)', borderRadius: 4, color: 'var(--accent)', textDecoration: 'none' }}>
+                        style={{ fontSize: 'var(--text-xs)', padding: '3px 8px', background: 'var(--subtle)', border: '1px solid var(--subtle-strong)', borderRadius: 4, color: 'var(--accent)', textDecoration: 'none' }}>
                         Full res ↗
                     </a>
                 )}
@@ -486,7 +486,7 @@ export default function LLDProblemPage() {
                     </TransformComponent>
                 </TransformWrapper>
             ) : (
-                <div style={{ height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--faint)', fontSize: '0.8rem' }}>
+                <div style={{ height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--faint)', fontSize: 'var(--text-xs)' }}>
                     No diagram available
                 </div>
             )}
@@ -497,7 +497,7 @@ export default function LLDProblemPage() {
         <div style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 }}>
             {/* Toolbar */}
             <div style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '6px 12px', borderBottom: '1px solid var(--subtle)', background: 'var(--surface-2)', flexShrink: 0 }}>
-                <span style={{ fontSize: '0.6rem', fontWeight: 900, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '0.08em' }}>
+                <span style={{ fontSize: 'var(--text-xs)', fontWeight: 'var(--fw-bold)', color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '0.08em' }}>
                     {codeFiles.length} files
                 </span>
                 <div style={{ flex: 1 }} />
@@ -621,7 +621,7 @@ export default function LLDProblemPage() {
                                 cursor: 'pointer', flexShrink: 0, borderRight: '1px solid var(--subtle)',
                                 background: isActive ? 'var(--panel)' : 'transparent',
                                 borderBottom: isActive ? '2px solid var(--warm)' : '2px solid transparent',
-                                color: isActive ? 'var(--bright)' : 'var(--muted)', fontSize: '0.75rem',
+                                color: isActive ? 'var(--bright)' : 'var(--muted)', fontSize: 'var(--text-xs)',
                                 transition: 'color 0.15s',
                             }}>
                                 <span style={{ flexShrink: 0 }}>{iconOf(fname)}</span>
@@ -651,13 +651,13 @@ export default function LLDProblemPage() {
                         <button type="button" aria-expanded={treeOpen} onClick={() => setTreeOpen(o => !o)} style={{
                             width: '100%', minHeight: 40, display: 'flex', alignItems: 'center', gap: 6, padding: '9px 12px',
                             border: 'none', color: 'var(--accent)', cursor: 'pointer',
-                            fontSize: '0.7rem', fontWeight: 900, textTransform: 'uppercase', letterSpacing: '0.06em',
+                            fontSize: 'var(--text-xs)', fontWeight: 'var(--fw-bold)', textTransform: 'uppercase', letterSpacing: '0.06em',
                             position: 'sticky', top: 0, background: 'var(--surface-2)',
                         }}>
-                            <span style={{ fontSize: '0.6rem' }}>{treeOpen ? '▼' : '▶'}</span>
+                            <span style={{ fontSize: 'var(--text-xs)' }}>{treeOpen ? '▼' : '▶'}</span>
                             <span style={{ flexShrink: 0 }}>📁 Files ({codeFiles.length})</span>
                             {activeFile && (
-                                <span style={{ marginLeft: 'auto', minWidth: 0, color: 'var(--warm)', fontWeight: 700, textTransform: 'none', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: '42%' }}>
+                                <span style={{ marginLeft: 'auto', minWidth: 0, color: 'var(--warm)', fontWeight: 'var(--fw-bold)', textTransform: 'none', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: '42%' }}>
                                     {(activeFile.filepath || activeFile.filename || '').split('/').pop()}
                                 </span>
                             )}
@@ -666,16 +666,16 @@ export default function LLDProblemPage() {
                     {!isMobile && codeFiles.length > 0 && openFiles.length <= 1 && (
                         <div style={{
                             display: 'flex', alignItems: 'center', gap: 5,
-                            padding: '8px 10px 6px', color: 'var(--faint)', fontSize: '0.68rem',
+                            padding: '8px 10px 6px', color: 'var(--faint)', fontSize: 'var(--text-xs)',
                             borderBottom: '1px solid var(--panel)',
                         }}>
-                            <span aria-hidden style={{ fontSize: '0.74rem' }}>👆</span>
+                            <span aria-hidden style={{ fontSize: 'var(--text-xs)' }}>👆</span>
                             <span>Click a file to open</span>
                         </div>
                     )}
                     {(!isMobile || treeOpen) && (
                         codeFiles.length === 0 ? (
-                            <div style={{ padding: 12, color: 'var(--faint)', fontSize: '0.72rem' }}>No code files</div>
+                            <div style={{ padding: 12, color: 'var(--faint)', fontSize: 'var(--text-xs)' }}>No code files</div>
                         ) : (
                             <FileTree
                                 node={fileTree}
@@ -703,6 +703,7 @@ export default function LLDProblemPage() {
                                     automaticLayout: true,
                                     minimap: { enabled: !isMobile },
                                     fontSize: isMobile ? 12 : 13,
+                                    fontFamily: '"JetBrains Mono", Consolas, monospace',
                                     lineNumbers: 'on',
                                     scrollBeyondLastLine: false,
                                     wordWrap: isMobile ? 'on' : 'off',
@@ -715,7 +716,7 @@ export default function LLDProblemPage() {
                         ) : (
                             <div style={{ height: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', color: 'var(--faint)', gap: 8 }}>
                                 <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" /><polyline points="14 2 14 8 20 8" /></svg>
-                                <span style={{ fontSize: '0.78rem' }}>Select a file from the tree</span>
+                                <span style={{ fontSize: 'var(--text-xs)' }}>Select a file from the tree</span>
                             </div>
                         )}
                     </div>

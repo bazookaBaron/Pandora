@@ -55,7 +55,7 @@ function LockIcon({ size = 22 }) {
 
 export function UpgradeButton({ children = 'Unlock Pro', size = 'md' }) {
     const pad = size === 'sm' ? '6px 14px' : '10px 22px'
-    const fs = size === 'sm' ? '0.72rem' : '0.82rem'
+    const fs = size === 'sm' ? 'var(--text-xs)' : 'var(--text-sm)'
     return (
         <Link
             to="/pricing"
@@ -63,7 +63,7 @@ export function UpgradeButton({ children = 'Unlock Pro', size = 'md' }) {
                 display: 'inline-flex', alignItems: 'center', gap: 8, padding: pad,
                 borderRadius: 8, textDecoration: 'none',
                 background: 'var(--sys-gradient)',
-                color: 'var(--surface)', fontWeight: 900, fontSize: fs,
+                color: 'var(--surface)', fontWeight: 'var(--fw-bold)', fontSize: fs,
                 textTransform: 'uppercase', letterSpacing: '0.06em',
                 boxShadow: '0 4px 20px color-mix(in srgb, var(--pop) 25%, transparent)',
             }}
@@ -151,10 +151,10 @@ export function LockedSlice({ count, noun = 'items', rows = 4, variant = 'row', 
                 alignItems: 'center', justifyContent: 'center', gap: 10, textAlign: 'center', padding: 20,
             }}>
                 <div style={{ color: 'var(--sys-plan)' }}><LockIcon /></div>
-                <p style={{ margin: 0, color: 'var(--bright)', fontWeight: 900, fontSize: '0.95rem' }}>
+                <p style={{ margin: 0, color: 'var(--bright)', fontWeight: 'var(--fw-bold)', fontSize: 'var(--text-md)' }}>
                     {count > 0 ? `${count} more ${noun} locked` : `More ${noun} locked`}
                 </p>
-                <p style={{ margin: 0, color: 'var(--muted)', fontSize: '0.78rem', maxWidth: 320 }}>
+                <p style={{ margin: 0, color: 'var(--muted)', fontSize: 'var(--text-xs)', maxWidth: 320 }}>
                     Free tier shows a preview. Upgrade to unlock everything and remove limits.
                 </p>
                 <UpgradeButton />
@@ -207,14 +207,14 @@ export function LockedPanel({
                 }}>
                     <LockIcon size={26} />
                 </div>
-                <h2 style={{ margin: 0, color: 'var(--bright)', fontWeight: 900, fontSize: '1.1rem', letterSpacing: '-0.02em' }}>
+                <h2 style={{ margin: 0, color: 'var(--bright)', fontWeight: 'var(--fw-bold)', fontSize: 'var(--text-lg)', letterSpacing: '-0.02em' }}>
                     {title}
                 </h2>
-                <p style={{ margin: 0, color: 'var(--accent)', fontSize: '0.85rem', maxWidth: 380, lineHeight: 1.6 }}>
+                <p style={{ margin: 0, color: 'var(--accent)', fontSize: 'var(--text-sm)', maxWidth: 380, lineHeight: 1.6 }}>
                     {subtitle}
                 </p>
                 {showUsage && (
-                    <p style={{ margin: 0, color: 'var(--sys-waiting)', fontSize: '0.8rem', fontWeight: 700 }}>
+                    <p style={{ margin: 0, color: 'var(--sys-waiting)', fontSize: 'var(--text-xs)', fontWeight: 'var(--fw-bold)' }}>
                         You&apos;ve used {used}/{limit} this month. Resets {formatResetDate(resetsAt)}.
                     </p>
                 )}
@@ -246,11 +246,11 @@ export function UsageMeter({ feature }) {
             padding: '10px 14px', display: 'flex', flexDirection: 'column', gap: 6,
         }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8 }}>
-                <span style={{ fontSize: '0.76rem', fontWeight: 700, color: spent ? 'var(--sys-danger)' : 'var(--accent)' }}>
+                <span style={{ fontSize: 'var(--text-xs)', fontWeight: 'var(--fw-bold)', color: spent ? 'var(--sys-danger)' : 'var(--accent)' }}>
                     {used} / {limit} {noun} this month
                 </span>
                 {u.resetsAt && (
-                    <span style={{ fontSize: '0.68rem', color: 'var(--muted)' }}>
+                    <span style={{ fontSize: 'var(--text-xs)', color: 'var(--muted)' }}>
                         Resets {formatResetDate(u.resetsAt)}
                     </span>
                 )}

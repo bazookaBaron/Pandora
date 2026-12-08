@@ -71,11 +71,11 @@ class ErrorBoundary extends Component {
                     alignItems: 'center', gap: 14, textAlign: 'center',
                     background: 'var(--panel)', border: '1px solid var(--subtle)', borderRadius: 14, padding: '36px 28px',
                 }}>
-                    <div aria-hidden style={{ fontSize: '2rem' }}>⚠️</div>
-                    <h1 style={{ margin: 0, color: 'var(--bright)', fontWeight: 900, fontSize: '1.1rem', letterSpacing: '-0.02em' }}>
+                    <div aria-hidden style={{ fontSize: 'var(--text-2xl)' }}>⚠️</div>
+                    <h1 style={{ margin: 0, color: 'var(--bright)', fontWeight: 'var(--fw-bold)', fontSize: 'var(--text-lg)', letterSpacing: '-0.02em' }}>
                         Something broke on this page.
                     </h1>
-                    <p style={{ margin: 0, color: 'var(--accent)', fontSize: '0.82rem', lineHeight: 1.6 }}>
+                    <p style={{ margin: 0, color: 'var(--accent)', fontSize: 'var(--text-sm)', lineHeight: 1.6 }}>
                         The page hit an unexpected error. Reloading usually clears it.
                     </p>
                     <div style={{ display: 'flex', gap: 8, marginTop: 4 }}>
@@ -84,7 +84,7 @@ class ErrorBoundary extends Component {
                             style={{
                                 padding: '8px 18px', borderRadius: 8, border: 'none', cursor: 'pointer',
                                 background: 'var(--sys-gradient)', color: 'var(--surface)',
-                                fontWeight: 900, fontSize: '0.8rem', textTransform: 'uppercase', letterSpacing: '0.06em',
+                                fontWeight: 'var(--fw-bold)', fontSize: 'var(--text-xs)', textTransform: 'uppercase', letterSpacing: '0.06em',
                             }}
                         >
                             Reload
@@ -93,7 +93,7 @@ class ErrorBoundary extends Component {
                             to="/"
                             style={{
                                 padding: '8px 18px', borderRadius: 8, border: '1px solid var(--subtle)',
-                                color: 'var(--accent)', fontWeight: 700, fontSize: '0.8rem', textDecoration: 'none',
+                                color: 'var(--accent)', fontWeight: 'var(--fw-bold)', fontSize: 'var(--text-xs)', textDecoration: 'none',
                                 display: 'inline-flex', alignItems: 'center',
                             }}
                         >
