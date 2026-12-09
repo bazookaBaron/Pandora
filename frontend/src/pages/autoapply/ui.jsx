@@ -309,6 +309,12 @@ const REASONS = {
     site_budget: 'Site busy today, will retry',
     batch_cancelled: 'Pack stopped',
     removed_by_user: 'You removed it',
+    page_not_ready: 'Site was slow to load, will retry',
+    tenant_deferred: 'Site having trouble, will retry later',
+    unsupported_flow: 'Site flow we cannot automate yet',
+    verify_unconfirmed: 'Submitted, no confirmation seen',
+    already_applied_on_site: 'Already applied on the site',
+    presubmit_failed: 'A required question could not be answered',
 }
 export const reasonText = (code) => (code ? REASONS[code] || code.replace(/_/g, ' ') : '')
 
