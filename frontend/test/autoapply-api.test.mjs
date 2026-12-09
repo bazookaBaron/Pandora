@@ -172,6 +172,10 @@ test("answers GET/PUT", async () => {
   // the Role step saves total experience on its own
   const yoe = await call("PUT", "/api/autoapply/answers", { body: { answers: { "facts.total_experience_years": 4 } } });
   assert.equal(yoe.status, 200);
+  // relevant experience cannot exceed the saved total (server checks it too, not just the page)
+  const rel = await call("PUT", "/api/autoapply/answers", { body: { answers: { "facts.relevant_experience_years": 6 } } });
+  assert.equal(rel.status, 400);
+  assert.match(rel.json.error.fields["facts.relevant_experience_years"], /exceed total/);
   // Currently employed = Yes switches on employer and title
   const emp = await call("PUT", "/api/autoapply/answers", { body: { answers: { "facts.currently_employed": "yes" } } });
   assert.equal(emp.status, 400);

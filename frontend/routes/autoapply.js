@@ -23,7 +23,7 @@ import * as realRazorpay from "../services/razorpay.js";
 import * as realResend from "../services/resend.js";
 
 import { publicQuestions, validateAnswer, isValidKey, isRequiredKey, missingRequired, learnedKey, LEARNED_KEY_RE, QUESTION_BY_KEY } from "../lib/autoapply/questions.js";
-import { validatePrefsInput, sanitizeProfileDraft, cleanText, MIN_SCORE_DEFAULT } from "../lib/autoapply/setupOptions.js";
+import { validatePrefsInput, sanitizeProfileDraft, cleanText, MIN_SCORE_DEFAULT, parseNumber, fmtNum } from "../lib/autoapply/setupOptions.js";
 import { decryptSecret } from "../lib/autoapply/vault.js";
 import { createAutoApplyAnswersRouter } from "./autoapplyAnswers.js";
 import { engineState, liveCounts, liveStatus } from "../lib/autoapply/liveStatus.js";
@@ -652,6 +652,13 @@ export function createAutoApplyRouter(deps = {}) {
       // Continue), nor one that a saved answer switches on (Currently employed = Yes -> employer and title)
       const stdKeys = keys.filter((k) => QUESTION_BY_KEY.has(k));
       for (const [k, msg] of Object.entries(missingRequired(stdKeys, merged))) if (!errors[k]) errors[k] = msg === "Required." ? "This answer is required." : msg;
+      // relevant experience cannot exceed total, checked on the saved result (either one may be in this request)
+      const REL = "facts.relevant_experience_years", TOT = "facts.total_experience_years";
+      if ((keys.includes(REL) || keys.includes(TOT)) && !errors[REL] && !errors[TOT]) {
+        const rel = parseNumber(merged[REL], "years");
+        const tot = parseNumber(merged[TOT], "years");
+        if (rel !== null && tot !== null && tot >= 0 && rel > tot) errors[REL] = `Can't exceed total experience (${fmtNum(tot, 1)}).`;
+      }
       if (Object.keys(errors).length) throw badFields(errors);
       if (upserts.length) {
         const { error } = await db.from("aa_answers").upsert(upserts, { onConflict: "user_id,question_key" });
