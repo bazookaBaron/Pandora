@@ -7,7 +7,9 @@
  *
  *   node scripts/aa-mail-backfill.mjs --reverify [--apply] [--after-id N] [--limit N]
  *       re-run the two-stage rules (candidate + corroborating evidence) on mail tagged interview / assessment /
- *       offer and print the diff. DRY RUN unless --apply is given. Needs sql/mail/07_mail_kind_verify.sql for --apply.
+ *       offer and print the diff; also tags kept mail that now has strict evidence (pass 2) and fills Test / Offer
+ *       details. DRY RUN unless --apply is given. Needs sql/mail/07_mail_kind_verify.sql and
+ *       sql/mail/08_mail_details.sql for --apply (details are skipped with a warning without 08).
  *
  * Env as the API: AA_MAIL_SUPABASE_URL + AA_MAIL_SUPABASE_SERVICE_ROLE_KEY (else SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY).
  */

@@ -11,6 +11,7 @@
  */
 import { classifyMail, companyFromMail, mailExpiresAt, NOTIFY_CATEGORIES, RETENTION_DAYS } from "./classify.js";
 import { extractInterview } from "./interview.js";
+import { extractDetails } from "./mailDetails.js";
 
 /** The only categories the cleanup may delete (belt and braces next to expires_at NULL). */
 export const EXPIRING_CATEGORIES = Object.keys(RETENTION_DAYS).filter((c) => RETENTION_DAYS[c] != null);
@@ -211,53 +212,112 @@ export async function backfillMail({ mailDb, batchSize = 500, maxBatches = 1000,
 }
 
 /**
- * Re-run the two-stage rules (candidate, then evidence) on mail already tagged interview / assessment / offer.
+ * Re-run the tagging rules (candidate, evidence, strict evidence: classify.js) on stored mail and print the diff.
+ *   pass 1  mail tagged interview / assessment / offer: confirm, re-tag or downgrade (as before)
+ *   pass 2  (promote) kept mail (important / other) with no tab kind that now has strict evidence: tagged
+ *           interview / assessment / offer. Never moves a mail into an expiring category.
  * Dry run by default: nothing is written, the returned `changes` is the diff. With apply:true the row is updated
- * (category, kind, kind_source, expires_at) and an aa_interviews row is removed when the mail is no longer an
- * interview (or created when it is a confirmed one that has none).
- * The calendar invite and meeting links are not stored, so an interview that arrived with an attachment and
- * has no link / scheduling phrase in the stored text is left as it is (reported as kept_unverifiable).
+ * (category, kind, kind_source, expires_at, details), an aa_interviews row is removed when the mail is no longer an
+ * interview and created when a confirmed interview has none. Test / Offer details (mailDetails.js) are written for
+ * every assessment / offer row (needs sql/mail/08; skipped with a warning until it exists).
+ * The calendar invite and meeting links are not stored, so an interview that arrived with an attachment, or whose
+ * interview row came from a calendar invite or carries a meeting link, is left as it is (kept_unverifiable).
  */
-export async function reverifyMail({ mailDb, apply = false, afterId = 0, limit = Infinity, batchSize = 500, log = () => {} } = {}) {
-  const stats = { scanned: 0, confirmed: 0, changed: 0, kept_unverifiable: 0, interviews_removed: 0, interviews_created: 0 };
+export async function reverifyMail({ mailDb, apply = false, promote = true, afterId = 0, limit = Infinity, batchSize = 500, log = () => {} } = {}) {
+  const stats = { scanned: 0, confirmed: 0, changed: 0, promoted: 0, kept_unverifiable: 0, interviews_removed: 0, interviews_created: 0, details: 0 };
   const changes = [];
-  let cursor = afterId;
-  while (stats.scanned < limit) {
-    const { data, error } = await mailDb
-      .from("aa_mail_events")
-      .select("id, user_id, sender, from_name, subject, codes, links, is_human, text_excerpt, received_at, category, kind, company, expires_at, has_attachments, auth_ok")
-      .in("kind", ["interview", "assessment", "offer"])
-      .gt("id", cursor)
-      .order("id", { ascending: true })
-      .limit(batchSize);
+  let detailsOk = true;
+  const FIELDS = "id, user_id, sender, from_name, subject, codes, links, is_human, text_excerpt, received_at, category, kind, company, expires_at, has_attachments, auth_ok";
+
+  const writeDetails = async (r, kind) => {
+    const company = r.company || companyFromMail({ sender: r.sender, from_name: r.from_name, subject: r.subject });
+    const details = extractDetails({ ...r, company }, kind);
+    if (!details) return;
+    stats.details++;
+    if (!apply || !detailsOk) return;
+    const { error } = await mailDb.from("aa_mail_events").update({ details }).eq("id", r.id);
+    if (error && /\bdetails\b/i.test(String(error.message || ""))) { detailsOk = false; console.warn("[reverify] details column missing (apply sql/mail/08): details skipped"); }
+    else if (error) throw error;
+  };
+  const ensureInterview = async (r) => {
+    const { data: have, error } = await mailDb.from("aa_interviews").select("id").eq("mail_event_id", r.id).maybeSingle();
     if (error) throw error;
-    const rows = data || [];
-    if (!rows.length) break;
-    for (const r of rows) {
-      if (stats.scanned >= limit) break;
-      stats.scanned++;
-      cursor = r.id;
-      const next = classifyMail({ ...r, auth_ok: r.auth_ok !== false });
-      if (r.kind === "interview" && r.has_attachments && next.kind_source === "rule_weak") { stats.kept_unverifiable++; continue; }
-      if (next.kind === r.kind && next.category === r.category) {
-        stats.confirmed++;
-        if (apply) await mailDb.from("aa_mail_events").update({ kind_source: next.kind_source }).eq("id", r.id);
-        continue;
+    if (have || !r.user_id) return;
+    const company = r.company || companyFromMail({ sender: r.sender, from_name: r.from_name, subject: r.subject });
+    const x = extractInterview({ ...r, company });
+    if (!x) return;
+    stats.interviews_created++;
+    if (!apply) return;
+    const { error: iErr } = await mailDb.from("aa_interviews").insert({ mail_event_id: r.id, user_id: r.user_id, ...x });
+    if (iErr) throw iErr;
+  };
+
+  const passes = [(q) => q.in("kind", ["interview", "assessment", "offer"])];
+  if (promote) passes.push((q) => q.in("category", ["important", "other"]).not("user_id", "is", null));
+  for (let p = 0; p < passes.length; p++) {
+    let cursor = afterId;
+    while (stats.scanned < limit) {
+      const { data, error } = await passes[p](mailDb.from("aa_mail_events").select(FIELDS))
+        .gt("id", cursor)
+        .order("id", { ascending: true })
+        .limit(batchSize);
+      if (error) throw error;
+      const rows = data || [];
+      if (!rows.length) break;
+      const ivIds = rows.filter((r) => r.kind === "interview").map((r) => r.id);
+      const ivByMail = new Map();
+      if (ivIds.length) {
+        const { data: ivs, error: iErr } = await mailDb.from("aa_interviews").select("mail_event_id, source, meeting_url").in("mail_event_id", ivIds);
+        if (iErr) throw iErr;
+        for (const iv of ivs || []) ivByMail.set(iv.mail_event_id, iv);
       }
-      stats.changed++;
-      changes.push({ id: r.id, subject: String(r.subject || "").slice(0, 80), from: `${r.category}/${r.kind}`, to: `${next.category}/${next.kind ?? "-"}` });
-      if (!apply) continue;
-      const expires_at = mailExpiresAt({ category: next.category, user_id: r.user_id }, r.received_at || new Date());
-      const { error: uErr } = await mailDb.from("aa_mail_events").update({ category: next.category, kind: next.kind, kind_source: next.kind_source, expires_at }).eq("id", r.id);
-      if (uErr) throw uErr;
-      if (r.kind === "interview" && next.kind !== "interview") {
-        const { error: dErr } = await mailDb.from("aa_interviews").delete().eq("mail_event_id", r.id);
-        if (dErr) throw dErr;
-        stats.interviews_removed++;
+      for (const r of rows) {
+        if (stats.scanned >= limit) break;
+        cursor = r.id;
+        if (p === 1 && VERIFY_KINDS_SET.has(r.kind)) continue;   // pass 1 already handled it
+        stats.scanned++;
+        const next = classifyMail({ ...r, auth_ok: r.auth_ok !== false });
+        if (p === 1) {
+          if (!VERIFY_KINDS_SET.has(next.kind)) continue;          // promote only into a tab, never elsewhere
+          stats.promoted++;
+          stats.changed++;
+          changes.push({ id: r.id, subject: String(r.subject || "").slice(0, 80), from: `${r.category}/${r.kind ?? "-"}`, to: `important/${next.kind}` });
+          if (apply) {
+            const { error: uErr } = await mailDb.from("aa_mail_events").update({ category: "important", kind: next.kind, kind_source: next.kind_source, expires_at: null }).eq("id", r.id);
+            if (uErr) throw uErr;
+          }
+          if (next.kind === "interview") await ensureInterview(r);
+          else await writeDetails(r, next.kind);
+          continue;
+        }
+        const iv = ivByMail.get(r.id);
+        const unverifiable = r.kind === "interview" && next.kind_source !== "rule_confirmed" && (r.has_attachments || (iv && (iv.source === "ics" || !!iv.meeting_url)));
+        if (unverifiable) { stats.kept_unverifiable++; continue; }
+        if (next.kind === r.kind && next.category === r.category) {
+          stats.confirmed++;
+          if (apply) await mailDb.from("aa_mail_events").update({ kind_source: next.kind_source }).eq("id", r.id);
+          if (next.kind === "interview") await ensureInterview(r);
+          else await writeDetails(r, next.kind);
+          continue;
+        }
+        stats.changed++;
+        changes.push({ id: r.id, subject: String(r.subject || "").slice(0, 80), from: `${r.category}/${r.kind}`, to: `${next.category}/${next.kind ?? "-"}` });
+        if (next.kind === "assessment" || next.kind === "offer") await writeDetails(r, next.kind);
+        if (!apply) continue;
+        const expires_at = mailExpiresAt({ category: next.category, user_id: r.user_id }, r.received_at || new Date());
+        const { error: uErr } = await mailDb.from("aa_mail_events").update({ category: next.category, kind: next.kind, kind_source: next.kind_source, expires_at }).eq("id", r.id);
+        if (uErr) throw uErr;
+        if (r.kind === "interview" && next.kind !== "interview") {
+          const { error: dErr } = await mailDb.from("aa_interviews").delete().eq("mail_event_id", r.id);
+          if (dErr) throw dErr;
+          stats.interviews_removed++;
+        }
+        if (next.kind === "interview") await ensureInterview(r);
       }
+      log({ pass: p + 1, ...stats, last_id: cursor });
+      if (rows.length < batchSize) break;
     }
-    log({ ...stats, last_id: cursor });
-    if (rows.length < batchSize) break;
   }
   return { stats, changes };
 }
+const VERIFY_KINDS_SET = new Set(["interview", "assessment", "offer"]);

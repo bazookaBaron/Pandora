@@ -14,7 +14,13 @@
  *
  * kind (finer label, for filters and notifications):
  *   interview | assessment | offer | recruiter  (category important), rejection (category rejected), null otherwise.
+ * interview / assessment / offer are tagged in three stages: 1. a candidate from keywords, 2. confirmKind (corroborating
+ * evidence, else downgraded), 3. kindEvidence.js: a confirmed newsletter / webinar / finished test / marketing offer is
+ * vetoed, and a mail with strict evidence the first stages missed (an availability ask, a test deadline, a test-platform
+ * link from the worker, "extend you an offer") is promoted. Labelled examples: test/fixtures/mail-kinds.mjs.
  */
+import { detectKind, vetoKind } from "./kindEvidence.js";
+
 export const RETENTION_DAYS = { code: 7, received: 30, rejected: 30, important: null, other: null };
 export const CATEGORIES = Object.keys(RETENTION_DAYS);
 /** Mail to an alias no user owns (user_id NULL) is kept this long, whatever its category. */
@@ -187,6 +193,21 @@ export function classifyMail(m = {}) {
       else if (isReceived || ATS_AUTO.test(sender)) { category = "received"; kind = null; }
       else kind = null;   // keep the mail (important, never deleted) but name no kind and create no interview row
     }
+  }
+  // Stage 3 (kindEvidence.js): veto a confirmed newsletter / webinar / finished test / marketing offer; promote a mail
+  // with strict evidence that the keyword stages missed. Rejections and codes are never promoted.
+  const strList = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === "string") : []);
+  const ev = { subject, body, links: strList(m.links), meeting_links: strList(m.meeting_links), test_links: strList(m.test_links), hasIcs, received_at: m.received_at };
+  if (kind_source === "rule_confirmed" && vetoKind(kind, ev)) {
+    kind_source = "rule_weak";
+    if (isHuman) kind = "recruiter";
+    else kind = null;   // stays kept (important), just not in a tab
+  } else if (category !== "rejected" && category !== "code" && !VERIFY_KINDS.includes(kind)
+    // an auto-acknowledgement (receipt, ATS no-reply) without hard evidence stays as stage 2 left it; a test link from
+    // the worker is hard evidence
+    && (!(isReceived || (!isHuman && ATS_AUTO.test(String(m.sender || "")))) || ev.test_links.length > 0)) {
+    const strict = detectKind(ev).kind;
+    if (strict && !vetoKind(strict, ev)) { category = "important"; kind = strict; kind_source = "rule_confirmed"; }
   }
   return { category, kind, kind_source, retention_days: RETENTION_DAYS[category] ?? null, low_trust: lowTrust };
 }

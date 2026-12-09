@@ -251,6 +251,9 @@ export function normAlertPrefs(v) {
 const INBOX_TABS = { important: "important", codes: "code" };
 const INBOX_LIST_FIELDS = "id, sender, from_name, company, subject, codes, is_human, received_at, text_excerpt, category, kind, has_attachments, read_at, expires_at";
 const INBOX_DETAIL_FIELDS = `${INBOX_LIST_FIELDS}, links`;
+// Test / Offer fields (sql/mail/08). Until that column exists the inbox reads without it.
+const withDetails = (fields) => `${fields}, details`;
+const missingDetails = (err) => !!err && /\bdetails\b/i.test(String(err.message || ""));
 const INBOX_CATEGORIES = ["code", "received", "rejected", "important", "other"];
 const INBOX_KINDS = ["interview", "assessment", "offer", "recruiter", "rejection"];
 const INTERVIEW_FIELDS = "id, mail_event_id, company, role, starts_at, ends_at, timezone, tz_assumed, time_text, duration_min, meeting_url, meeting_provider, schedule_url, location, mode, round, interview_type, source, created_at";
@@ -1370,7 +1373,8 @@ export function createAutoApplyRouter(deps = {}) {
       const limit = Math.min(200, Math.max(1, Number.parseInt(req.query.limit, 10) || 50));
       const tab = String(req.query.tab || "all");
       if (!["important", "all", "codes"].includes(tab)) throw bad("tab must be important, all or codes.");
-      let qb = mailDb.from("aa_mail_events").select(INBOX_LIST_FIELDS).eq("user_id", req.user.id);
+      const build = (fields) => {
+      let qb = mailDb.from("aa_mail_events").select(fields).eq("user_id", req.user.id);
       if (INBOX_TABS[tab]) qb = qb.eq("category", INBOX_TABS[tab]);
       if (req.query.category) {
         const c = String(req.query.category);
@@ -1391,7 +1395,10 @@ export function createAutoApplyRouter(deps = {}) {
         if (Number.isNaN(Date.parse(String(req.query.before)))) throw bad("before must be an ISO timestamp.");
         qb = qb.lt("received_at", new Date(String(req.query.before)).toISOString());
       }
-      const { data, error } = await qb.order("received_at", { ascending: false }).limit(limit + 1);
+      return qb.order("received_at", { ascending: false }).limit(limit + 1);
+      };
+      let { data, error } = await build(withDetails(INBOX_LIST_FIELDS));
+      if (missingDetails(error)) ({ data, error } = await build(INBOX_LIST_FIELDS));
       if (error) throw error;
       const rows = data || [];
       const mails = rows.slice(0, limit);
@@ -1468,12 +1475,9 @@ export function createAutoApplyRouter(deps = {}) {
     "/inbox/:id",
     wrap("inbox/detail", async (req, res) => {
       if (!/^\d{1,18}$/.test(String(req.params.id))) throw notFound("Message not found.");
-      const { data, error } = await mailDb
-        .from("aa_mail_events")
-        .select(INBOX_DETAIL_FIELDS)
-        .eq("id", Number(req.params.id))
-        .eq("user_id", req.user.id)
-        .maybeSingle();
+      const one = (fields) => mailDb.from("aa_mail_events").select(fields).eq("id", Number(req.params.id)).eq("user_id", req.user.id).maybeSingle();
+      let { data, error } = await one(withDetails(INBOX_DETAIL_FIELDS));
+      if (missingDetails(error)) ({ data, error } = await one(INBOX_DETAIL_FIELDS));
       if (error) throw error;
       if (!data) throw notFound("Message not found.");
       if (!data.read_at) {
@@ -1509,13 +1513,15 @@ export function createAutoApplyRouter(deps = {}) {
       if (ids.length) {
         const { data: ms, error: mErr } = await mailDb
           .from("aa_mail_events")
-          .select("id, subject, sender, from_name, received_at, read_at")
+          .select("id, subject, sender, from_name, received_at, read_at, kind")
           .eq("user_id", req.user.id)
           .in("id", ids);
         if (mErr) throw mErr;
         for (const m of ms || []) mails.set(m.id, m);
       }
-      res.json({ interviews: rows.map((r) => ({ ...r, mail: mails.get(r.mail_event_id) || null })), now: now().toISOString() });
+      // an interview row whose mail is no longer filed as an interview (re-classified) is not shown
+      const keep = rows.filter((r) => { const m = mails.get(r.mail_event_id); return !m || m.kind == null || m.kind === "interview"; });
+      res.json({ interviews: keep.map((r) => ({ ...r, mail: mails.get(r.mail_event_id) || null })), now: now().toISOString() });
     }),
   );
 

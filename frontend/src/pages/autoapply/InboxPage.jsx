@@ -4,11 +4,12 @@ import { useSearchParams } from 'react-router-dom'
 import { EmptyState, ErrorState, LoadingState } from '../../components/shared/states'
 import { GuideNextCta } from '../../components/onboarding/AAProgressGuide'
 import { PageHeader, Row, Sheet, SmallTabs } from '../../components/ui'
-import { useAutoApplyMe, useInbox, useInboxCompanies, useInboxMail, useInboxUnread, useMarkAllRead } from '../../lib/useAutoApply'
+import { useAutoApplyMe, useInbox, useInboxCompanies, useInboxMail, useInboxUnread, useInterviews, useMarkAllRead } from '../../lib/useAutoApply'
 import { AALayout, CopyButton, EmptyArt, fmtAgo, fmtDate } from './ui'
 import NotifyButton from './NotifyButton'
 import InterviewCard, { safeHref } from './InterviewCard'
-import InterviewsPanel from './InterviewsPanel'
+import ActionBoard from './ActionBoard'
+import { fmtCountdown, fmtWhen } from './inboxItems'
 
 // Views of the inbox: each maps to API filters.
 const VIEWS = [
@@ -21,6 +22,8 @@ const VIEWS = [
     { id: 'other', label: 'Other', f: { category: 'other' } },
 ]
 const VIEW_IDS = new Set(VIEWS.map((v) => v.id))
+// Interview / Test / Offer: grouped Upcoming / Needs action / Past with the fields that matter (ActionBoard)
+const BOARD_KINDS = { interview: 'interview', assessment: 'assessment', offer: 'offer' }
 // URL filter is ?f=<id>; legacy links used ?view=<id> and the retired Important / Codes chips.
 const LEGACY_VIEWS = { important: { tab: 'important' }, codes: { tab: 'codes' } }
 
@@ -63,6 +66,39 @@ function linkLabel(url) {
 
 const isUnread = (m) => NOTIFY.has(m.category) && !m.read_at
 
+/** Test / Offer fields pulled from the mail (aa_mail_events.details). */
+function DetailsBlock({ m }) {
+    const d = m.details
+    if (!d || (m.kind !== 'assessment' && m.kind !== 'offer')) return null
+    const rows = m.kind === 'assessment'
+        ? [
+            ['Platform', d.platform],
+            ['Role', d.role],
+            ['Deadline', d.deadline_at ? `${fmtWhen(d.deadline_at, { time: !!d.deadline_has_time })} · ${fmtCountdown(d.deadline_at)}` : null],
+            ['Duration', d.duration_min ? `${d.duration_min} min` : null],
+        ]
+        : [
+            ['Role', d.role],
+            ['CTC', d.ctc_text],
+            ['Joining', d.joining_date ? fmtWhen(`${d.joining_date}T12:00:00`, { time: false }) : null],
+            ['Reply by', d.respond_by ? `${fmtWhen(d.respond_by, { time: false })} · ${fmtCountdown(d.respond_by)}` : null],
+        ]
+    const shown = rows.filter(([, v]) => v)
+    const start = m.kind === 'assessment' ? safeHref(d.test_url) : null
+    if (!shown.length && !start) return null
+    return (
+        <div className="aa-card aa-stack aa-details" style={{ gap: 12 }}>
+            {shown.length > 0 && (
+                <dl className="aa-dl">
+                    {shown.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
+                </dl>
+            )}
+            {start && <a className="aa-btn is-primary aa-sheet-btn" href={start} target="_blank" rel="noopener noreferrer nofollow" title={start}>Start test ↗</a>}
+            <p className="aa-faint" style={{ margin: 0 }}>Read from the mail. Check the mail before you act.</p>
+        </div>
+    )
+}
+
 function MailBody({ id }) {
     const q = useInboxMail(id)
     const m = q.data?.mail
@@ -81,6 +117,7 @@ function MailBody({ id }) {
                 <div className="aa-muted"><time dateTime={m.received_at}>{fmtDate(m.received_at)}</time></div>
             </div>
             {iv && <InterviewCard iv={iv} showMailLink={false} past={!!iv.starts_at && new Date(iv.starts_at).getTime() < Date.now()} />}
+            <DetailsBlock m={m} />
             {m.codes?.length > 0 && (
                 <div className="aa-row">
                     {m.codes.map((c) => (
@@ -124,9 +161,11 @@ export default function InboxPage() {
     const [unreadOnly, setUnreadOnly] = useState(false)
     const [filtersOpen, setFiltersOpen] = useState(false)
     const filters = (VIEWS.find((v) => v.id === view) || { f: LEGACY_VIEWS[view] }).f
+    const boardKind = BOARD_KINDS[view] || null
     const q = useInbox({ ...filters, q: term, company, unread: unreadOnly })
     const unread = useInboxUnread()
     const companies = useInboxCompanies()
+    const interviews = useInterviews()
     const markAll = useMarkAllRead()
     const mails = (q.data?.pages || []).flatMap((p) => p.mails || [])
     const address = me.data?.email?.address
@@ -164,12 +203,21 @@ export default function InboxPage() {
                 </button>
             </div>
 
-            {view === 'interview' && <InterviewsPanel />}
-
             {q.isLoading ? (
                 <LoadingState label="Loading mail…" />
             ) : q.isError ? (
                 <ErrorState err={q.error} onRetry={() => q.refetch()} title="Could not load mail" />
+            ) : boardKind && !filtered ? (
+                <>
+                    <ActionBoard kind={boardKind} mails={mails} interviews={interviews.data?.interviews || []} onOpen={(id) => setParam('mail', String(id))} />
+                    {q.hasNextPage && (
+                        <div className="aa-row" style={{ justifyContent: 'center', marginTop: 14 }}>
+                            <button type="button" className="aa-btn aa-sheet-btn" onClick={() => q.fetchNextPage()} disabled={q.isFetchingNextPage}>
+                                {q.isFetchingNextPage ? 'Loading…' : 'Load older'}
+                            </button>
+                        </div>
+                    )}
+                </>
             ) : mails.length === 0 ? (
                 <EmptyState
                     icon={<EmptyArt kind={filtered ? 'search' : 'inbox'} tone="active" />}

@@ -410,3 +410,66 @@ export function extractInterview(m = {}) {
     source,
   };
 }
+
+// ── dates after a cue word (deadlines, joining dates) ─────────────────────
+/**
+ * First date that follows a cue ("complete by", "deadline:", "date of joining") within `within` chars.
+ *   -> { at: ISO UTC, date: 'YYYY-MM-DD', has_time, timezone, tz_assumed, text } or null.
+ * No time in the mail: the end of that day (23:59) in the named zone, else India time.
+ * Also reads "within 48 hours" / "in the next 3 days" (relative to receivedAt) when `relative` is true.
+ */
+export function findDateAfter(text, cueRe, { receivedAt = null, within = 80, relative = false } = {}) {
+  const s = String(text || "").replace(/https?:\/\/\S+/g, " ");
+  const flags = cueRe.flags.includes("g") ? cueRe.flags : `${cueRe.flags}g`;
+  const cue = new RegExp(cueRe.source, flags);
+  for (const c of s.matchAll(cue)) {
+    const from = c.index + c[0].length;
+    const win = s.slice(from, from + within);
+    if (relative) {
+      const r = /^\W{0,3}(?:the next\s+)?(\d{1,3}|one|two|three|five|seven)\s*(hours?|hrs?|days?|business days?|working days?)\b/i.exec(win);
+      const anchor = receivedAt ? Date.parse(receivedAt) : NaN;
+      if (r && !Number.isNaN(anchor)) {
+        const n = Number(r[1]) || { one: 1, two: 2, three: 3, five: 5, seven: 7 }[r[1].toLowerCase()];
+        const ms = /^h/i.test(r[2]) ? n * 3600000 : n * 86400000;
+        const at = new Date(anchor + ms);
+        return { at: at.toISOString(), date: at.toISOString().slice(0, 10), has_time: /^h/i.test(r[2]), timezone: null, tz_assumed: false, text: `${c[0].trim()} ${r[0].replace(/^\W+/, "")}`.replace(/\s+/g, " ").trim() };
+      }
+    }
+    let best = null;
+    for (const { re, map } of DATE_RES) {
+      re.lastIndex = 0;
+      for (const m of win.matchAll(re)) {
+        const p = map(m);
+        if (!p.mo || p.mo > 12 || p.d < 1 || p.d > 31) continue;
+        if (!best || m.index < best.index) best = { ...p, index: m.index, end: m.index + m[0].length };
+        break;
+      }
+    }
+    if (!best) continue;
+    const y = best.y || inferYear(best, receivedAt);
+    if (!y || !isRealDate(y, best.mo, best.d)) continue;
+    const abs = from + best.index;
+    const absEnd = from + best.end;
+    let t = parseTimeAt(s, absEnd);
+    if (t && t.index - absEnd > 25) t = null;
+    if (!t) {
+      const cand = parseTimeAt(s, Math.max(from, abs - 25));
+      if (cand && cand.end <= abs) t = cand;
+    }
+    const after = t ? Math.max(t.end, absEnd) : absEnd;
+    const zoneTok = zoneFromToken(s.slice(after, after + 50));
+    const zone = zoneTok ? zoneTok.zone : null;
+    const wall = t ? { y, mo: best.mo, d: best.d, h: t.h, mi: t.mi } : { y, mo: best.mo, d: best.d, h: 23, mi: 59 };
+    const lo = t ? Math.min(abs, t.index) : abs;
+    const hi = Math.max(after + (zoneTok ? zoneTok.len : 0), absEnd);
+    return {
+      at: new Date(wallToUtc(wall, zone)).toISOString(),
+      date: `${y}-${String(best.mo).padStart(2, "0")}-${String(best.d).padStart(2, "0")}`,
+      has_time: !!t,
+      timezone: zoneTok ? zoneTok.label : null,
+      tz_assumed: !!t && !zoneTok,
+      text: s.slice(lo, hi).replace(/\s+/g, " ").trim().slice(0, 80),
+    };
+  }
+  return null;
+}

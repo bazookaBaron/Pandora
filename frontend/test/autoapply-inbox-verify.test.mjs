@@ -92,5 +92,7 @@ test("reverifyMail: dry run prints the diff and writes nothing; apply fixes tags
   assert.deepEqual([a.category, a.kind, a.kind_source], ["received", null, null]);
   assert.ok(a.expires_at, "received mail gets a 30 day expiry");
   assert.deepEqual([b.kind, b.kind_source], ["interview", "rule_confirmed"]);
-  assert.equal(mailDb.rows("aa_interviews").length, 0);
+  assert.equal(mailDb.rows("aa_interviews").filter((r) => r.mail_event_id === 1).length, 0, "the demoted mail loses its interview row");
+  assert.equal(mailDb.rows("aa_interviews").filter((r) => r.mail_event_id === 2).length, 1, "a confirmed interview with no row gets one");
+  assert.equal(done.stats.interviews_created, 1);
 });

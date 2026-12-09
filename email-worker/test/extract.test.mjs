@@ -82,10 +82,11 @@ test('newsletter with prices, phones, dates, promo code yields no codes', async 
 test('payload has exactly the contract keys', async () => {
   const p = await load('workday_code.eml');
   assert.deepEqual(Object.keys(p).sort(), ['auth', 'codes', 'from', 'from_name', 'has_attachments', 'ics', 'is_human', 'links', 'meeting_links', 'message_id', 'raw_key',
-    'received_at', 'reply_to', 'subject', 'text_excerpt', 'to']);
+    'received_at', 'reply_to', 'subject', 'test_links', 'text_excerpt', 'to']);
   assert.ok(p.text_excerpt.length <= 2000);
   assert.equal(p.ics, null);
   assert.deepEqual(p.meeting_links, []);
+  assert.deepEqual(p.test_links, []);
 });
 
 test('interview invite: .ics text and meeting links reach the payload; the invite is not an attachment', async () => {
@@ -176,4 +177,14 @@ test('raw key and timestamp format', () => {
   const d = new Date('2026-01-05T23:59:59.999Z');
   assert.equal(rawKeyFor(d, 'u-1'), 'mail/2026/01/05/u-1.eml');
   assert.equal(isoSeconds(d), '2026-01-05T23:59:59Z');
+});
+
+test('extractTestLinks: assessment platform links, not their blogs or images', async () => {
+  const { extractTestLinks, extractMeetingLinks } = await import('../src/extract.js');
+  const text = 'Start: https://www.hackerrank.com/tests/abc123/login?b=xyz. Tips: https://www.hackerrank.com/blog/prep and https://app.codility.com/c/run/TEST-1 logo https://cdn.hackerearth.com/logo.png';
+  assert.deepEqual(extractTestLinks({ text }), ['https://www.hackerrank.com/tests/abc123/login?b=xyz', 'https://app.codility.com/c/run/TEST-1']);
+  assert.deepEqual(extractTestLinks({ text: 'no links here https://example.com/x' }), []);
+  // scheduling pages the interview extractor needs
+  assert.deepEqual(extractMeetingLinks({ text: 'Pick a slot https://app.greenhouse.io/scheduling/abc/availability or https://cal.com/acme/30' }),
+    ['https://app.greenhouse.io/scheduling/abc/availability', 'https://cal.com/acme/30']);
 });

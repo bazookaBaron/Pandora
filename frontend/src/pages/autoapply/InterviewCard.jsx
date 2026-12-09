@@ -67,7 +67,7 @@ export default function InterviewCard({ iv, showMailLink = true, past = false })
                                 <span className="aa-faint"> ({localZoneName() || 'your time'})</span>
                             </>
                         ) : (
-                            <span>Time not set yet{schedule ? ': pick a slot with the link below' : ''}</span>
+                            <span>{schedule ? 'No time yet: pick a slot' : 'No time yet: reply with your availability'}</span>
                         )}
                     </span>
                     {when && (iv.timezone || iv.time_text) && (
@@ -89,21 +89,21 @@ export default function InterviewCard({ iv, showMailLink = true, past = false })
             {iv.location && <span className="aa-muted" style={{ overflowWrap: 'anywhere' }}><strong>Where:</strong> {iv.location}</span>}
             <div className="aa-row">
                 {join && (
-                    <a className="aa-btn is-primary" href={join} target="_blank" rel="noopener noreferrer nofollow" title={join}>
+                    <a className="aa-btn is-primary aa-sheet-btn" href={join} target="_blank" rel="noopener noreferrer nofollow" title={join}>
                         Join on {MEETING_LABEL[iv.meeting_provider] || 'the meeting link'} ↗
                     </a>
                 )}
                 {schedule && (
-                    <a className="aa-btn" href={schedule} target="_blank" rel="noopener noreferrer nofollow" title={schedule}>Pick a time ↗</a>
+                    <a className="aa-btn aa-sheet-btn" href={schedule} target="_blank" rel="noopener noreferrer nofollow" title={schedule}>{when ? 'Reschedule' : 'Pick a time'} ↗</a>
                 )}
                 {gcal && (
-                    <a className="aa-btn" href={gcal} target="_blank" rel="noopener noreferrer" aria-label="Add this interview to Google Calendar">Add to Google Calendar ↗</a>
+                    <a className="aa-quiet" href={gcal} target="_blank" rel="noopener noreferrer" aria-label="Add this interview to Google Calendar">Add to Google Calendar ↗</a>
                 )}
                 {gcal && (
-                    <button type="button" className="aa-btn" onClick={() => downloadIcs(iv)} aria-label="Download a calendar file (.ics) for this interview">Download .ics</button>
+                    <button type="button" className="aa-quiet" onClick={() => downloadIcs(iv)} aria-label="Download a calendar file (.ics) for this interview">Download .ics</button>
                 )}
                 {showMailLink && iv.mail_event_id && (
-                    <Link className="aa-btn" to={`/autoapply/inbox?mail=${encodeURIComponent(iv.mail_event_id)}`}>Open the mail</Link>
+                    <Link className="aa-quiet" to={`/autoapply/inbox?mail=${encodeURIComponent(iv.mail_event_id)}`}>Open the mail</Link>
                 )}
             </div>
         </article>
