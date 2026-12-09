@@ -163,7 +163,7 @@ test("verify: bad signature, unpaid order and foreign order are refused; the cre
   assert.equal(wl(PRO).balance_paise, 50000, "replay never credits twice");
   const w = await call("GET", "/api/autoapply/wallet");
   assert.equal(w.json.balance_paise, 50000);
-  assert.deepEqual(w.json.rates, { product: 1800, service: 1200 });
+  assert.deepEqual(w.json.rates, { product: 1800, service: 1500 });
 });
 
 test("a partially paid order never credits", async () => {
@@ -205,7 +205,7 @@ test("POST /batches: plan, consent, size, balance >= one application, then a wal
   assert.equal(b.status, "shortlisting");
   assert.equal(b.credits_total, 50);
   assert.equal(b.rate_paise, 1800);
-  assert.equal(b.rate_service_paise, 1200);
+  assert.equal(b.rate_service_paise, 1500);
   assert.equal(b.pack_kind, null, "not tied to one company kind");
   assert.equal(ok.json.wallet.balance_paise, before, "starting a batch moves no money");
   assert.deepEqual(b.must_companies || [], [], "must-apply companies are ignored: open-ended batch");

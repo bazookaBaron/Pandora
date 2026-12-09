@@ -145,7 +145,7 @@ export const AUTO_APPLY = {
     // application captures the rate of its job's company kind; the unused hold returns to the wallet at the end.
     wallet: {
         batch_sizes: [25, 50, 100],
-        rate_paise: { product: 1800, service: 1200 },     // per submitted application, GST inclusive
+        rate_paise: { product: 1800, service: 1500 },     // per submitted application, GST inclusive. Floors: service >= 1.7x worst GPU cost, product >= 2x (net of GST + gateway)
         min_topup_paise: 30000,                           // 300 rupees
         max_topup_paise: 5000000,                         // 50,000 rupees
         topup_presets_paise: [50000, 100000, 200000],
