@@ -764,3 +764,18 @@ test("unknown autoapply path -> JSON 404", async () => {
   assert.equal(r.status, 404);
   assert.equal(r.json.error.code, "not_found");
 });
+
+test("answers PUT: a bad optional answer is saved empty and named in `cleared`, never a 400", async () => {
+  await call("PUT", "/api/autoapply/answers", { body: { answers: { "fields.website": "https://asha.dev" } } });
+  const r = await call("PUT", "/api/autoapply/answers", { body: { answers: { "fields.website": "not a link", "fields.github": "ftp://x" } } });
+  assert.equal(r.status, 200);
+  assert.deepEqual(Object.keys(r.json.cleared).sort(), ["fields.github", "fields.website"]);
+  assert.equal(r.json.answers["fields.website"], undefined);
+  // LinkedIn while the user says they have one is required: a bad value is a field error
+  const li = await call("PUT", "/api/autoapply/answers", { body: { answers: { "facts.has_linkedin": "yes", "fields.linkedin": "linkedin.com/asha" } } });
+  assert.equal(li.status, 400);
+  assert.ok(li.json.error.fields["fields.linkedin"]);
+  const none = await call("PUT", "/api/autoapply/answers", { body: { answers: { "facts.has_linkedin": "no", "fields.linkedin": "linkedin.com/asha" } } });
+  assert.equal(none.status, 200);
+  assert.ok(none.json.cleared["fields.linkedin"]);
+});

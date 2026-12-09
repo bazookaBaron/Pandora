@@ -78,6 +78,8 @@ const LPA = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 14, 16, 18, 20, 22, 25, 28, 30, 
 export const CTC_150_PLUS = o(200, "₹150+ LPA");
 export const CURRENT_CTC = [o(0, "Fresher / no current salary"), ...LPA.map((n) => o(n, `₹${n} LPA`)), CTC_150_PLUS];
 export const EXPECTED_CTC = [o(0, "Open to discussion / as per norms"), ...LPA.map((n) => o(n, `₹${n} LPA`)), CTC_150_PLUS];
+// last bonus / variable pay received, in LPA ("most recent bonus" questions want a figure; 0 = none)
+export const BONUS_LPA = [o(0, "No bonus / not applicable"), ...[0.5, 1, 1.5, 2, 3, 4, 5, 7.5, 10, 15, 20, 30, 50].map((n) => o(n, `₹${n} LPA`))];
 export const HOW_HEARD = opts(["LinkedIn", "Company website", "Job board", "Employee referral", "Social media", "Other"]);
 export const GENDERS = opts([["male", "Male"], ["female", "Female"], ["non_binary", "Non-binary"], ["decline", "Prefer not to say"]]);
 export const ETHNICITIES = opts([["asian", "Asian"], ["south_asian", "South Asian"], ["white", "White"],
@@ -178,7 +180,9 @@ export const QUESTIONS = [
   sel("fields.state", "State", G_CONTACT, [...INDIAN_STATES.map((c) => o(c)), o("Outside India")]),
   q("fields.postal_code", "PIN code", G_CONTACT, { required: false, pattern: "^[1-9][0-9]{5}$", patternMsg: "6 digits.", inputMode: "numeric", max: 6, digits: true }),
   sel("fields.country", "Country", G_CONTACT, COUNTRIES.map((c) => o(c)), { gate: true, default: "India" }),
-  q("fields.linkedin", "LinkedIn URL", G_CONTACT, { required: false, max: 200, pattern: LINKEDIN_RE, patternMsg: "Use https://www.linkedin.com/in/your-name", placeholder: "https://www.linkedin.com/in/your-name" }),
+  // LinkedIn is asked by most job forms (an empty or refused one was the #1 skip): required unless the user has none
+  yn("facts.has_linkedin", "Do you have a LinkedIn profile?", G_CONTACT, { required: false, default: "yes", help: "Most job forms ask for it." }),
+  q("fields.linkedin", "LinkedIn URL", G_CONTACT, { requiredIf: { key: "facts.has_linkedin", equals: "yes" }, requiredMsg: "Paste your LinkedIn URL, or choose No above.", max: 200, pattern: LINKEDIN_RE, patternMsg: "Use https://www.linkedin.com/in/your-name", placeholder: "https://www.linkedin.com/in/your-name" }),
   q("fields.github", "GitHub or portfolio URL", G_CONTACT, { required: false, max: 200, pattern: URL_RE, patternMsg: "A full https:// link.", placeholder: "https://github.com/you" }),
   q("fields.website", "Website", G_CONTACT, { required: false, max: 200, pattern: URL_RE, patternMsg: "A full https:// link.", placeholder: "https://" }),
 
@@ -191,6 +195,7 @@ export const QUESTIONS = [
   sel("facts.earliest_start_days", "Earliest start", G_WORK, START_DAYS, { numeric: true, help: "After an offer." }),
   sel("facts.current_ctc_lpa", "Current CTC", G_WORK, CURRENT_CTC, { numeric: "lpa", help: "Per year, in lakhs (LPA)." }),
   sel("facts.expected_ctc_lpa", "Expected CTC", G_WORK, EXPECTED_CTC, { numeric: "lpa", help: "Per year, in lakhs (LPA)." }),
+  sel("facts.last_bonus_lpa", "Last bonus received", G_WORK, BONUS_LPA, { numeric: "lpa", required: false, default: "0", help: "Per year, in lakhs (LPA). Forms ask for it." }),
   yn("facts.willing_to_relocate", "Willing to relocate?", G_WORK, { gate: true, default: "yes" }),
   yn("facts.willing_wfo", "Willing to work from office?", G_WORK, { default: "yes" }),
   yn("facts.willing_shifts", "Willing to work shifts?", G_WORK, { default: "no" }),
@@ -210,6 +215,7 @@ export const QUESTIONS = [
   yn("facts.has_referral", "Referred by an employee?", G_FORM, { default: "no" }),
   yn("facts.background_check", "Consent to a background check?", G_FORM, { default: "yes" }),
   yn("facts.non_compete", "Bound by a non-compete?", G_FORM, { default: "no" }),
+  yn("facts.disciplinary_action", "Ever faced disciplinary action or criminal charges?", G_FORM, { required: false, default: "no", help: "Investigations by an employer or regulator count too." }),
 
   sel("facts.disability", "Disability", G_EEO, DISABILITY, { default: "decline" }),
   sel("facts.veteran", "Veteran status", G_EEO, VETERAN, { default: "decline" }),
@@ -433,9 +439,25 @@ export function missingRequired(keys = [], merged = {}) {
       || (question.requiredIf && keys.includes(question.requiredIf.key));
     if (!inScope || !isRequired(question, merged)) continue;
     const v = merged[question.key];
-    if (v === undefined || v === null || String(v).trim() === "") out[question.key] = "Required.";
+    if (v === undefined || v === null || String(v).trim() === "") out[question.key] = question.requiredMsg || "Required.";
   }
   return out;
+}
+
+/**
+ * The user is never stuck on a field they may leave empty: errors of OPTIONAL questions (given `values`) are split
+ * off. The caller saves those as empty and shows `cleared` as a note; only `blocking` stops Continue.
+ * -> { blocking: {key: message}, cleared: [{key, label, message}] }
+ */
+export function splitOptionalErrors(errors = {}, values = {}) {
+  const blocking = {};
+  const cleared = [];
+  for (const [key, message] of Object.entries(errors || {})) {
+    const question = SCHEMA_BY_KEY.get(key);
+    if (question && !isRequired(question, values)) cleared.push({ key, label: question.label, message });
+    else blocking[key] = message;
+  }
+  return { blocking, cleared };
 }
 
 /** Validate a whole setup form -> { values: {key: canonical}, errors: {key: message} }. */
@@ -448,7 +470,7 @@ export function validateSetupAnswers(answers = {}, { today } = {}) {
     if (r.value) values[question.key] = r.value;
   }
   for (const question of QUESTIONS) {
-    if (!errors[question.key] && !values[question.key] && isRequired(question, values)) errors[question.key] = "Required.";
+    if (!errors[question.key] && !values[question.key] && isRequired(question, values)) errors[question.key] = question.requiredMsg || "Required.";
   }
   return { values, errors };
 }

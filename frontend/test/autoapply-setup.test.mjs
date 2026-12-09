@@ -5,7 +5,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   QUESTIONS, checkAnswer, validateSetupAnswers, validatePrefsInput, validateProfileDraft, normalisePhone, scoreLevel, SCHEMA_BY_KEY,
-  splitPhone, matchLevelOf, missingRequired, closestOption, DEGREES, CURRENT_TITLE_OPTIONS,
+  splitPhone, matchLevelOf, missingRequired, closestOption, DEGREES, CURRENT_TITLE_OPTIONS, splitOptionalErrors,
 } from "../lib/autoapply/setupOptions.js";
 import { validateAnswer } from "../lib/autoapply/questions.js";
 
@@ -22,7 +22,7 @@ test("setup: keys the worker reads are all asked (profile_build.py)", () => {
     "facts.veteran", "facts.how_did_you_hear", "facts.earliest_start_days"]) assert.ok(keys.has(k), k);
   // what a person may not have (links, address, DOB ...) is optional so setup never dead-ends; everything the gate needs stays required
   assert.deepEqual(QUESTIONS.filter((q) => !q.required && !q.requiredIf).map((q) => q.key).sort(),
-    ["facts.date_of_birth", "facts.education_branch", "fields.address_line1", "fields.github", "fields.linkedin", "fields.postal_code", "fields.preferred_name", "fields.website"]);
+    ["facts.date_of_birth", "facts.disciplinary_action", "facts.education_branch", "facts.has_linkedin", "facts.last_bonus_lpa", "fields.address_line1", "fields.github", "fields.postal_code", "fields.preferred_name", "fields.website"]);
   for (const q of QUESTIONS.filter((x) => x.gate)) assert.ok(q.required || q.requiredIf, q.key);
 });
 
@@ -237,4 +237,36 @@ test("setup: '-' / n/a for something the user does not have never blocks an opti
   assert.equal(errors["fields.address_line1"], undefined);
   assert.equal(errors["fields.first_name"], "Required.");
   assert.equal(validateSetupAnswers({ "fields.first_name": "-" }).errors["fields.first_name"], "Required.");
+});
+
+test("setup: LinkedIn is required unless the user says they have none", () => {
+  const base = { "facts.has_linkedin": "yes" };
+  assert.equal(validateSetupAnswers(base).errors["fields.linkedin"], "Paste your LinkedIn URL, or choose No above.");
+  assert.equal(validateSetupAnswers({ "facts.has_linkedin": "no" }).errors["fields.linkedin"], undefined);
+  assert.equal(validateSetupAnswers({ ...base, "fields.linkedin": "linkedin.com/in/asha-rao" }).errors["fields.linkedin"], undefined);
+  // an older user who never answered the new question is not blocked on load
+  assert.equal(validateSetupAnswers({}).errors["fields.linkedin"], undefined);
+  assert.equal(missingRequired(["facts.has_linkedin"], base)["fields.linkedin"], "Paste your LinkedIn URL, or choose No above.");
+  assert.equal(missingRequired(["facts.has_linkedin"], { "facts.has_linkedin": "no" })["fields.linkedin"], undefined);
+  assert.equal(Q("facts.has_linkedin").default, "yes");
+});
+
+test("setup: worker facts for screening questions have safe defaults (disciplinary No, bonus 0)", () => {
+  assert.equal(Q("facts.disciplinary_action").default, "no");
+  assert.equal(Q("facts.disciplinary_action").type, "yesno");
+  assert.equal(Q("facts.last_bonus_lpa").default, "0");
+  assert.deepEqual(checkAnswer(Q("facts.last_bonus_lpa"), "0"), { ok: true, value: "0" });
+  // older free text snaps to the nearest option instead of being rejected
+  assert.deepEqual(checkAnswer(Q("facts.last_bonus_lpa"), "200000"), { ok: true, value: "2" });
+  assert.deepEqual(checkAnswer(Q("facts.last_bonus_lpa"), "2.1 LPA"), { ok: true, value: "2" });
+});
+
+test("setup: a bad optional answer never blocks Continue; a bad required one does", () => {
+  const values = { "facts.has_linkedin": "no" };
+  const { blocking, cleared } = splitOptionalErrors({ "fields.website": "A full https:// link.", "fields.linkedin": "Use https://www.linkedin.com/in/your-name", "fields.first_name": "Required." }, values);
+  assert.deepEqual(Object.keys(blocking), ["fields.first_name"]);
+  assert.deepEqual(cleared.map((c) => c.key).sort(), ["fields.linkedin", "fields.website"]);
+  assert.equal(cleared.find((c) => c.key === "fields.website").label, "Website");
+  // LinkedIn while the user says they have one: required, so it blocks
+  assert.deepEqual(Object.keys(splitOptionalErrors({ "fields.linkedin": "x" }, { "facts.has_linkedin": "yes" }).blocking), ["fields.linkedin"]);
 });

@@ -630,8 +630,18 @@ export function createAutoApplyRouter(deps = {}) {
       const merged = { ...(await getAnswers(uid)) };
       const learned = keys.some((k) => LEARNED_KEY_RE.test(k)) ? await getLearned(uid) : [];
       const metaByKey = new Map(learned.map((r) => [r.question_key, r.meta]));
+      // an invalid answer to an OPTIONAL standard question never blocks the save: it is stored empty and named in
+      // `cleared` (the page shows a note); required ones still come back as field errors
+      const cleared = {};
+      const requested = { ...merged };
+      for (const k of keys) if (QUESTION_BY_KEY.has(k)) { const r = validateAnswer(k, answers[k]); if (r.ok) requested[k] = r.value || ""; }
       for (const k of keys) {
         const v = validateAnswer(k, answers[k], metaByKey.get(k) || null);
+        if (!v.ok && QUESTION_BY_KEY.has(k) && !isRequiredKey(k, requested)) {
+          cleared[k] = v.message;
+          if (merged[k] !== undefined) { delete merged[k]; deletes.push(k); }
+          continue;
+        }
         if (!v.ok) { errors[k] = v.message; continue; }
         if (v.value === null) { delete merged[k]; deletes.push(k); }
         else { merged[k] = v.value; upserts.push({ user_id: uid, question_key: k, answer: v.value, source: "user", updated_at: now().toISOString() }); }
@@ -662,7 +672,7 @@ export function createAutoApplyRouter(deps = {}) {
           if (error) throw error;
         }
       }
-      res.json({ questions: publicQuestions(), answers: await getAnswers(uid) });
+      res.json({ questions: publicQuestions(), answers: await getAnswers(uid), ...(Object.keys(cleared).length ? { cleared } : {}) });
     }),
   );
 

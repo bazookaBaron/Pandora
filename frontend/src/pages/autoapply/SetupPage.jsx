@@ -14,7 +14,7 @@ import { ROLE_SUGGESTIONS } from '../../lib/roleSuggestions'
 import {
     ANYWHERE_IN_INDIA, DEGREES, EMAIL_RE, EXPERIENCE_YEARS, GRAD_YEARS, GROUPS, LANGUAGES, LOCATION_OPTIONS, MATCH_LEVELS, MAX_LOCATIONS, MAX_SKILLS, MAX_TITLES,
     PHONE_CODES, PROFILE_KEYS, SCHEMA_BY_KEY, SCHOOLS, SKILLS, TITLE_OPTIONS,
-    checkAnswer, closestOption, isRequired, matchLevelOf, optionsOf, splitPhone, validateProfileDraft, validateSetupAnswers,
+    checkAnswer, closestOption, isRequired, matchLevelOf, optionsOf, splitOptionalErrors, splitPhone, validateProfileDraft, validateSetupAnswers,
 } from '../../../lib/autoapply/setupOptions.js'
 import { CompanyCombo, FieldError, ListCombo, MonthYearInput, SearchSelect, SelectWithOther, SkillChips, validateOrgName } from './inputs'
 
@@ -675,6 +675,7 @@ function AnswersStep({ me, onNext, onBack, draft }) {
     const [touched, setTouched] = useState({})
     const [serverErr, setServerErr] = useState({})
     const [note, setNote] = useState(null)
+    const [clearedNote, setClearedNote] = useState(null)
     const [g, setG] = useState(null)
     // the Role step asks its own questions (step: 'role'): not repeated here
     const questions = useMemo(() => (answersQ.data?.questions || []).filter((q) => SCHEMA_BY_KEY.has(q.key) && q.step !== 'role'), [answersQ.data])
@@ -712,28 +713,48 @@ function AnswersStep({ me, onNext, onBack, draft }) {
 
     const gi = Math.min(g ?? 0, groups.length - 1)
     const group = groups[gi]
-    const groupErr = group.list.filter((q) => errors[q.key])
+    // an optional field with a bad value never blocks Continue: it is saved empty and named in a note
+    const { blocking, cleared: optionalBad } = splitOptionalErrors(
+        Object.fromEntries(group.list.filter((q) => errors[q.key]).map((q) => [q.key, errors[q.key]])), clean)
+    const groupErr = group.list.filter((q) => blocking[q.key])
     const tried = !!touched[`__g${gi}`]
     const shownErr = (k) => serverErr[k] || (touched[k] || tried ? errors[k] : null)
     const done = group.list.filter((q) => clean[q.key] && !errors[q.key]).length
+    const focusFirst = (keys) => {
+        const key = group.list.map((q) => q.key).find((k) => keys.includes(k))
+        const el = key && document.getElementById(`ans-${key}`)
+        if (el) { el.scrollIntoView({ block: 'center' }); el.focus?.() }
+    }
 
     function next() {
         setNote(null)
+        setClearedNote(null)
         setTouched((t) => ({ ...t, [`__g${gi}`]: true }))
-        if (groupErr.length) {
-            const el = document.getElementById(`ans-${groupErr[0].key}`)
-            if (el) { el.scrollIntoView({ block: 'center' }); el.focus?.() }
-            return
-        }
+        if (groupErr.length) { focusFirst(groupErr.map((q) => q.key)); return }
         const out = {}
         for (const q of group.list) if (clean[q.key]) out[q.key] = clean[q.key]
-        const advance = () => {
+        for (const c of optionalBad) out[c.key] = null          // stored empty instead of the value we could not use
+        const advance = (gone) => {
+            if (gone.length) {
+                setValues((s) => ({ ...s, ...Object.fromEntries(gone.map((c) => [c.key, ''])) }))
+                setClearedNote(`Left empty: ${gone.map((c) => `${c.label} (${c.message.replace(/\.$/, '')})`).join('; ')}. You can add it later.`)
+            }
             if (gi < groups.length - 1) { setG(gi + 1); window.scrollTo?.(0, 0) } else onNext()
         }
-        if (!Object.keys(out).length) { advance(); return }
+        if (!Object.keys(out).length) { advance(optionalBad); return }
         save.mutate(out, {
-            onSuccess: () => advance(),
-            onError: (error) => { setServerErr(serverFields(error) || {}); setNote(error) },
+            onSuccess: (d) => {
+                const fromServer = Object.entries((d && d.cleared) || {})
+                    .filter(([k]) => !optionalBad.some((c) => c.key === k))
+                    .map(([key, message]) => ({ key, label: SCHEMA_BY_KEY.get(key)?.label || key, message: String(message).replace(/^[^:]*:\s*/, '') }))
+                advance([...optionalBad, ...fromServer])
+            },
+            onError: (error) => {
+                const fields = serverFields(error) || {}
+                setServerErr(fields)
+                setNote(error)
+                focusFirst(Object.keys(fields))
+            },
         })
     }
 
@@ -742,6 +763,7 @@ function AnswersStep({ me, onNext, onBack, draft }) {
             hint={`${group.name} · part ${gi + 1} of ${groups.length} · ${done} of ${group.list.length} answered`}
             onBack={gi > 0 ? () => setG(gi - 1) : onBack} onNext={next} busy={save.isPending}
             error={noteText(note) || (tried && groupErr.length ? `${groupErr.length} to fix: ${groupErr[0].label}` : null)}>
+            {clearedNote && <p className="field-hint" role="status" style={{ marginBottom: 12 }}>{clearedNote}</p>}
             <div className="aa-compact">
                 {group.list.map((q) => (
                     <AnswerInput key={q.key} q={q} value={values[q.key]} values={values} error={shownErr(q.key)}
