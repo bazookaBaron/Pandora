@@ -63,9 +63,10 @@ function ScorePanel({ title, metrics, tone }) {
 }
 
 export default function HomePage() {
-    const { limits } = useEntitlements()
+    const { limits, resolved } = useEntitlements()
     const resumeLimit = limits.resume_optimizer_per_month
-    const resumeLocked = !(resumeLimit > 0)
+    // until the plan is known LockedPanel renders an empty placeholder (never the lock, never the real form)
+    const resumeLocked = !resolved || !(resumeLimit > 0)
     const [provider, setProvider] = useState('gemini')
     const [resumeFile, setResumeFile] = useState(null)
     const [jd, setJd] = useState('')

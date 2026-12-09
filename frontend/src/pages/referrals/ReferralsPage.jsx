@@ -33,7 +33,8 @@ function SignedOutReferrals() {
 
 export default function ReferralsPage() {
     const { user } = useAuth()
-    const { limits, isLoading: entLoading } = useEntitlements()
+    const { limits, resolved } = useEntitlements()
+    const entLoading = !resolved
     const [tab, setTab] = useState('post')
     const [notice, setNotice] = useState('')
 

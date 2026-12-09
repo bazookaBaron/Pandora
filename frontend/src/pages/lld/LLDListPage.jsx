@@ -7,6 +7,7 @@ import { apiFetch } from '../../lib/apiClient'
 import { consumeInitialData } from '../../lib/initialData'
 import { useAuth } from '../../contexts/AuthContext'
 import { LockedSlice } from '../../components/shared/PaywallGate'
+import { useEntitlements } from '../../lib/useEntitlements'
 import { ErrorState, EmptyState } from '../../components/shared/states'
 import Navbar from '../../components/Navbar'
 import CompanySelector from '../../components/shared/CompanySelector'
@@ -78,7 +79,8 @@ export default function LLDListPage() {
     const total = data?.total ?? 0
     const locked = data?.locked ?? 0
     const pageCount = data?.pageCount ?? 1
-    const unlimited = data?.limit === 'unlimited'
+    const { showLocks } = useEntitlements()
+    const unlimited = data?.limit === 'unlimited' || !showLocks
 
     const { progressMap, toggleStatus } = useProgress('lld')
     const solved = Object.values(progressMap).filter(r => r.status === 'solved').length

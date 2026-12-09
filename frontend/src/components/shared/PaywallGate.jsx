@@ -136,6 +136,8 @@ function Skeleton({ rows = 4, variant = 'row' }) {
 // Renders its OWN grey skeleton — never real data. `count` + `noun` drive the
 // headline; `rows` / `variant` only tweak the decorative skeleton shape.
 export function LockedSlice({ count, noun = 'items', rows = 4, variant = 'row', maxHeight = 260 }) {
+    const { showLocks } = useEntitlements()
+    if (!showLocks) return null
     return (
         <div style={{ position: 'relative', marginTop: 4 }}>
             <div aria-hidden style={{
@@ -181,6 +183,9 @@ export function LockedPanel({
     limit,
     resetsAt,
 }) {
+    const { resolved } = useEntitlements()
+    // plan not known yet: hold the space quietly instead of flashing the lock at a paid user
+    if (!resolved) return <div aria-busy="true" style={{ minHeight }} />
     const showUsage = isMeteredFinite(feature, limit)
     return (
         <div style={{ position: 'relative', minHeight }}>

@@ -11,6 +11,7 @@ import CompanySelector from '../../components/shared/CompanySelector'
 import CompanyLogo from '../../components/shared/CompanyLogo'
 import Pagination from '../../components/shared/Pagination'
 import { LockedSlice } from '../../components/shared/PaywallGate'
+import { useEntitlements } from '../../lib/useEntitlements'
 import { ErrorState, EmptyState } from '../../components/shared/states'
 import { PageContainer } from '../../components/shared/Layout'
 import { SearchInput, Button, PageHeader, Progress, Sheet, HelpChip, NextStep } from '../../components/ui'
@@ -199,11 +200,12 @@ export default function DSAListPage({ filterCompany }) {
     const items = data?.items || []
     const total = data?.total ?? 0
     const locked = data?.locked ?? 0
+    const { showLocks } = useEntitlements()
     const lockedCount = data?.lockedCount ?? locked
     const companyLock = !!data?.companyLock // free user + company filter → per-question lock cards
     const filteredCount = data?.filteredCount ?? items.length
     const serverPageCount = data?.pageCount ?? 1
-    const unlimited = data?.limit === 'unlimited'
+    const unlimited = data?.limit === 'unlimited' || !showLocks
 
     // Warm the next page in the background so "Next" renders from cache.
     const queryClient = useQueryClient()
@@ -370,7 +372,7 @@ export default function DSAListPage({ filterCompany }) {
                             ))}
                         </ul>
 
-                        {companyLock && lockedCount > 0 && (
+                        {showLocks && companyLock && lockedCount > 0 && (
                             <>
                                 <div className="sys-locked pr-lock-note">
                                     <Lock size={14} className="sys-locked-icon" aria-hidden="true" />

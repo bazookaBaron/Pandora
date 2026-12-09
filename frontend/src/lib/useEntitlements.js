@@ -30,7 +30,7 @@ function toNumericLimit(v) {
 }
 
 export function useEntitlements() {
-    const { user } = useAuth()
+    const { user, loading: authLoading } = useAuth()
 
     const query = useQuery({
         queryKey: ['entitlements', user?.id ?? null],
@@ -65,6 +65,14 @@ export function useEntitlements() {
     // Billing details for the Plans page (renewal date, cancel state, ...).
     const subscription = data?.subscription || null
 
+    // The plan is only KNOWN once auth has settled and (for a signed-in user) the entitlements call has answered.
+    // Until then `plan` is the 'free' fail-safe, so lock / upgrade UI must wait for `resolved`, or Pro and Max
+    // users see the free-tier lock flash for a moment on every page load.
+    const resolved = !authLoading && (!user || query.isFetched)
+    // Locked-row affordances (LockedSlice, per-row lock cards) are a free-tier thing: hide them until the plan is
+    // known, and for paid plans hide them even if a list payload fetched under the free view is still on screen.
+    const showLocks = resolved && plan === 'free'
+
     function can(feature) {
         if (feature === 'hld_catalog') return limits.hld_catalog_access === 'full'
         const u = usage[feature]
@@ -80,6 +88,8 @@ export function useEntitlements() {
         currencyKnown,
         subscription,
         can,
+        resolved,
+        showLocks,
         isLoading: query.isLoading,
         isError: query.isError,
         refetch: query.refetch,

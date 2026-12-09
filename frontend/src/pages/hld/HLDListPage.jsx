@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
+import { useEntitlements } from '../../lib/useEntitlements'
 import { Lock, SlidersHorizontal } from 'lucide-react'
 import Pagination from '../../components/shared/Pagination'
 import { useProgress } from '../../lib/useProgress'
@@ -34,7 +35,7 @@ export default function HLDListPage() {
     // queryKey never varies with search/company/difficulty (those filter the
     // fetched list client-side), so the server-embedded snapshot always
     // matches what this key would fetch anyway.
-    const { data, isLoading, isError, error, refetch } = useQuery({
+    const { data, isLoading: listLoading, isError, error, refetch } = useQuery({
         queryKey: ['catalog-hld'],
         queryFn: () => apiFetch('/api/catalog/hld'),
         staleTime: 5 * 60 * 1000,
@@ -45,6 +46,10 @@ export default function HLDListPage() {
     const total = data?.total ?? items.length
     const access = data?.access || 'list_only'
     const listOnly = access === 'list_only'
+    // The embedded snapshot is always the free (list_only) view. Until the plan is known, or while a paid user's
+    // full list is still being fetched, show the loading state instead of locked rows and the upgrade banner.
+    const { resolved, plan } = useEntitlements()
+    const isLoading = listLoading || !resolved || (plan !== 'free' && listOnly)
 
     const { progressMap, toggleStatus } = useProgress('hld')
 
