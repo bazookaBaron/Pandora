@@ -19,6 +19,8 @@
         "test": "node --test test/coupons.test.mjs test/entitlements.test.mjs test/latex-sanitize.test.mjs test/microcache.test.mjs test/referral-access.test.mjs test/jobs-feed.test.mjs test/jobs-snapshot.test.mjs test/subscriptions.test.mjs test/company-logo.test.mjs test/autoapply-batch-states.test.mjs"
     },
     "dependencies": {
+        "@fontsource-variable/inter": "^5.3.1",
+        "@fontsource/jetbrains-mono": "^5.3.1",
         "@monaco-editor/react": "^4.7.0",
         "@supabase/supabase-js": "^2.50.3",
         "@tanstack/react-query": "^5.102.8",

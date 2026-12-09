@@ -45,14 +45,14 @@ export default function CompanySelector({ selected = [], onChange }) {
                 onClick={() => { setOpen(true); }}
             >
                 {selected.length === 0 && !open && (
-                    <span style={{ color: 'var(--muted)', fontSize: '0.9375rem' }}>Search company…</span>
+                    <span style={{ color: 'var(--muted)', fontSize: 'var(--text-sm)' }}>Search company…</span>
                 )}
                 {selected.map(c => (
                     <span key={c} style={{
                         display: 'inline-flex', alignItems: 'center', gap: 4,
                         background: 'var(--pop-dim)', color: 'var(--pop)',
                         border: '1px solid color-mix(in srgb, var(--pop) 25%, transparent)', borderRadius: 4,
-                        padding: '1px 6px', fontSize: '0.8125rem', fontWeight: 600,
+                        padding: '1px 6px', fontSize: 'var(--text-sm)', fontWeight: 'var(--fw-semibold)',
                     }}>
                         {c}
                         <button type="button" aria-label={`Remove ${c}`}
@@ -75,7 +75,7 @@ export default function CompanySelector({ selected = [], onChange }) {
                         aria-autocomplete="list"
                         style={{
                             background: 'none', border: 'none', outline: 'none', color: 'var(--bright)',
-                            font: 'inherit', fontSize: '1rem', minWidth: 80, flex: 1,
+                            font: 'inherit', fontSize: 'var(--text-md)', minWidth: 80, flex: 1,
                         }}
                         onKeyDown={e => {
                             if (e.key === 'Escape') setOpen(false)
@@ -104,10 +104,10 @@ export default function CompanySelector({ selected = [], onChange }) {
                     boxShadow: '0 8px 24px rgba(0,0,0,0.5)',
                 }}>
                     {isLoading && (
-                        <div style={{ padding: '8px 12px', color: 'var(--muted)', fontSize: '0.8rem' }}>Loading…</div>
+                        <div style={{ padding: '8px 12px', color: 'var(--muted)', fontSize: 'var(--text-xs)' }}>Loading…</div>
                     )}
                     {!isLoading && filtered.length === 0 && (
-                        <div style={{ padding: '8px 12px', color: 'var(--muted)', fontSize: '0.8rem' }}>
+                        <div style={{ padding: '8px 12px', color: 'var(--muted)', fontSize: 'var(--text-xs)' }}>
                             {search ? 'No match' : 'All companies selected'}
                         </div>
                     )}
@@ -118,7 +118,7 @@ export default function CompanySelector({ selected = [], onChange }) {
                             onMouseDown={(e) => { e.preventDefault(); add(c) }}
                             style={{
                                 display: 'flex', alignItems: 'center', minHeight: 44,
-                                padding: '0 12px', cursor: 'pointer', fontSize: '0.9375rem', color: 'var(--accent)',
+                                padding: '0 12px', cursor: 'pointer', fontSize: 'var(--text-sm)', color: 'var(--accent)',
                                 borderBottom: '1px solid var(--subtle)',
                                 transition: 'background 0.1s, color 0.1s',
                             }}

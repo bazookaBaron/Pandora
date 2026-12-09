@@ -4,7 +4,7 @@
 .buy-size { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; padding: 4px; margin-bottom: 12px; border: 1px solid var(--subtle); border-radius: 10px; background: var(--surface); }
 .buy-size-opt {
     min-height: 40px; border: 0; border-radius: 7px; background: none; color: var(--muted);
-    font: inherit; font-size: 0.9375rem; font-weight: var(--fw-strong); cursor: pointer;
+    font: inherit; font-size: var(--text-sm); font-weight: var(--fw-strong); cursor: pointer;
 }
 .buy-size-opt[aria-checked="true"] { background: var(--pop); color: var(--surface); }
 .buy-size-opt:disabled { opacity: 0.4; cursor: not-allowed; }
@@ -21,7 +21,7 @@
 .buy-card:focus-visible { outline: 2px solid var(--pop); outline-offset: 2px; }
 .buy-card-top { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
 .buy-card-name { font-size: var(--fs-body); font-weight: var(--fw-strong); }
-.buy-card-price { font-size: 1.25rem; font-weight: var(--fw-strong); font-variant-numeric: tabular-nums; }
+.buy-card-price { font-size: var(--text-xl); font-weight: var(--fw-strong); font-variant-numeric: tabular-nums; }
 .buy-card-line { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; font-size: var(--fs-small); }
 .buy-card-match { color: var(--pop); font-weight: var(--fw-strong); }
 .buy-card-low { color: var(--warm); font-weight: var(--fw-strong); }
@@ -36,7 +36,7 @@
 .buy-code .input-field { min-height: var(--tap); font-size: var(--fs-body); }
 .buy-code-btn { min-height: var(--tap); padding: 0 16px; }
 .buy-code-link {
-    min-height: var(--tap); padding: 0; border: 0; background: none; font: inherit; font-size: 0.9375rem;
+    min-height: var(--tap); padding: 0; border: 0; background: none; font: inherit; font-size: var(--text-sm);
     color: var(--pop); text-decoration: underline; text-underline-offset: 3px; cursor: pointer;
 }
 .buy-err { margin: 8px 0 0; font-size: var(--fs-small); color: var(--red); }
@@ -49,8 +49,8 @@
 }
 html[data-nav-compact] .buy-bar { padding-bottom: calc(12px + var(--safe-b)); }
 .buy-bar-total { flex: 1 1 auto; min-width: 0; display: grid; }
-.buy-bar-total strong { font-size: 1.25rem; font-weight: var(--fw-strong); color: var(--bright); font-variant-numeric: tabular-nums; }
-.buy-bar-total span { font-size: 0.75rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.buy-bar-total strong { font-size: var(--text-xl); font-weight: var(--fw-strong); color: var(--bright); font-variant-numeric: tabular-nums; }
+.buy-bar-total span { font-size: var(--text-xs); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .buy-bar-was { margin-left: 8px; font-size: var(--fs-small); color: var(--faint); font-weight: var(--fw-regular); }
 .buy-bar-btn { flex: none; --tone: var(--pop); min-width: 132px; }
 @media (min-width: 768px) {

@@ -108,22 +108,22 @@ export default function CommandPalette() {
                         placeholder="Search DSA and design problems…"
                         style={{
                             flex: 1, background: 'none', border: 'none', outline: 'none', color: 'var(--bright)',
-                            font: 'inherit', fontSize: '0.9rem',
+                            font: 'inherit', fontSize: 'var(--text-sm)',
                         }}
                     />
-                    <kbd style={{ fontSize: '0.65rem', color: 'var(--muted)', border: '1px solid var(--subtle-strong)', borderRadius: 4, padding: '2px 6px' }}>ESC</kbd>
+                    <kbd style={{ fontSize: 'var(--text-xs)', color: 'var(--muted)', border: '1px solid var(--subtle-strong)', borderRadius: 4, padding: '2px 6px' }}>ESC</kbd>
                 </div>
 
                 {/* Results */}
                 <div style={{ maxHeight: 340, overflowY: 'auto' }}>
                     {loading && (
-                        <div style={{ padding: 16, color: 'var(--muted)', fontSize: '0.82rem', textAlign: 'center' }}>Searching…</div>
+                        <div style={{ padding: 16, color: 'var(--muted)', fontSize: 'var(--text-sm)', textAlign: 'center' }}>Searching…</div>
                     )}
                     {!loading && query && results.length === 0 && (
-                        <div style={{ padding: 16, color: 'var(--muted)', fontSize: '0.82rem', textAlign: 'center' }}>No results for "{query}"</div>
+                        <div style={{ padding: 16, color: 'var(--muted)', fontSize: 'var(--text-sm)', textAlign: 'center' }}>No results for "{query}"</div>
                     )}
                     {!query && (
-                        <div style={{ padding: 16, color: 'var(--faint)', fontSize: '0.78rem', textAlign: 'center' }}>
+                        <div style={{ padding: 16, color: 'var(--faint)', fontSize: 'var(--text-xs)', textAlign: 'center' }}>
                             Type to search DSA and low-level design problems
                         </div>
                     )}
@@ -141,7 +141,7 @@ export default function CommandPalette() {
                             }}
                         >
                             <span style={{
-                                fontSize: '0.6875rem', fontWeight: 600,
+                                fontSize: 'var(--text-xs)', fontWeight: 'var(--fw-semibold)',
                                 padding: '2px 6px', borderRadius: 4,
                                 background: item.type === 'dsa' ? 'var(--pop-dim)' : 'var(--warm-dim)',
                                 color: item.type === 'dsa' ? 'var(--pop)' : 'var(--warm)',
@@ -150,10 +150,10 @@ export default function CommandPalette() {
                             }}>
                                 {item.type === 'dsa' ? 'DSA' : 'Design'}
                             </span>
-                            <span style={{ color: 'var(--bright)', fontSize: '0.88rem', flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{item.title}</span>
+                            <span style={{ color: 'var(--bright)', fontSize: 'var(--text-sm)', flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{item.title}</span>
                             {item.difficulty && (
                                 <span style={{
-                                    fontSize: '0.65rem', fontWeight: 700, color: item.difficulty === 'Easy' ? 'var(--sys-success)' : item.difficulty === 'Medium' ? 'var(--sys-waiting)' : 'var(--sys-danger)',
+                                    fontSize: 'var(--text-xs)', fontWeight: 'var(--fw-bold)', color: item.difficulty === 'Easy' ? 'var(--sys-success)' : item.difficulty === 'Medium' ? 'var(--sys-waiting)' : 'var(--sys-danger)',
                                     flexShrink: 0,
                                 }}>{item.difficulty}</span>
                             )}
@@ -165,10 +165,10 @@ export default function CommandPalette() {
                 </div>
 
                 {/* Footer */}
-                <div style={{ padding: '8px 16px', borderTop: '1px solid var(--subtle)', display: 'flex', gap: 16, color: 'var(--faint)', fontSize: '0.65rem' }}>
-                    <span><kbd style={{ fontSize: '0.65rem', border: '1px solid var(--subtle-strong)', borderRadius: 3, padding: '1px 5px', color: 'var(--muted)' }}>↑↓</kbd> navigate</span>
-                    <span><kbd style={{ fontSize: '0.65rem', border: '1px solid var(--subtle-strong)', borderRadius: 3, padding: '1px 5px', color: 'var(--muted)' }}>↵</kbd> open</span>
-                    <span><kbd style={{ fontSize: '0.65rem', border: '1px solid var(--subtle-strong)', borderRadius: 3, padding: '1px 5px', color: 'var(--muted)' }}>ESC</kbd> close</span>
+                <div style={{ padding: '8px 16px', borderTop: '1px solid var(--subtle)', display: 'flex', gap: 16, color: 'var(--faint)', fontSize: 'var(--text-xs)' }}>
+                    <span><kbd style={{ fontSize: 'var(--text-xs)', border: '1px solid var(--subtle-strong)', borderRadius: 3, padding: '1px 5px', color: 'var(--muted)' }}>↑↓</kbd> navigate</span>
+                    <span><kbd style={{ fontSize: 'var(--text-xs)', border: '1px solid var(--subtle-strong)', borderRadius: 3, padding: '1px 5px', color: 'var(--muted)' }}>↵</kbd> open</span>
+                    <span><kbd style={{ fontSize: 'var(--text-xs)', border: '1px solid var(--subtle-strong)', borderRadius: 3, padding: '1px 5px', color: 'var(--muted)' }}>ESC</kbd> close</span>
                 </div>
             </div>
         </div>

@@ -78,12 +78,12 @@ export default function Footer() {
                 <div style={{ gridColumn: '1 / -1', marginBottom: 4, maxWidth: 520 }}>
                     <Link
                         to="/"
-                        style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontWeight: 900, color: 'var(--bright)', textDecoration: 'none', letterSpacing: '-0.01em' }}
+                        style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontWeight: 'var(--fw-bold)', color: 'var(--bright)', textDecoration: 'none', letterSpacing: '-0.01em' }}
                     >
                         <img src="/vloombox-logo.svg" alt="" width="28" height="28" style={{ display: 'block' }} />
                         Vloombox
                     </Link>
-                    <p style={{ margin: '8px 0 0', fontSize: '0.75rem', lineHeight: 1.6, color: 'var(--muted)' }}>
+                    <p style={{ margin: '8px 0 0', fontSize: 'var(--text-xs)', lineHeight: 1.6, color: 'var(--muted)' }}>
                         {VLOOMBOX_BLURB}
                     </p>
                 </div>
@@ -92,7 +92,7 @@ export default function Footer() {
                     <nav key={col.title} aria-label={col.title}>
                         <h3
                             style={{
-                                fontSize: '0.66rem', fontWeight: 900, textTransform: 'uppercase',
+                                fontSize: 'var(--text-xs)', fontWeight: 'var(--fw-bold)', textTransform: 'uppercase',
                                 letterSpacing: '0.1em', color: 'var(--accent)', margin: '0 0 8px',
                             }}
                         >
@@ -114,7 +114,7 @@ export default function Footer() {
                 <nav aria-label="Support">
                     <h3
                         style={{
-                            fontSize: '0.66rem', fontWeight: 900, textTransform: 'uppercase',
+                            fontSize: 'var(--text-xs)', fontWeight: 'var(--fw-bold)', textTransform: 'uppercase',
                             letterSpacing: '0.1em', color: 'var(--accent)', margin: '0 0 8px',
                         }}
                     >
@@ -153,7 +153,7 @@ export default function Footer() {
             <div
                 style={{
                     maxWidth: 1120, margin: '24px auto 0', paddingTop: 16,
-                    borderTop: '1px solid var(--subtle)', fontSize: '0.72rem', color: 'var(--faint)',
+                    borderTop: '1px solid var(--subtle)', fontSize: 'var(--text-xs)', color: 'var(--faint)',
                 }}
             >
                 {/* TODO: confirm the legal entity name for the copyright line. */}

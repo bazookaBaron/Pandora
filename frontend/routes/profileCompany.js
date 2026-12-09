@@ -162,7 +162,7 @@ export function registerProfileCompanyRoutes(app, { fail }) {
           subject: `Your Vloombox verification code: ${code}`,
           text: `Your Vloombox code to verify you work at ${company} is ${code}. It expires in 15 minutes. If you did not request this, ignore this email.`,
           html:
-            `<div style="font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;font-size:15px">` +
+            `<div style="font-family:Inter,-apple-system,Segoe UI,Roboto,Arial,sans-serif;font-size:15px">` +
             `<p>Your code to verify you work at <strong>${company.replace(/[<>&"]/g, "")}</strong>:</p>` +
             `<p style="font-size:28px;letter-spacing:6px;font-weight:700">${code}</p>` +
             `<p style="color:#666">Expires in 15 minutes. If you did not request this, ignore this email.</p></div>`,

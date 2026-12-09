@@ -58,7 +58,7 @@ function CompanyAutocomplete({ id, value, onChange, placeholder = 'Start typing 
                             key={c}
                             onMouseDown={(e) => { e.preventDefault(); onChange(c); setOpen(false) }}
                             style={{
-                                padding: '7px 12px', cursor: 'pointer', fontSize: '0.82rem',
+                                padding: '7px 12px', cursor: 'pointer', fontSize: 'var(--text-sm)',
                                 color: 'var(--accent)', borderBottom: '1px solid var(--subtle)',
                             }}
                             onMouseEnter={(e) => { e.currentTarget.style.background = 'var(--subtle)'; e.currentTarget.style.color = 'var(--bright)' }}

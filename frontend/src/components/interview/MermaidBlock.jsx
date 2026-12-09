@@ -9,7 +9,7 @@ function loadMermaid() {
     if (!mermaidReady) {
         mermaidReady = import('mermaid')
             .then(({ default: mermaid }) => {
-                mermaid.initialize({ startOnLoad: false, theme: 'dark', securityLevel: 'strict' })
+                mermaid.initialize({ startOnLoad: false, theme: 'dark', securityLevel: 'strict', fontFamily: '"Inter Variable", "Inter", system-ui, sans-serif' })
                 return mermaid
             })
             .catch((e) => {
@@ -50,7 +50,7 @@ export default function MermaidBlock({ code }) {
     }, [code, renderId])
 
     if (error) return (
-        <pre style={{ color: 'var(--red)', fontSize: '0.75rem', padding: 8, background: 'var(--red-bg)', borderRadius: 4, overflow: 'auto' }}>
+        <pre style={{ color: 'var(--red)', fontSize: 'var(--text-xs)', padding: 8, background: 'var(--red-bg)', borderRadius: 4, overflow: 'auto' }}>
             [Mermaid error] {error}
         </pre>
     )

@@ -51,7 +51,7 @@ export function LoadingState({ label = 'Loading…', compact = false, style, cla
 
     if (compact) {
         return (
-            <div className={className} role="status" aria-live="polite" style={{ display: 'flex', alignItems: 'center', gap: 8, color: 'var(--muted)', fontSize: '0.78rem', ...style }}>
+            <div className={className} role="status" aria-live="polite" style={{ display: 'flex', alignItems: 'center', gap: 8, color: 'var(--muted)', fontSize: 'var(--text-xs)', ...style }}>
                 {spinner}
                 {label ? <span>{label}</span> : <span className="sys-sr">Loading</span>}
             </div>
@@ -64,7 +64,7 @@ export function LoadingState({ label = 'Loading…', compact = false, style, cla
             gap: 12, padding: '60px 20px', textAlign: 'center', ...style,
         }}>
             {spinner}
-            {label ? <span style={{ color: 'var(--muted)', fontSize: '0.82rem' }}>{label}</span> : <span className="sys-sr">Loading</span>}
+            {label ? <span style={{ color: 'var(--muted)', fontSize: 'var(--text-sm)' }}>{label}</span> : <span className="sys-sr">Loading</span>}
         </div>
     )
 }
@@ -101,7 +101,7 @@ export function ErrorState({
                 border: '1px solid color-mix(in srgb, var(--tone) 35%, transparent)', borderRadius: 6, ...style,
             }}>
                 <AlertTriangle size={15} aria-hidden="true" style={{ flexShrink: 0, color: 'var(--tone)' }} />
-                <span style={{ fontSize: '0.76rem', color: 'var(--tone)', flex: 1, minWidth: 140 }}>
+                <span style={{ fontSize: 'var(--text-xs)', color: 'var(--tone)', flex: 1, minWidth: 140 }}>
                     {text || title}
                 </span>
                 {retryBtn}
@@ -121,16 +121,16 @@ export function ErrorState({
             }}>
                 <AlertTriangle size={22} />
             </span>
-            <p style={{ margin: 0, color: 'var(--bright)', fontWeight: 900, fontSize: '0.95rem' }}>{title}</p>
+            <p style={{ margin: 0, color: 'var(--bright)', fontWeight: 'var(--fw-bold)', fontSize: 'var(--text-md)' }}>{title}</p>
             {text && (
-                <p style={{ margin: 0, color: 'var(--accent)', fontSize: '0.8rem', maxWidth: 380, lineHeight: 1.6 }}>
+                <p style={{ margin: 0, color: 'var(--accent)', fontSize: 'var(--text-xs)', maxWidth: 380, lineHeight: 1.6 }}>
                     {text}
                 </p>
             )}
             {(retryBtn || signInBtn) && (
                 <div style={{ display: 'flex', gap: 8, marginTop: 2 }}>{retryBtn}{signInBtn}</div>
             )}
-            <p style={{ margin: '4px 0 0', color: 'var(--faint)', fontSize: '0.72rem' }}>
+            <p style={{ margin: '4px 0 0', color: 'var(--faint)', fontSize: 'var(--text-xs)' }}>
                 If this keeps happening, reload the page.
             </p>
         </div>
@@ -166,10 +166,10 @@ export function EmptyState({ icon, art, tone = 'history', title, message, action
                 <div aria-hidden="true" style={{ fontSize: compact ? '1.5rem' : '2rem', marginBottom: 4 }}>{visual}</div>
             )}
             {title && (
-                <p style={{ margin: 0, color: 'var(--muted)', fontSize: compact ? '0.85rem' : '0.9rem' }}>{title}</p>
+                <p style={{ margin: 0, color: 'var(--muted)', fontSize: 'var(--text-sm)' }}>{title}</p>
             )}
             {message && (
-                <p style={{ margin: 0, color: 'var(--faint)', fontSize: '0.76rem', maxWidth: 340, lineHeight: 1.6 }}>{message}</p>
+                <p style={{ margin: 0, color: 'var(--faint)', fontSize: 'var(--text-xs)', maxWidth: 340, lineHeight: 1.6 }}>{message}</p>
             )}
             {action && <div style={{ marginTop: 8 }}>{action}</div>}
         </div>
@@ -202,8 +202,8 @@ export function LimitReached({ feature, used, limit, resetsAt, compact = false, 
                 padding: '10px 12px', background: 'var(--tone-dim)',
                 border: '1px solid color-mix(in srgb, var(--tone) 35%, transparent)', borderRadius: 6, ...style,
             }}>
-                <span style={{ fontSize: '0.72rem', color: 'var(--tone)', fontWeight: 700 }}>{headline}.</span>
-                {resetLine && <span style={{ fontSize: '0.66rem', color: 'var(--muted)' }}>{resetLine}.</span>}
+                <span style={{ fontSize: 'var(--text-xs)', color: 'var(--tone)', fontWeight: 'var(--fw-bold)' }}>{headline}.</span>
+                {resetLine && <span style={{ fontSize: 'var(--text-xs)', color: 'var(--muted)' }}>{resetLine}.</span>}
                 <UpgradeButton size="sm">Upgrade to Pro</UpgradeButton>
             </div>
         )
@@ -215,7 +215,7 @@ export function LimitReached({ feature, used, limit, resetsAt, compact = false, 
             gap: 12, padding: '32px 24px', textAlign: 'center',
             background: 'var(--panel)', border: '1px solid var(--subtle)', borderRadius: 12, ...style,
         }}>
-            <h2 style={{ margin: 0, color: 'var(--bright)', fontWeight: 900, fontSize: '1.05rem', letterSpacing: '-0.02em' }}>
+            <h2 style={{ margin: 0, color: 'var(--bright)', fontWeight: 'var(--fw-bold)', fontSize: 'var(--text-md)', letterSpacing: '-0.02em' }}>
                 {headline}
             </h2>
             {finite && (
@@ -224,7 +224,7 @@ export function LimitReached({ feature, used, limit, resetsAt, compact = false, 
                 </div>
             )}
             {resetLine && (
-                <p style={{ margin: 0, color: 'var(--muted)', fontSize: '0.78rem' }}>{resetLine}.</p>
+                <p style={{ margin: 0, color: 'var(--muted)', fontSize: 'var(--text-xs)' }}>{resetLine}.</p>
             )}
             <UpgradeButton>Upgrade to Pro</UpgradeButton>
         </div>

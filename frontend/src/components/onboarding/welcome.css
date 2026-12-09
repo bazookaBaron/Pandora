@@ -14,16 +14,16 @@
 .ob-pip { width: 18px; height: 3px; border-radius: 2px; background: var(--subtle); }
 .ob-pip.is-on { background: var(--pop); }
 .ob-skip {
-    background: none; border: 0; font: inherit; font-size: 0.72rem; font-weight: 800; color: var(--muted);
+    background: none; border: 0; font: inherit; font-size: var(--text-xs); font-weight: var(--fw-semibold); color: var(--muted);
     cursor: pointer; padding: 4px 6px; border-radius: 4px;
 }
 .ob-skip:hover { color: var(--bright); }
 
-.ob-dialog-title { margin: 0; font-size: 1.15rem; font-weight: 900; color: var(--bright); letter-spacing: -0.02em; outline: none; }
-.ob-dialog-text { margin: 6px 0 0; font-size: 0.82rem; line-height: 1.55; color: var(--muted); }
+.ob-dialog-title { margin: 0; font-size: var(--text-lg); font-weight: var(--fw-bold); color: var(--bright); letter-spacing: -0.02em; outline: none; }
+.ob-dialog-text { margin: 6px 0 0; font-size: var(--text-sm); line-height: 1.55; color: var(--muted); }
 
 .ob-points { list-style: none; margin: 14px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
-.ob-points li { font-size: 0.8rem; line-height: 1.5; color: var(--accent); padding-left: 16px; position: relative; }
+.ob-points li { font-size: var(--text-xs); line-height: 1.5; color: var(--accent); padding-left: 16px; position: relative; }
 .ob-points li::before { content: ''; position: absolute; left: 2px; top: 0.6em; width: 5px; height: 5px; border-radius: 50%; background: var(--pop); }
 .ob-points strong { color: var(--bright); }
 
@@ -37,13 +37,13 @@
 .ob-goal.is-on { border-color: var(--pop); background: var(--pop-dim); }
 .ob-goal input { position: absolute; opacity: 0; width: 1px; height: 1px; }
 .ob-goal:has(input:focus-visible) { outline: 2px solid var(--pop); outline-offset: 2px; }
-.ob-goal-title { font-size: 0.84rem; font-weight: 900; color: var(--bright); }
-.ob-goal-blurb { font-size: 0.74rem; color: var(--muted); }
+.ob-goal-title { font-size: var(--text-sm); font-weight: var(--fw-bold); color: var(--bright); }
+.ob-goal-blurb { font-size: var(--text-xs); color: var(--muted); }
 
 .ob-actions { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 20px; }
 .ob-btn {
     display: inline-flex; align-items: center; justify-content: center; padding: 9px 14px;
-    font: inherit; font-size: 0.72rem; font-weight: 900; text-transform: uppercase; letter-spacing: 0.06em;
+    font: inherit; font-size: var(--text-xs); font-weight: var(--fw-bold); text-transform: uppercase; letter-spacing: 0.06em;
     border-radius: var(--radius); border: 1px solid var(--subtle); background: var(--surface); color: var(--accent); cursor: pointer;
 }
 .ob-btn:hover:not(:disabled) { border-color: var(--subtle-strong); color: var(--bright); }
