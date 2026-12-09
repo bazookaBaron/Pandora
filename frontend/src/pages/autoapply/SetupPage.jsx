@@ -288,7 +288,7 @@ function AnswerInput({ q, value, values, onChange, onBlur, error }) {
         input = <YesNo id={id} value={value} onChange={(v) => { onChange(v); onBlur() }} options={options} invalid={!!error} describedBy={describedBy} />
     } else if (q.type === 'multiselect') {
         input = <MultiPick id={id} value={value} onChange={(v) => { onChange(v); onBlur() }} options={options} max={q.maxItems} joiner={q.joiner} describedBy={describedBy} />
-    } else if (q.type === 'select' && (q.allowOther || options.length > 8)) {
+    } else if (q.type === 'select' && (q.allowOther || (!q.numeric && options.length > 12))) {
         input = (
             <SearchSelect id={id} value={value ?? ''} onChange={onChange} onBlur={onBlur} options={options} required={req} invalid={!!error} describedBy={describedBy}
                 allowOther={!!q.allowOther} placeholder={`Search ${q.label.toLowerCase()}`}
@@ -354,6 +354,13 @@ const firstOption = (q, raw) => {
 /** Pre-fill empty answers from the parsed resume draft (and its suggested_answers), the old Role-step employer and the question defaults. */
 function seedAnswers(saved, draft, questions, prefs = {}) {
     const base = { ...(saved || {}) }
+    // answers saved before a field became a dropdown ('2549000', 'Software Engineer 2'): snap to the closest option
+    // (blank when none fits) so the field shows a pickable value instead of a stuck error
+    for (const [key, raw] of Object.entries(base)) {
+        const q = SCHEMA_BY_KEY.get(key)
+        if (!q || q.type !== 'select' || q.allowOther || raw === null || raw === undefined || raw === '') continue
+        if (!checkAnswer(q, raw).ok) base[key] = firstOption(q, raw)
+    }
     // the employer used to be asked on the Role step too (prefs.current_employer): one answer now
     if (!base['fields.current_company'] && prefs.current_employer) {
         const v = firstOption(SCHEMA_BY_KEY.get('fields.current_company'), prefs.current_employer)

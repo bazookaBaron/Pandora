@@ -34,7 +34,10 @@ export const MAX_LOCATIONS = 10;
 export const MAX_TITLES = 5;
 export const TITLE_OPTIONS = ROLE_SUGGESTIONS.map((t) => o(t));
 // current (or last) job title: the role list plus the early-career titles it leaves out
-export const CURRENT_TITLE_OPTIONS = [...TITLE_OPTIONS, ...["Intern", "Trainee", "Graduate Engineer Trainee", "Associate", "Analyst", "Consultant"]
+export const CURRENT_TITLE_OPTIONS = [...TITLE_OPTIONS, ...["Intern", "Trainee", "Graduate Engineer Trainee", "Associate", "Analyst", "Consultant",
+  "Software Engineer I", "Software Engineer II", "Software Engineer III", "Associate Software Engineer", "Associate Engineer",
+  "Member of Technical Staff", "Senior Member of Technical Staff", "Lead Member of Technical Staff", "Staff Engineer",
+  "Senior Staff Engineer", "Principal Engineer", "Platform Engineer", "Systems Engineer", "Cyber Security Engineer", "ServiceNow Developer"]
   .filter((t) => !ROLE_SUGGESTIONS.some((r) => r.toLowerCase() === t.toLowerCase())).map((t) => o(t))];
 
 export const INDIAN_STATES = [
@@ -179,15 +182,15 @@ export const QUESTIONS = [
   q("fields.github", "GitHub or portfolio URL", G_CONTACT, { required: false, max: 200, pattern: URL_RE, patternMsg: "A full https:// link.", placeholder: "https://github.com/you" }),
   q("fields.website", "Website", G_CONTACT, { required: false, max: 200, pattern: URL_RE, patternMsg: "A full https:// link.", placeholder: "https://" }),
 
-  sel("facts.total_experience_years", "Total experience", G_WORK, EXPERIENCE_YEARS, { gate: true, ...ROLE }),
-  sel("facts.relevant_experience_years", "Relevant experience", G_WORK, EXPERIENCE_YEARS, { help: "In the roles you picked." }),
+  sel("facts.total_experience_years", "Total experience", G_WORK, EXPERIENCE_YEARS, { gate: true, numeric: true, ...ROLE }),
+  sel("facts.relevant_experience_years", "Relevant experience", G_WORK, EXPERIENCE_YEARS, { numeric: true, help: "In the roles you picked." }),
   yn("facts.currently_employed", "Currently employed?", G_WORK, { gate: true }),
   q("fields.current_company", "Current employer", G_WORK, { min: 2, max: 80, suggest: "companies", pattern: ORG_RE, patternMsg: ORG_MSG, requiredIf: { key: "facts.currently_employed", equals: "yes" }, help: "Or your last one. We never apply here." }),
   sel("fields.current_title", "Current job title", G_WORK, CURRENT_TITLE_OPTIONS, { requiredIf: { key: "facts.currently_employed", equals: "yes" }, help: "Or your last one." }),
-  sel("facts.notice_period_days", "Notice period", G_WORK, NOTICE_DAYS, { gate: true }),
-  sel("facts.earliest_start_days", "Earliest start", G_WORK, START_DAYS, { help: "After an offer." }),
-  sel("facts.current_ctc_lpa", "Current CTC", G_WORK, CURRENT_CTC, { help: "Per year." }),
-  sel("facts.expected_ctc_lpa", "Expected CTC", G_WORK, EXPECTED_CTC, { help: "Per year." }),
+  sel("facts.notice_period_days", "Notice period", G_WORK, NOTICE_DAYS, { gate: true, numeric: true }),
+  sel("facts.earliest_start_days", "Earliest start", G_WORK, START_DAYS, { numeric: true, help: "After an offer." }),
+  sel("facts.current_ctc_lpa", "Current CTC", G_WORK, CURRENT_CTC, { numeric: "lpa", help: "Per year, in lakhs (LPA)." }),
+  sel("facts.expected_ctc_lpa", "Expected CTC", G_WORK, EXPECTED_CTC, { numeric: "lpa", help: "Per year, in lakhs (LPA)." }),
   yn("facts.willing_to_relocate", "Willing to relocate?", G_WORK, { gate: true, default: "yes" }),
   yn("facts.willing_wfo", "Willing to work from office?", G_WORK, { default: "yes" }),
   yn("facts.willing_shifts", "Willing to work shifts?", G_WORK, { default: "no" }),
@@ -277,7 +280,7 @@ const squash = (t) => String(t ?? "").toLowerCase().replace(/[^a-z0-9+#]+/g, " "
  * shortest option that contains the text. Used to map parsed values into the setup dropdowns for confirmation.
  */
 export function closestOption(options, raw) {
-  const t = squash(raw);
+  const t = squash(String(raw ?? "").replace(/\b([1-3])\s*$/, (_, d) => ["I", "II", "III"][d - 1]));
   if (!t) return null;
   const list = options || [];
   const hit = matchOption(list, String(raw)) || list.find((op) => squash(op.value) === t || squash(op.label) === t);
@@ -315,6 +318,9 @@ export function checkAnswer(question, raw, { today = new Date() } = {}) {
     case "yesno": {
       const hit = matchOption(options, v);
       if (hit) return { ok: true, value: hit.value };
+      // numeric dropdowns: an older typed number ('2549000', '25 LPA', '4.5') snaps to the nearest option
+      const snapped = qq.numeric ? snapNumber(options, v, qq.numeric === "lpa") : null;
+      if (snapped) return { ok: true, value: snapped.value };
       if (qq.allowOther) {
         // a typed "Other" value: short text under the same character rules, no angle brackets
         if (ANGLE_RE.test(v)) return { ok: false, message: "Remove < and > characters." };
@@ -369,6 +375,25 @@ export function checkAnswer(question, raw, { today = new Date() } = {}) {
       return { ok: true, value: v };
     }
   }
+}
+
+/** '2549000' / '25.5 LPA' / '₹25L' -> the option whose number is nearest ({value,label}) or null. Rupees (>= 1000) become LPA. */
+export function snapNumber(options, raw, lpa = false) {
+  const t = String(raw ?? "").toLowerCase().replace(/[,₹\s]/g, "").replace(/(rs\.?|inr)/g, "");
+  const m = /^(\d+(?:\.\d+)?)(lpa|lakhs?|l|k|cr|crores?|years?|yrs?|days?|months?)?$/.exec(t);
+  if (!m) return null;
+  let n = Number(m[1]);
+  if (!Number.isFinite(n)) return null;
+  const unit = m[2] || "";
+  if (lpa) {
+    if (/^(cr|crore)/.test(unit)) n *= 100;
+    else if (unit === "k") n /= 100;
+    else if (!unit && n >= 1000) n /= 100000;
+  } else if (/^month/.test(unit)) n *= 30;
+  const nums = options.map((op) => ({ op, n: Number(op.value) })).filter((x) => Number.isFinite(x.n));
+  if (!nums.length) return null;
+  if (lpa && n > 0 && n < 1) n = 1;
+  return nums.reduce((best, x) => (Math.abs(x.n - n) < Math.abs(best.n - n) ? x : best)).op;
 }
 
 const PLACEHOLDER_RE = /^(?:-+|–|—|n\/?a|na|nil|none|not applicable|not available)$/i;

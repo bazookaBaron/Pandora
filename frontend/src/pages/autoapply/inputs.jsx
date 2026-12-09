@@ -47,10 +47,12 @@ export function SearchSelect({ id, value, onChange, options, invalid, describedB
     const labelOf = (v) => options.find((o) => o.value === v)?.label ?? (v === otherValue ? '' : v ?? '')
     const [text, setText] = useState(labelOf(value))
     const [open, setOpen] = useState(false)
+    const [typed, setTyped] = useState(false)
     const [hi, setHi] = useState(-1)
     const listId = useId()
-    useEffect(() => { if (!open) setText(labelOf(value)) }, [value, open]) // eslint-disable-line react-hooks/exhaustive-deps
-    const needle = text.trim().toLowerCase()
+    useEffect(() => { if (!open) { setText(labelOf(value)); setTyped(false) } }, [value, open]) // eslint-disable-line react-hooks/exhaustive-deps
+    // the whole list until the user types: the current answer's text must not filter it away
+    const needle = typed ? text.trim().toLowerCase() : ''
     const pickable = useMemo(() => options.filter((o) => o.value !== otherValue), [options, otherValue])
     const shown = useMemo(() => {
         const exactLabel = pickable.some((o) => o.label.toLowerCase() === needle)
@@ -63,6 +65,7 @@ export function SearchSelect({ id, value, onChange, options, invalid, describedB
     function close() {
         setOpen(false)
         const t = text.trim()
+        if (!typed) { setText(labelOf(value)); onBlur?.(); return }
         const hit = pickable.find((o) => o.label.toLowerCase() === t.toLowerCase())
         if (hit) { if (hit.value !== value) onChange(hit.value) } else if (t && allowOther) onChange(t)
         else if (!t && value) onChange('')
@@ -73,7 +76,7 @@ export function SearchSelect({ id, value, onChange, options, invalid, describedB
         <div style={{ position: 'relative' }}>
             <input id={id} className="input-field aa-ss" value={text} placeholder={placeholder} autoComplete="off" role="combobox"
                 aria-expanded={open} aria-controls={listId} aria-autocomplete="list" aria-required={required} aria-invalid={invalid || !!err} aria-describedby={describedBy}
-                onChange={(e) => { setText(e.target.value); setOpen(true); setHi(-1) }}
+                onChange={(e) => { setText(e.target.value); setTyped(true); setOpen(true); setHi(-1) }}
                 onFocus={(e) => { setOpen(true); e.target.select?.() }}
                 onBlur={() => setTimeout(close, 100)}
                 onKeyDown={(e) => {
@@ -82,13 +85,18 @@ export function SearchSelect({ id, value, onChange, options, invalid, describedB
                     else if (e.key === 'ArrowUp') { e.preventDefault(); setHi((h) => Math.max(0, h - 1)) }
                     else if (e.key === 'Enter' && open) { e.preventDefault(); e.stopPropagation(); if (hi >= 0 && shown[hi]) pick(shown[hi]); else if (shown.length === 1) pick(shown[0]); else close() }
                 }} />
+            {open && shown.length === 0 && !(allowOther && text.trim()) && (
+                <div id={listId} className="aa-multi-opts aa-ss-list" role="listbox" aria-label="Options">
+                    <div className="aa-ss-empty">No match. Clear the box to see every option.</div>
+                </div>
+            )}
             {open && (shown.length > 0 || (allowOther && text.trim())) && (
                 <div id={listId} className="aa-multi-opts aa-ss-list" role="listbox" aria-label="Options">
                     {shown.map((o, i) => (
                         <button key={o.value} type="button" role="option" aria-selected={o.value === value} className={`aa-opt${i === hi ? ' is-hi' : ''}`}
                             onMouseDown={(e) => e.preventDefault()} onClick={() => pick(o)}>{o.label}</button>
                     ))}
-                    {allowOther && text.trim() && !shown.some((o) => o.label.toLowerCase() === needle) && (
+                    {allowOther && typed && text.trim() && !shown.some((o) => o.label.toLowerCase() === needle) && (
                         <button type="button" role="option" aria-selected="false" className="aa-opt" onMouseDown={(e) => e.preventDefault()}
                             onClick={() => { onChange(text.trim()); setOpen(false); onBlur?.() }}>Other: use &ldquo;{text.trim().slice(0, 40)}&rdquo;</button>
                     )}

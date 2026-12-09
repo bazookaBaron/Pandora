@@ -5,7 +5,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   QUESTIONS, checkAnswer, validateSetupAnswers, validatePrefsInput, validateProfileDraft, normalisePhone, scoreLevel, SCHEMA_BY_KEY,
-  splitPhone, matchLevelOf, missingRequired, closestOption, DEGREES,
+  splitPhone, matchLevelOf, missingRequired, closestOption, DEGREES, CURRENT_TITLE_OPTIONS,
 } from "../lib/autoapply/setupOptions.js";
 import { validateAnswer } from "../lib/autoapply/questions.js";
 
@@ -133,7 +133,17 @@ test("setup: typed Other values are accepted for allowOther dropdowns under vali
 test("setup: CTC has a 150+ LPA choice that validates", () => {
   for (const list of [CURRENT_CTC, EXPECTED_CTC]) assert.ok(list.some((o) => o.label.endsWith("150+ LPA")));
   assert.deepEqual(checkAnswer(Q("facts.expected_ctc_lpa"), "200"), { ok: true, value: "200" });
-  assert.equal(checkAnswer(Q("facts.expected_ctc_lpa"), "151").ok, false);
+  assert.deepEqual(checkAnswer(Q("facts.expected_ctc_lpa"), "151"), { ok: true, value: "150" });
+  assert.equal(checkAnswer(Q("facts.expected_ctc_lpa"), "lots").ok, false);
+});
+
+test("setup: older typed numbers snap to the nearest dropdown option", () => {
+  assert.deepEqual(checkAnswer(Q("facts.current_ctc_lpa"), "2549000"), { ok: true, value: "25" });
+  assert.deepEqual(checkAnswer(Q("facts.expected_ctc_lpa"), "25 LPA"), { ok: true, value: "25" });
+  assert.deepEqual(checkAnswer(Q("facts.current_ctc_lpa"), "0"), { ok: true, value: "0" });
+  assert.deepEqual(checkAnswer(Q("facts.notice_period_days"), "2 months"), { ok: true, value: "60" });
+  assert.deepEqual(checkAnswer(Q("facts.total_experience_years"), "4"), { ok: true, value: "4" });
+  assert.equal(closestOption(CURRENT_TITLE_OPTIONS, "Software Engineer 2")?.value, "Software Engineer II");
 });
 
 test("prefs: match_level low|medium|high, default Low, kept when not sent, legacy words mapped", () => {
