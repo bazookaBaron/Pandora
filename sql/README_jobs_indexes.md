@@ -1,4 +1,4 @@
-# Jobs indexes belong in the job-crawler repo — NOT here
+# Jobs indexes: owned by the job-crawler repo
 
 The `crawler.job_posting` and `crawler.company` tables are **owned by a separate
 repository**, the job crawler:
@@ -7,36 +7,57 @@ repository**, the job crawler:
 - Local path: `C:\Users\debna\Downloads\job-crawler`
 - Schema file: `crawler/src/pgpipe/schema.sql`
 
-That project owns the `crawler` schema, its migrations, and its DDL. The Vloombox
-app only *reads* those tables (via Supabase / PostgREST) for the `/api/jobs/*`
-routes. **Do not add `crawler.*` indexes in this `sql/` directory** — add them in
-the crawler repo's `schema.sql` (and its migration path) so the two repos don't
-fight over the same objects.
+That project owns the `crawler` schema, its migrations and its DDL. The Vloombox
+app only *reads* those tables (Supabase / PostgREST) for the `/api/jobs/*`
+routes. Indexes the app needs go into the crawler's `schema.sql`.
+`crawler_job_posting_indexes.sql` in this folder holds the ones still missing,
+ready to run by hand.
 
-This file is just a checklist of what the crawler repo should have, based on the
-query shapes the Vloombox `/api/jobs/*` routes issue.
+## How the app reads the table (December 2026)
 
-## Recommended indexes (add in the crawler repo)
+- **`/api/jobs`** reads from an in-memory snapshot in `server.js`
+  (`lib/jobsSnapshot.js`). Every 3 minutes (`JOBS_SNAPSHOT_REFRESH_MS`) the
+  server loads the whole eligible set in pages of 1,000 by id:
+  `WHERE status='open' AND posted_at >= <cutoff> AND country IN ('US','IN') AND title ~* <tech> ORDER BY id DESC`.
+  Filters, sorting, company spacing and paging run in memory. Only a free-text
+  search goes to the DB (`search_tsv` / `title ILIKE`, ids only, cached 3 min).
+  If the snapshot can't be built, the route falls back to the old per-request
+  DB query (1,000-row pool), which uses all the indexes below.
+- **`/api/jobs/facets`** reads up to 2,500 values per field
+  (`company_slug` / `location` / `title`) over the open, in-window set, once per
+  10 minutes.
+- **`/api/jobs/company/:slug`**: `company_slug = $1 AND status='open' ORDER BY posted_at DESC`.
 
-| Index | Query it serves |
-|-------|-----------------|
-| `job_posting (status, first_seen_at DESC, id DESC) WHERE status = 'open'` | Main listing: `WHERE status = 'open' ORDER BY first_seen_at DESC, id DESC` plus keyset/range pagination. Partial on `status = 'open'` keeps it small. |
-| GIN on `job_posting.search_tsv` | `websearch_to_tsquery` full-text search (`search_tsv @@ ...`). **Confirm this already exists** in `schema.sql` — a tsvector column is usually created with its GIN index, but verify; without it every keyword search is a seq scan. |
-| `pg_trgm` GIN on `job_posting.company_slug` | `company_slug ILIKE '%…%'` filter + `/api/jobs/facets` autocomplete. Needs `CREATE EXTENSION IF NOT EXISTS pg_trgm;` in the crawler DB. |
-| `pg_trgm` GIN on `job_posting.location` | `location ILIKE '%…%'` filter + `/api/jobs/facets` autocomplete. |
-| `pg_trgm` GIN on `job_posting.title` | `title ILIKE '%…%'` filter + `/api/jobs/facets` autocomplete. |
-| `job_posting (status, source) WHERE status = 'open'` | The `source` facet aggregation over the open set. |
+## Already in the crawler `schema.sql`
+
+| Index | Serves |
+|-------|--------|
+| `job_posting_posted_at_idx (posted_at DESC, id DESC) WHERE status='open'` | snapshot load, default feed order, every `posted_at >= cutoff` read |
+| `job_posting_search_idx` GIN on `search_tsv` | free-text search |
+| `job_posting_country_idx (country) WHERE status='open'` | `country IN ('US','IN')` |
+| `job_posting_open_source_idx (source) WHERE status='open' AND source IS NOT NULL` | source facet |
+| `job_posting_*_trgm_idx` GIN trigram on `company_slug`, `location`, `title` | `ILIKE '%…%'` filters and facets |
+| `job_posting_first_seen_idx (company_slug, first_seen_at DESC)` | crawler/SEO freshness, subscription notifications |
+
+## Missing: apply `crawler_job_posting_indexes.sql`
+
+| Index | Serves |
+|-------|--------|
+| `job_posting_open_company_posted_idx (company_slug, posted_at DESC, id DESC) WHERE status='open'` | "By company" sort and `/api/jobs/company/:slug` |
+| `job_posting_open_seniority_idx (seniority, posted_at DESC, id DESC) WHERE status='open'` | seniority filter |
+| `job_posting_open_location_type_idx (location_type, posted_at DESC, id DESC) WHERE status='open'` | work-type filter |
+| `job_posting_open_employment_type_idx (employment_type, posted_at DESC, id DESC) WHERE status='open'` | employment-type filter |
+
+These matter most for the DB fallback path and the company hub page; the
+snapshot path only needs `job_posting_posted_at_idx`.
 
 ## Notes
 
-- The listing endpoint also asks PostgREST for `count: "exact"` on the filtered
-  set, which forces a full count scan per request. **Phase 0.4** will switch this
-  to a planned/estimated count, which removes that cost — no index fixes it while
-  it stays `exact`.
-- There is also a `company WHERE slug IN (...)` lookup to hydrate company rows for
-  a page of postings. `company.slug` is almost certainly the primary key (or has a
-  unique index), so that lookup is already covered — verify in `schema.sql`, add
-  nothing if the PK is there.
-- All of the above should be `CREATE INDEX CONCURRENTLY IF NOT EXISTS` when applied
-  to the live crawler DB, one statement at a time (CONCURRENTLY cannot run inside a
-  transaction block).
+- Run each `CREATE INDEX CONCURRENTLY` on its own (it cannot run inside a
+  transaction block), then check `pg_index.indisvalid`.
+- The old advice for a `first_seen_at`-ordered listing index is obsolete: the
+  feed is ordered by `posted_at`.
+- `/api/jobs` totals are now exact counts from the snapshot. The DB fallback
+  still uses `count=estimated`.
+- `company.slug` is the primary key, so `company WHERE slug IN (…)` lookups
+  are covered.
