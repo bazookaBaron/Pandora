@@ -1,6 +1,6 @@
-import { useEffect, useId, useMemo, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useCompanySuggest } from '../../lib/useAutoApply'
-import { COMPANIES_COMMON, DEGREES, MONTH_NAMES, ORG_RE } from '../../../lib/autoapply/setupOptions.js'
+import { COMPANIES_COMMON, CURRENT_TITLE_OPTIONS, DEGREES, MONTH_NAMES, ORG_RE, fmtNum, parseNumber } from '../../../lib/autoapply/setupOptions.js'
 
 // Shared Auto Apply inputs. Dropdown first, "Other" always available and validated (same rules as the server).
 // Reuses the existing cyan-theme classes (input-field, provider-select, aa-opt, aa-chip, aa-err ...).
@@ -310,6 +310,121 @@ export function SkillChips({ id, values, onChange, options, max = 80, invalid, d
             <FieldError msg={err} />
         </div>
     )
+}
+
+// ── typed numbers (setup "Work and pay") ─────────────────────────────────────
+
+/** Years with −/+ (step 0.5) and a "years" suffix. Free typing allowed; the value is the typed text (checked by checkAnswer). */
+export function NumberUnitInput({ id, value, onChange, onBlur, invalid, describedBy, required, unit = 'years', step = 0.5, min = 0, max = 50 }) {
+    const n = parseNumber(value, unit)
+    const bump = (d) => {
+        const base = n ?? 0
+        const next = Math.min(max, Math.max(min, Math.round((base + d) / step) * step))
+        onChange(fmtNum(next, 1)); onBlur?.()
+    }
+    return (
+        <div className="aa-numunit">
+            <button type="button" className="aa-btn aa-step" aria-label={`Decrease by ${step}`} onClick={() => bump(-step)} disabled={n !== null && n <= min}>−</button>
+            <span className="aa-affix">
+                <input id={id} className="input-field" type="text" inputMode="decimal" autoComplete="off" value={value ?? ''} placeholder="e.g. 4.5"
+                    maxLength={12} onChange={(e) => onChange(e.target.value)} onBlur={onBlur}
+                    aria-required={required} aria-invalid={invalid} aria-describedby={describedBy} />
+                <span className="aa-affix-suf" aria-hidden="true">{unit}</span>
+            </span>
+            <button type="button" className="aa-btn aa-step" aria-label={`Increase by ${step}`} onClick={() => bump(step)} disabled={n !== null && n >= max}>+</button>
+        </div>
+    )
+}
+
+/** 2549000 -> '25,49,000' (Indian grouping). */
+export function groupIndian(n) {
+    const v = Math.round(Number(n))
+    if (!Number.isFinite(v)) return ''
+    return v.toLocaleString('en-IN')
+}
+
+/**
+ * CTC: ₹ prefix, a "LPA / ₹ per year" toggle and a live preview ("25,49,000 → ₹25.49 LPA").
+ * The stored value is always LPA (a plain number string); in rupee mode the box shows Indian grouping after blur.
+ */
+export function CtcInput({ id, value, onChange, onBlur, invalid, describedBy, required }) {
+    const [mode, setMode] = useState('lpa')
+    const [text, setText] = useState(value ?? '')
+    const emitted = useRef(value)
+    const lpaOf = (t, m) => {
+        const digits = String(t ?? '').replace(/[,\s₹]/g, '')
+        if (m === 'rupees' && /^\d+$/.test(digits)) return Number(digits) / 100000
+        return parseNumber(t, 'lpa')
+    }
+    useEffect(() => {
+        // follow outside changes (seeding, server values), not our own keystrokes
+        if (value === emitted.current) return
+        emitted.current = value
+        const l = parseNumber(value, 'lpa')
+        setText(mode === 'rupees' && l !== null ? groupIndian(l * 100000) : value ?? '')
+    }, [value]) // eslint-disable-line react-hooks/exhaustive-deps
+    const lpa = lpaOf(text, mode)
+    const emit = (t) => {
+        setText(t)
+        const l = lpaOf(t, mode)
+        const out = mode === 'rupees' && l !== null ? fmtNum(l, 2) : t
+        emitted.current = out
+        onChange(out)
+    }
+    const switchTo = (m) => {
+        if (m === mode) return
+        setMode(m)
+        if (lpa !== null) setText(m === 'rupees' ? groupIndian(lpa * 100000) : fmtNum(lpa, 2))
+    }
+    const preview = lpa !== null && String(text).trim() ? `${groupIndian(lpa * 100000)} → ₹${fmtNum(lpa, 2)} LPA` : ''
+    return (
+        <div>
+            <span className="aa-affix has-prefix">
+                <span className="aa-affix-pre" aria-hidden="true">₹</span>
+                <input id={id} className="input-field" type="text" inputMode="decimal" autoComplete="off" value={text} maxLength={20}
+                    placeholder={mode === 'lpa' ? 'e.g. 12.5' : 'e.g. 12,50,000'}
+                    onChange={(e) => emit(e.target.value)}
+                    onBlur={() => { if (mode === 'rupees' && lpa !== null) setText(groupIndian(lpa * 100000)); onBlur?.() }}
+                    aria-required={required} aria-invalid={invalid} aria-describedby={[describedBy, `${id}-pv`].filter(Boolean).join(' ')} />
+                <span className="aa-affix-suf" aria-hidden="true">{mode === 'lpa' ? 'LPA' : '/ year'}</span>
+            </span>
+            <div className="aa-segmented aa-ctc-unit" role="radiogroup" aria-label="Unit">
+                <button type="button" role="radio" aria-checked={mode === 'lpa'} onClick={() => switchTo('lpa')}>LPA</button>
+                <button type="button" role="radio" aria-checked={mode === 'rupees'} onClick={() => switchTo('rupees')}>₹ per year</button>
+            </div>
+            <div id={`${id}-pv`} className="aa-preview" aria-live="polite">{preview}</div>
+        </div>
+    )
+}
+
+/** Days as chips (Immediate / 15 / 30 / 60 / 90) plus "Other: __ days". Value: a plain day count string. */
+export function DaysChips({ id, value, onChange, onBlur, invalid, describedBy, chips = [0, 15, 30, 60, 90], zeroLabel = 'Immediate', max = 180 }) {
+    const n = parseNumber(value, 'days')
+    const onChip = n !== null && chips.includes(n)
+    const [other, setOther] = useState(!onChip && value ? String(value) : '')
+    useEffect(() => { if (value && !(n !== null && chips.includes(n))) setOther(String(value)) }, [value]) // eslint-disable-line react-hooks/exhaustive-deps
+    return (
+        <div role="radiogroup" aria-labelledby={`${id}-lab`} aria-describedby={describedBy} aria-invalid={invalid}>
+            <div className="aa-days-chips">
+                {chips.map((c, i) => (
+                    <button key={c} id={i === 0 ? id : undefined} type="button" role="radio" className="aa-opt" aria-checked={onChip && n === c} aria-pressed={onChip && n === c}
+                        onClick={() => { setOther(''); onChange(String(c)); onBlur?.() }}>{c === 0 ? zeroLabel : `${c} days`}</button>
+                ))}
+            </div>
+            <label className="aa-days-other">
+                Other:
+                <input className="input-field" type="text" inputMode="numeric" maxLength={10} value={other} placeholder="—" aria-label="Other, in days"
+                    aria-invalid={invalid && !onChip} onChange={(e) => { setOther(e.target.value); onChange(e.target.value) }} onBlur={onBlur} />
+                days <span className="aa-faint">(max {max})</span>
+            </label>
+        </div>
+    )
+}
+
+const TITLE_SUGGESTIONS = CURRENT_TITLE_OPTIONS.map((o) => o.value)
+/** Job title: free text with a typeahead of common titles. Any title is allowed. */
+export function TitleCombo(props) {
+    return <ListCombo maxLength={80} placeholder="e.g. Founding Engineer" {...props} options={TITLE_SUGGESTIONS} />
 }
 
 export { DEGREES, ORG_RE }

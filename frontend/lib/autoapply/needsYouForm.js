@@ -121,6 +121,7 @@ function controlFor(key, label, options, inputType = null, kind = null) {
   if (std) {
     const options = Array.isArray(std.options) ? std.options.map((o) => ({ value: optValue(o), label: optLabel(o) })) : [];
     if (std.type === "select" && isYesNoSet(options)) return { type: "yesno", options };
+    if (std.type === "number") return { type: "number", options: [], min: std.min ?? 0, max: std.max ?? null };
     return { type: ["select", "multiselect", "yesno", "number", "date", "text"].includes(std.type) ? std.type : "text", options };
   }
   const fromWorker = controlFromInputType(inputType, options, kind);

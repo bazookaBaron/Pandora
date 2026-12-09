@@ -106,19 +106,23 @@ test("setup: resume draft needs title + company per job and (strict) a skill", (
 });
 
 // ── input improvements: Other values, 150+ LPA, prefs whitelist, resume draft ──
-import { sanitizeProfileDraft, normaliseMonth, CURRENT_CTC, EXPECTED_CTC } from "../lib/autoapply/setupOptions.js";
+import { sanitizeProfileDraft, normaliseMonth, CURRENT_CTC, EXPECTED_CTC, parseNumber, snapNumber, softWarnings, maskPhoneDigits, optionsOf } from "../lib/autoapply/setupOptions.js";
 
 test("setup: typed Other values are accepted for allowOther dropdowns under validation", () => {
   assert.deepEqual(checkAnswer(Q("fields.city"), "Tumakuru"), { ok: true, value: "Tumakuru" });
   assert.deepEqual(checkAnswer(Q("fields.city"), "bengaluru"), { ok: true, value: "Bengaluru" });
   assert.equal(checkAnswer(Q("fields.city"), "<b>x</b>").ok, false);
   assert.equal(checkAnswer(Q("fields.city"), "City123!!").ok, false);
-  // degree, branch, how-heard and current title: dropdown only (each list has its own "Other" choice)
-  assert.equal(checkAnswer(Q("fields.degree"), "B.Voc (Animation)").ok, false);
+  // degree and current title: free text with suggestions (a typed suggestion keeps the list's casing)
+  assert.deepEqual(checkAnswer(Q("fields.degree"), "B.Voc (Animation)"), { ok: true, value: "B.Voc (Animation)" });
   assert.deepEqual(checkAnswer(Q("fields.degree"), "other"), { ok: true, value: "Other" });
+  assert.equal(checkAnswer(Q("fields.degree"), "B<x>").ok, false);
+  // branch and how-heard: dropdown only
   assert.equal(checkAnswer(Q("facts.education_branch"), "Marine Engineering").ok, false);
   assert.equal(checkAnswer(Q("facts.how_did_you_hear"), "College placement cell").ok, false);
-  assert.equal(checkAnswer(Q("fields.current_title"), "Chief Vibes Officer").ok, false);
+  assert.deepEqual(checkAnswer(Q("fields.current_title"), "Founding Engineer"), { ok: true, value: "Founding Engineer" });
+  assert.equal(checkAnswer(Q("fields.current_title"), "X").ok, false);
+  assert.equal(checkAnswer(Q("fields.current_title"), "Dev <b>").ok, false);
   assert.deepEqual(checkAnswer(Q("fields.current_title"), "backend engineer"), { ok: true, value: "Backend Engineer" });
   // dropdowns without Other stay strict
   assert.equal(checkAnswer(Q("facts.notice_period_days"), "Whenever").ok, false);
@@ -130,20 +134,89 @@ test("setup: typed Other values are accepted for allowOther dropdowns under vali
   assert.equal(checkAnswer(Q("fields.current_company"), "Acme @@@").ok, false);
 });
 
-test("setup: CTC has a 150+ LPA choice that validates", () => {
-  for (const list of [CURRENT_CTC, EXPECTED_CTC]) assert.ok(list.some((o) => o.label.endsWith("150+ LPA")));
+test("setup: CTC is a typed LPA figure; legacy 150+ (200) still validates", () => {
+  for (const list of [CURRENT_CTC, EXPECTED_CTC]) assert.ok(list.some((o) => o.label.endsWith("150+ LPA")), "legacy list kept for suggestions");
   assert.deepEqual(checkAnswer(Q("facts.expected_ctc_lpa"), "200"), { ok: true, value: "200" });
-  assert.deepEqual(checkAnswer(Q("facts.expected_ctc_lpa"), "151"), { ok: true, value: "150" });
-  assert.equal(checkAnswer(Q("facts.expected_ctc_lpa"), "lots").ok, false);
+  assert.deepEqual(checkAnswer(Q("facts.expected_ctc_lpa"), "151"), { ok: true, value: "151" });
+  assert.deepEqual(checkAnswer(Q("facts.expected_ctc_lpa"), "₹150+ LPA"), { ok: true, value: "200" });
+  assert.equal(checkAnswer(Q("facts.expected_ctc_lpa"), "lots").message, "Enter CTC in lakhs (e.g. 12.5) or full rupees (e.g. 12,50,000).");
+  assert.equal(checkAnswer(Q("facts.expected_ctc_lpa"), "501").message, "That looks too high. Check the unit.");
+  assert.equal(checkAnswer(Q("facts.current_ctc_lpa"), "12.555").ok, false, "2 decimals at most");
 });
 
-test("setup: older typed numbers snap to the nearest dropdown option", () => {
-  assert.deepEqual(checkAnswer(Q("facts.current_ctc_lpa"), "2549000"), { ok: true, value: "25" });
-  assert.deepEqual(checkAnswer(Q("facts.expected_ctc_lpa"), "25 LPA"), { ok: true, value: "25" });
-  assert.deepEqual(checkAnswer(Q("facts.current_ctc_lpa"), "0"), { ok: true, value: "0" });
+test("setup: typed numbers parse units and return a canonical plain number", () => {
+  const yrs = Q("facts.total_experience_years");
+  assert.deepEqual(checkAnswer(yrs, "4.5"), { ok: true, value: "4.5" });
+  assert.deepEqual(checkAnswer(yrs, "4.50"), { ok: true, value: "4.5" });
+  assert.equal(checkAnswer(yrs, "51").ok, false);
+  assert.equal(checkAnswer(yrs, "51").message, "Enter years between 0 and 50 (e.g. 4.5).");
+  assert.equal(checkAnswer(yrs, "4.55").ok, false);
+  assert.deepEqual(checkAnswer(Q("facts.current_ctc_lpa"), "25,49,000"), { ok: true, value: "25.49" });
+  assert.deepEqual(checkAnswer(Q("facts.current_ctc_lpa"), "₹1.2 cr"), { ok: true, value: "120" });
+  assert.deepEqual(checkAnswer(Q("facts.current_ctc_lpa"), "80k"), { ok: true, value: "0.8" });
+  assert.deepEqual(checkAnswer(Q("facts.current_ctc_lpa"), "12.5 LPA"), { ok: true, value: "12.5" });
   assert.deepEqual(checkAnswer(Q("facts.notice_period_days"), "2 months"), { ok: true, value: "60" });
+  assert.equal(checkAnswer(Q("facts.notice_period_days"), "200 days").ok, false);
+  assert.equal(checkAnswer(Q("facts.notice_period_days"), "200 days").message, "Enter days between 0 and 180.");
+  assert.equal(checkAnswer(Q("facts.notice_period_days"), "15.5").ok, false, "whole days");
+  assert.equal(parseNumber("₹ 12,50,000", "lpa"), 12.5);
+  assert.equal(parseNumber("6 months", "years"), 0.5);
+  assert.equal(parseNumber("abc", "days"), null);
+});
+
+test("setup: relevant experience cannot exceed total; expected < current CTC only warns", () => {
+  const { errors } = validateSetupAnswers({ "facts.total_experience_years": "3", "facts.relevant_experience_years": "4" });
+  assert.equal(errors["facts.relevant_experience_years"], "Can't exceed total experience (3).");
+  assert.equal(validateSetupAnswers({ "facts.total_experience_years": "4.5", "facts.relevant_experience_years": "4.5" }).errors["facts.relevant_experience_years"], undefined);
+  assert.equal(validateSetupAnswers({ "facts.relevant_experience_years": "4" }).errors["facts.relevant_experience_years"], undefined, "total unknown");
+  const v = { "facts.current_ctc_lpa": "20", "facts.expected_ctc_lpa": "15" };
+  assert.ok(softWarnings(v)["facts.expected_ctc_lpa"]);
+  assert.equal(validateSetupAnswers(v).errors["facts.expected_ctc_lpa"], undefined, "never blocks");
+});
+
+test("setup: legacy saved values still validate and convert (never block)", () => {
+  assert.deepEqual(checkAnswer(Q("facts.total_experience_years"), "Fresher (0)"), { ok: true, value: "0" });
+  assert.deepEqual(checkAnswer(Q("facts.total_experience_years"), "30+ years"), { ok: true, value: "30" });
   assert.deepEqual(checkAnswer(Q("facts.total_experience_years"), "4"), { ok: true, value: "4" });
+  assert.deepEqual(checkAnswer(Q("facts.notice_period_days"), "120"), { ok: true, value: "120" });
+  assert.deepEqual(checkAnswer(Q("facts.notice_period_days"), "Immediate joiner (0 days)"), { ok: true, value: "0" });
+  assert.deepEqual(checkAnswer(Q("facts.earliest_start_days"), "Within 1 week"), { ok: true, value: "7" });
+  assert.deepEqual(checkAnswer(Q("facts.current_ctc_lpa"), "200"), { ok: true, value: "200" });
+  assert.deepEqual(checkAnswer(Q("facts.current_ctc_lpa"), "2549000"), { ok: true, value: "25.49" });
+  assert.deepEqual(checkAnswer(Q("facts.current_ctc_lpa"), "Fresher / no current salary"), { ok: true, value: "0" });
+  assert.deepEqual(checkAnswer(Q("fields.current_title"), "Software Engineer 2"), { ok: true, value: "Software Engineer 2" });
+  // the old dropdown helpers stay for suggestions
+  assert.equal(snapNumber(CURRENT_CTC, "25 LPA", true).value, "25");
   assert.equal(closestOption(CURRENT_TITLE_OPTIONS, "Software Engineer 2")?.value, "Software Engineer II");
+});
+
+test("setup: mobile / PIN / URL messages and clean-ups", () => {
+  assert.equal(checkAnswer(Q("fields.phone"), "12345").message, "Enter a 10-digit mobile starting 6–9.");
+  assert.equal(checkAnswer(Q("fields.phone"), "+44 123").message, "Enter a 10-digit mobile starting 7 (no leading 0).");
+  assert.equal(maskPhoneDigits("91", "9876543210"), "98765 43210");
+  assert.equal(checkAnswer(Q("fields.postal_code"), "012345").message, "6 digits, not starting with 0.");
+  assert.equal(checkAnswer(Q("fields.website"), "example.com/me?utm_source=x&id=2").value, "https://example.com/me?id=2");
+  assert.equal(checkAnswer(Q("fields.github"), "github.com/asha?fbclid=1").value, "https://github.com/asha");
+  assert.equal(checkAnswer(Q("fields.linkedin"), "linkedin.com/asha").message, "Use https://www.linkedin.com/in/your-name");
+  const years = optionsOf(Q("facts.graduation_year")).map((o) => Number(o.value));
+  assert.equal(Math.min(...years), 1960);
+  assert.equal(Math.max(...years), new Date().getFullYear() + 4);
+});
+
+test("styles: a setup / wallet class is defined in one stylesheet only (Vite CSS is global)", async () => {
+  const { readFileSync, readdirSync } = await import("node:fs");
+  const { join } = await import("node:path");
+  const { fileURLToPath } = await import("node:url");
+  const files = [];
+  const walk = (d) => { for (const e of readdirSync(d, { withFileTypes: true })) { const p = join(d, e.name); if (e.isDirectory()) walk(p); else if (p.endsWith(".css")) files.push(p); } };
+  walk(fileURLToPath(new URL("../src/", import.meta.url)));
+  assert.ok(files.length > 0);
+  for (const cls of ["aa-compact", "aa-form-grid", "aa-pack-row"]) {
+    const re = new RegExp(`(^|[\\s,}])\\.${cls}\\s*\\{`, "m");
+    const defining = files.filter((f) => re.test(readFileSync(f, "utf8")));
+    assert.ok(defining.length <= 1, `.${cls} defined in ${defining.join(", ")}`);
+  }
+  assert.ok(!files.some((f) => /\.aa-compact\s*\{/.test(readFileSync(f, "utf8"))), ".aa-compact is retired");
 });
 
 test("prefs: match_level low|medium|high, default Low, kept when not sent, legacy words mapped", () => {
@@ -167,7 +240,7 @@ test("setup: required answers of the groups a save touches", () => {
 });
 
 test("setup: resume values map to the closest dropdown option", () => {
-  assert.equal(closestOption(SCHEMA_BY_KEY.get("fields.current_title").options, "Senior Backend Engineer II").value, "Backend Engineer");
+  assert.equal(closestOption(CURRENT_TITLE_OPTIONS, "Senior Backend Engineer II").value, "Backend Engineer");
   assert.equal(closestOption(DEGREES.map((d) => ({ value: d, label: d })), "MBA").value, "MBA / PGDM");
   assert.equal(closestOption(DEGREES.map((d) => ({ value: d, label: d })), "Underwater basket weaving"), null);
 });
@@ -256,9 +329,9 @@ test("setup: worker facts for screening questions have safe defaults (disciplina
   assert.equal(Q("facts.disciplinary_action").type, "yesno");
   assert.equal(Q("facts.last_bonus_lpa").default, "0");
   assert.deepEqual(checkAnswer(Q("facts.last_bonus_lpa"), "0"), { ok: true, value: "0" });
-  // older free text snaps to the nearest option instead of being rejected
+  // older free text converts instead of being rejected
   assert.deepEqual(checkAnswer(Q("facts.last_bonus_lpa"), "200000"), { ok: true, value: "2" });
-  assert.deepEqual(checkAnswer(Q("facts.last_bonus_lpa"), "2.1 LPA"), { ok: true, value: "2" });
+  assert.deepEqual(checkAnswer(Q("facts.last_bonus_lpa"), "2.1 LPA"), { ok: true, value: "2.1" });
 });
 
 test("setup: a bad optional answer never blocks Continue; a bad required one does", () => {

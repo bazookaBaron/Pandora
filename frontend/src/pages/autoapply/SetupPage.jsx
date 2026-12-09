@@ -12,11 +12,11 @@ import NotifyButton from './NotifyButton'
 import { toast } from '../../lib/toast'
 import { ROLE_SUGGESTIONS } from '../../lib/roleSuggestions'
 import {
-    ANYWHERE_IN_INDIA, DEGREES, EMAIL_RE, EXPERIENCE_YEARS, GRAD_YEARS, GROUPS, LANGUAGES, LOCATION_OPTIONS, MATCH_LEVELS, MAX_LOCATIONS, MAX_SKILLS, MAX_TITLES,
+    ANYWHERE_IN_INDIA, DEGREES, EMAIL_RE, GRAD_YEARS, GROUPS, LANGUAGES, LOCATION_OPTIONS, MATCH_LEVELS, MAX_LOCATIONS, MAX_SKILLS, MAX_TITLES,
     PHONE_CODES, PROFILE_KEYS, SCHEMA_BY_KEY, SCHOOLS, SKILLS, TITLE_OPTIONS,
-    checkAnswer, closestOption, isRequired, matchLevelOf, optionsOf, splitOptionalErrors, splitPhone, validateProfileDraft, validateSetupAnswers,
+    checkAnswer, closestOption, fmtNum, isRequired, maskPhoneDigits, matchLevelOf, optionsOf, softWarnings, splitOptionalErrors, splitPhone, validateProfileDraft, validateSetupAnswers,
 } from '../../../lib/autoapply/setupOptions.js'
-import { CompanyCombo, FieldError, ListCombo, MonthYearInput, SearchSelect, SelectWithOther, SkillChips, validateOrgName } from './inputs'
+import { CompanyCombo, CtcInput, DaysChips, FieldError, ListCombo, MonthYearInput, NumberUnitInput, SearchSelect, SkillChips, TitleCombo, validateOrgName } from './inputs'
 
 // Setup = one Stepper, 5 screens: Role -> Location -> Resume -> Your answers -> Finish.
 // Every Continue saves to the server (PUT /profile, /answers), so progress survives leaving; the step id is
@@ -269,22 +269,37 @@ function PhoneInput({ id, value, onChange, onBlur, invalid, describedBy, require
                 onChange={(e) => { setCc(e.target.value); emit(e.target.value, digits); onBlur() }}>
                 {PHONE_CODES.map((c) => <option key={c.cc} value={c.cc}>{c.label}</option>)}
             </select>
-            <input id={id} className="input-field" type="tel" inputMode="numeric" autoComplete="tel-national" value={digits}
-                maxLength={11} placeholder={code.cc === '91' ? '98765 43210' : 'Digits only'}
+            <input id={id} className="input-field" type="tel" inputMode="numeric" autoComplete="tel-national" value={maskPhoneDigits(cc, digits)}
+                maxLength={15} placeholder={code.cc === '91' ? '98765 43210' : 'Digits only'}
                 onChange={(e) => emit(cc, e.target.value.replace(/\D/g, '').replace(/^0/, '').slice(0, 11))} onBlur={onBlur}
                 aria-required={required} aria-invalid={invalid} aria-describedby={describedBy} />
         </div>
     )
 }
 
-function AnswerInput({ q, value, values, onChange, onBlur, error }) {
+function AnswerInput({ q, value, values, onChange, onBlur, error, warning }) {
     const id = `ans-${q.key}`
     // a conditional question (requiredIf) shows * only while it is switched on
     const req = isRequired(q, values || {})
-    const describedBy = [q.help && `${id}-help`, error && `${id}-err`].filter(Boolean).join(' ') || undefined
+    const describedBy = [q.help && `${id}-help`, error && `${id}-err`, !error && warning && `${id}-warn`].filter(Boolean).join(' ') || undefined
     const options = q.options || []
     let input
-    if (q.type === 'yesno') {
+    const isChips = q.type === 'number' && q.unit === 'days'
+    if (q.type === 'number' && q.unit === 'years') {
+        input = <NumberUnitInput id={id} value={value ?? ''} onChange={onChange} onBlur={onBlur} required={req} invalid={!!error} describedBy={describedBy} min={q.min} max={q.max} step={q.step || 0.5} />
+    } else if (q.type === 'number' && q.unit === 'lpa') {
+        input = <CtcInput id={id} value={value ?? ''} onChange={onChange} onBlur={onBlur} required={req} invalid={!!error} describedBy={describedBy} />
+    } else if (isChips) {
+        input = <DaysChips id={id} value={value ?? ''} onChange={onChange} onBlur={onBlur} invalid={!!error} describedBy={describedBy} chips={q.chips} max={q.max}
+            zeroLabel={q.key === 'facts.earliest_start_days' ? 'Immediately' : 'Immediate'} />
+    } else if (q.type === 'number') {
+        input = <input id={id} className="input-field" type="text" inputMode="decimal" value={value ?? ''} onChange={(e) => onChange(e.target.value)} onBlur={onBlur}
+            aria-required={req} aria-invalid={!!error} aria-describedby={describedBy} />
+    } else if (q.suggest === 'titles') {
+        input = <TitleCombo id={id} value={value ?? ''} onChange={onChange} onBlur={onBlur} invalid={!!error} describedBy={describedBy} />
+    } else if (q.suggest === 'degrees') {
+        input = <ListCombo id={id} value={value ?? ''} onChange={onChange} onBlur={onBlur} options={DEGREES} maxLength={q.max || 80} placeholder="Search or type your degree" invalid={!!error} describedBy={describedBy} />
+    } else if (q.type === 'yesno') {
         input = <YesNo id={id} value={value} onChange={(v) => { onChange(v); onBlur() }} options={options} invalid={!!error} describedBy={describedBy} />
     } else if (q.type === 'multiselect') {
         input = <MultiPick id={id} value={value} onChange={(v) => { onChange(v); onBlur() }} options={options} max={q.maxItems} joiner={q.joiner} describedBy={describedBy} />
@@ -330,7 +345,7 @@ function AnswerInput({ q, value, values, onChange, onBlur, error }) {
     return (
         <div className={`aa-field${error ? ' is-invalid' : ''}`}>
             <span className="field-label" id={`${id}-lab`}>
-                {q.type === 'yesno' || q.type === 'multiselect' || q.widget === 'dmy'
+                {q.type === 'yesno' || q.type === 'multiselect' || q.widget === 'dmy' || isChips
                     ? q.label
                     : <label htmlFor={id}>{q.label}</label>}
                 {req && <span className="aa-req" aria-hidden> *</span>}
@@ -338,6 +353,7 @@ function AnswerInput({ q, value, values, onChange, onBlur, error }) {
             {input}
             {q.help && <div id={`${id}-help`} className="field-hint">{q.help}</div>}
             <FieldError id={`${id}-err`} msg={error} />
+            {!error && warning && <div id={`${id}-warn`} className="aa-warn" role="status">{warning}</div>}
         </div>
     )
 }
@@ -358,7 +374,10 @@ function seedAnswers(saved, draft, questions, prefs = {}) {
     // (blank when none fits) so the field shows a pickable value instead of a stuck error
     for (const [key, raw] of Object.entries(base)) {
         const q = SCHEMA_BY_KEY.get(key)
-        if (!q || q.type !== 'select' || q.allowOther || raw === null || raw === undefined || raw === '') continue
+        if (!q || raw === null || raw === undefined || raw === '') continue
+        // typed numbers: legacy dropdown values ('Fresher (0)', '120', '200') show as their plain number
+        if (q.type === 'number') { const r = checkAnswer(q, raw); if (r.ok) base[key] = r.value; continue }
+        if (q.type !== 'select' || q.allowOther) continue
         if (!checkAnswer(q, raw).ok) base[key] = firstOption(q, raw)
     }
     // the employer used to be asked on the Role step too (prefs.current_employer): one answer now
@@ -391,10 +410,10 @@ function seedAnswers(saved, draft, questions, prefs = {}) {
     setIf('fields.school', ed.school || ed.institution || sg['fields.school'])
     setIf('fields.degree', ed.degree || sg['fields.degree'])
     setIf('facts.graduation_year', ed.end_year || ed.year || sg['facts.graduation_year'])
-    // whole years (the dropdown has no halves); a parsed 4.5 becomes 5
+    // years keep one decimal (a parsed 4.5 stays 4.5)
     const yrs = Number(d.total_experience_years ?? sg['facts.total_experience_years'])
     if (Number.isFinite(yrs) && yrs >= 0) {
-        const y = String(Math.min(30, Math.round(yrs)))
+        const y = fmtNum(Math.min(50, yrs), 1)
         setIf('facts.total_experience_years', y)
         setIf('facts.relevant_experience_years', y)
     }
@@ -547,17 +566,19 @@ function RoleStep({ me, onNext, draft }) {
     const yq = SCHEMA_BY_KEY.get(YOE_KEY)
     const saved = answersQ.data?.answers?.[YOE_KEY] ?? ''
     const parsed = draft && draft.total_experience_years !== undefined && Number.isFinite(Number(draft.total_experience_years))
-        ? String(Math.min(30, Math.round(Number(draft.total_experience_years)))) : ''
-    const yoeVal = yoe ?? (saved || firstOption(yq, parsed))
-    const yoeErr = !yoeVal ? 'Pick your total experience.' : null
+        ? fmtNum(Math.min(50, Number(draft.total_experience_years)), 1) : ''
+    const savedShown = saved ? (checkAnswer(yq, saved).ok ? checkAnswer(yq, saved).value : saved) : ''
+    const yoeVal = yoe ?? (savedShown || firstOption(yq, parsed))
+    const yoeCheck = checkAnswer(yq, yoeVal)
+    const yoeErr = !String(yoeVal).trim() ? 'Enter your total experience in years (0 if you are a fresher).' : !yoeCheck.ok ? yoeCheck.message : null
     const keys = ['titles', 'yoe']
     const shownYoeErr = f.tried ? yoeErr : null
 
     function next() {
         setAnsErr(null)
         f.submit(keys, () => {
-            if (String(yoeVal) === String(saved)) { onNext(); return }
-            saveAns.mutate({ [YOE_KEY]: yoeVal }, {
+            if (String(yoeCheck.value) === String(saved)) { onNext(); return }
+            saveAns.mutate({ [YOE_KEY]: yoeCheck.value }, {
                 onSuccess: () => onNext(),
                 onError: (error) => setAnsErr(serverFields(error)?.[YOE_KEY] || errorText(error)),
             })
@@ -570,12 +591,10 @@ function RoleStep({ me, onNext, draft }) {
                 <TitlePicker values={f.st.titles} onChange={f.edit('titles')} />
                 <div className={`aa-field${shownYoeErr ? ' is-invalid' : ''}`}>
                     <label className="field-label" htmlFor="pf-yoe">Total experience<span className="aa-req" aria-hidden> *</span></label>
-                    <select id="pf-yoe" className="input-field provider-select" value={yoeVal} aria-required="true" aria-invalid={!!shownYoeErr}
-                        aria-describedby={parsed && !saved && yoe === null ? 'pf-yoe-hint' : undefined} onChange={(e) => setYoe(e.target.value)}>
-                        <option value="">Choose…</option>
-                        {EXPERIENCE_YEARS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-                    </select>
-                    {parsed && !saved && yoe === null && <div id="pf-yoe-hint" className="field-hint">From your resume. Check it.</div>}
+                    <NumberUnitInput id="pf-yoe" value={yoeVal} onChange={setYoe} required invalid={!!shownYoeErr} min={yq.min} max={yq.max} step={yq.step || 0.5}
+                        describedBy={['pf-yoe-hint', shownYoeErr && 'pf-yoe-err'].filter(Boolean).join(' ')} />
+                    <div id="pf-yoe-hint" className="field-hint">{parsed && !saved && yoe === null ? 'From your resume. Check it.' : 'In years, e.g. 4.5. 0 if you are a fresher.'}</div>
+                    <FieldError id="pf-yoe-err" msg={shownYoeErr} />
                 </div>
                 <MatchSlider value={f.st.match_level} onChange={f.edit('match_level')} />
             </div>
@@ -681,6 +700,7 @@ function AnswersStep({ me, onNext, onBack, draft }) {
     const questions = useMemo(() => (answersQ.data?.questions || []).filter((q) => SCHEMA_BY_KEY.has(q.key) && q.step !== 'role'), [answersQ.data])
     const groups = useMemo(() => GROUPS.map((name) => ({ name, list: questions.filter((q) => q.group === name) })).filter((x) => x.list.length), [questions])
     const { values: clean, errors } = useMemo(() => validateSetupAnswers(values || {}), [values])
+    const warnings = useMemo(() => softWarnings(values || {}), [values])
     const focusField = params.get('field')
 
     // seed once, then open the group of ?field= (a "Fix" link), else the first group with something missing
@@ -764,9 +784,9 @@ function AnswersStep({ me, onNext, onBack, draft }) {
             onBack={gi > 0 ? () => setG(gi - 1) : onBack} onNext={next} busy={save.isPending}
             error={noteText(note) || (tried && groupErr.length ? `${groupErr.length} to fix: ${groupErr[0].label}` : null)}>
             {clearedNote && <p className="field-hint" role="status" style={{ marginBottom: 12 }}>{clearedNote}</p>}
-            <div className="aa-compact">
+            <div className="aa-form-grid">
                 {group.list.map((q) => (
-                    <AnswerInput key={q.key} q={q} value={values[q.key]} values={values} error={shownErr(q.key)}
+                    <AnswerInput key={q.key} q={q} value={values[q.key]} values={values} error={shownErr(q.key)} warning={warnings[q.key]}
                         onChange={(v) => { setValues((s) => ({ ...s, [q.key]: v })); if (serverErr[q.key]) setServerErr((s) => ({ ...s, [q.key]: null })) }}
                         onBlur={() => setTouched((t) => ({ ...t, [q.key]: true }))} />
                 ))}

@@ -176,10 +176,10 @@ test("answers GET/PUT", async () => {
   const emp = await call("PUT", "/api/autoapply/answers", { body: { answers: { "facts.currently_employed": "yes" } } });
   assert.equal(emp.status, 400);
   assert.ok(emp.json.error.fields["fields.current_company"] && emp.json.error.fields["fields.current_title"]);
-  // option membership: a title not in the list is rejected
+  // the title is free text (any real title), under the character rules
   const work = { "facts.relevant_experience_years": "3", "facts.currently_employed": "yes", "fields.current_company": "Initech", "facts.notice_period_days": 30,
     "facts.earliest_start_days": "30", "facts.current_ctc_lpa": "10", "facts.expected_ctc_lpa": "14", "facts.willing_to_relocate": "yes", "facts.willing_wfo": "yes", "facts.willing_shifts": "no" };
-  const badTitle = await call("PUT", "/api/autoapply/answers", { body: { answers: { ...work, "fields.current_title": "Chief Vibes Officer" } } });
+  const badTitle = await call("PUT", "/api/autoapply/answers", { body: { answers: { ...work, "fields.current_title": "Chief <Vibes> Officer" } } });
   assert.equal(badTitle.status, 400);
   assert.ok(badTitle.json.error.fields["fields.current_title"]);
   const okWork = await call("PUT", "/api/autoapply/answers", { body: { answers: { ...work, "fields.current_title": "backend engineer" } } });

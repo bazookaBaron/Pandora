@@ -18,10 +18,10 @@
 
 /* compact running-batch card: "Product · 49/50 ▓▓▓░ View" on one line, thin bar, status chip, credits left */
 .aa-pack.is-compact { padding: 10px 14px; gap: 6px; }
-.aa-compact { display: flex; align-items: center; gap: 10px; min-width: 0; }
-.aa-compact-title { flex: 0 1 auto; min-width: 0; margin: 0; font-size: var(--fs-body); font-weight: var(--fw-strong); color: var(--bright); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-transform: none; letter-spacing: 0; }
-.aa-compact-num { flex: none; font-size: var(--fs-small); color: var(--muted); font-variant-numeric: tabular-nums; }
-.aa-compact-bar { flex: 1 1 60px; min-width: 40px; height: 4px; border-radius: 999px; background: var(--border); overflow: hidden; }
-.aa-compact-bar > span { display: block; height: 100%; background: var(--tone, var(--pop)); }
-.aa-compact-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: var(--fs-small); color: var(--muted); }
+.aa-pack-row { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.aa-pack-row-title { flex: 0 1 auto; min-width: 0; margin: 0; font-size: var(--fs-body); font-weight: var(--fw-strong); color: var(--bright); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-transform: none; letter-spacing: 0; }
+.aa-pack-row-num { flex: none; font-size: var(--fs-small); color: var(--muted); font-variant-numeric: tabular-nums; }
+.aa-pack-row-bar { flex: 1 1 60px; min-width: 40px; height: 4px; border-radius: 999px; background: var(--border); overflow: hidden; }
+.aa-pack-row-bar > span { display: block; height: 100%; background: var(--tone, var(--pop)); }
+.aa-pack-row-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: var(--fs-small); color: var(--muted); }
 .aa-pack-msg.is-compact { margin: 0; }

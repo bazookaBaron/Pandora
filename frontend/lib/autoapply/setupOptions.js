@@ -126,24 +126,25 @@ export const scoreLevel = (v) => {
 };
 
 const thisYear = () => new Date().getFullYear();
-export const GRAD_YEARS = () => Array.from({ length: 50 }, (_, i) => o(thisYear() + 4 - i));
+export const GRAD_YEAR_MIN = 1960;
+export const GRAD_YEARS = () => Array.from({ length: thisYear() + 4 - GRAD_YEAR_MIN + 1 }, (_, i) => o(thisYear() + 4 - i));
 
 // ── text patterns ─────────────────────────────────────────────────────────
 const NAME_RE = "^[\\p{L}][\\p{L} .'\\-]*$";
 // Mobile country codes: the dropdown next to the number. `re` checks the national number (digits only, no trunk 0).
 export const PHONE_CODES = [
-  { cc: "91", label: "India +91", re: /^[6-9]\d{9}$/ },
-  { cc: "1", label: "US / Canada +1", re: /^[2-9]\d{9}$/ },
-  { cc: "44", label: "UK +44", re: /^7\d{9}$/ },
-  { cc: "971", label: "UAE +971", re: /^5\d{8}$/ },
-  { cc: "65", label: "Singapore +65", re: /^[89]\d{7}$/ },
-  { cc: "61", label: "Australia +61", re: /^4\d{8}$/ },
-  { cc: "49", label: "Germany +49", re: /^1\d{9,10}$/ },
-  { cc: "31", label: "Netherlands +31", re: /^6\d{8}$/ },
-  { cc: "353", label: "Ireland +353", re: /^8\d{8}$/ },
-  { cc: "977", label: "Nepal +977", re: /^9\d{9}$/ },
-  { cc: "880", label: "Bangladesh +880", re: /^1\d{9}$/ },
-  { cc: "94", label: "Sri Lanka +94", re: /^7\d{8}$/ },
+  { cc: "91", label: "India +91", re: /^[6-9]\d{9}$/, msg: "Enter a 10-digit mobile starting 6–9." },
+  { cc: "1", label: "US / Canada +1", re: /^[2-9]\d{9}$/, msg: "Enter a 10-digit number, area code first." },
+  { cc: "44", label: "UK +44", re: /^7\d{9}$/, msg: "Enter a 10-digit mobile starting 7 (no leading 0)." },
+  { cc: "971", label: "UAE +971", re: /^5\d{8}$/, msg: "Enter a 9-digit mobile starting 5." },
+  { cc: "65", label: "Singapore +65", re: /^[89]\d{7}$/, msg: "Enter an 8-digit mobile starting 8 or 9." },
+  { cc: "61", label: "Australia +61", re: /^4\d{8}$/, msg: "Enter a 9-digit mobile starting 4 (no leading 0)." },
+  { cc: "49", label: "Germany +49", re: /^1\d{9,10}$/, msg: "Enter a 10–11 digit mobile starting 1 (no leading 0)." },
+  { cc: "31", label: "Netherlands +31", re: /^6\d{8}$/, msg: "Enter a 9-digit mobile starting 6." },
+  { cc: "353", label: "Ireland +353", re: /^8\d{8}$/, msg: "Enter a 9-digit mobile starting 8." },
+  { cc: "977", label: "Nepal +977", re: /^9\d{9}$/, msg: "Enter a 10-digit mobile starting 9." },
+  { cc: "880", label: "Bangladesh +880", re: /^1\d{9}$/, msg: "Enter a 10-digit mobile starting 1." },
+  { cc: "94", label: "Sri Lanka +94", re: /^7\d{8}$/, msg: "Enter a 9-digit mobile starting 7." },
 ];
 // stored: '+91 98765 43210' (India, unchanged) or '+<code> <digits>'
 export const PHONE_RE = /^\+(91 [6-9]\d{4} \d{5}|\d{1,3} \d{8,11})$/;
@@ -155,6 +156,11 @@ const URL_RE = "^https://[A-Za-z0-9.-]+\\.[A-Za-z]{2,}(/[^\\s<>\"']*)?$";
 const q = (key, label, group, extra = {}) => ({ key, label, group, type: "text", required: true, ...extra });
 const sel = (key, label, group, options, extra = {}) => q(key, label, group, { type: "select", options, ...extra });
 const yn = (key, label, group, extra = {}) => q(key, label, group, { type: "yesno", options: YES_NO, ...extra });
+// typed numbers: min / max / decimals / unit ('years' | 'days' | 'lpa'), checked by parseNumber + checkAnswer
+const num = (key, label, group, spec, extra = {}) => q(key, label, group, { type: "number", ...spec, ...extra });
+const YEARS_NUM = { unit: "years", min: 0, max: 50, decimals: 1, step: 0.5, numMsg: "Enter years between 0 and 50 (e.g. 4.5)." };
+const DAYS_NUM = { unit: "days", min: 0, max: 180, decimals: 0, numMsg: "Enter days between 0 and 180." };
+const LPA_NUM = { unit: "lpa", min: 0, max: 500, decimals: 2, numMsg: "Enter CTC in lakhs (e.g. 12.5) or full rupees (e.g. 12,50,000).", tooHighMsg: "That looks too high. Check the unit." };
 
 const G_ID = "About you", G_CONTACT = "Contact", G_WORK = "Work and pay", G_EDU = "Education",
   G_AUTH = "Work permit", G_FORM = "Screening", G_EEO = "Diversity";
@@ -178,7 +184,7 @@ export const QUESTIONS = [
   q("fields.address_line1", "Address", G_CONTACT, { min: 5, max: 150, required: false, help: "House, street, area." }),
   sel("fields.city", "City", G_CONTACT, [...INDIAN_CITIES.map((c) => o(c)), o("Other")], { gate: true, allowOther: true, otherPattern: NAME_RE }),
   sel("fields.state", "State", G_CONTACT, [...INDIAN_STATES.map((c) => o(c)), o("Outside India")]),
-  q("fields.postal_code", "PIN code", G_CONTACT, { required: false, pattern: "^[1-9][0-9]{5}$", patternMsg: "6 digits.", inputMode: "numeric", max: 6, digits: true }),
+  q("fields.postal_code", "PIN code", G_CONTACT, { required: false, pattern: "^[1-9][0-9]{5}$", patternMsg: "6 digits, not starting with 0.", inputMode: "numeric", max: 6, digits: true }),
   sel("fields.country", "Country", G_CONTACT, COUNTRIES.map((c) => o(c)), { gate: true, default: "India" }),
   // LinkedIn is asked by most job forms (an empty or refused one was the #1 skip): required unless the user has none
   yn("facts.has_linkedin", "Do you have a LinkedIn profile?", G_CONTACT, { required: false, default: "yes", help: "Most job forms ask for it." }),
@@ -186,22 +192,22 @@ export const QUESTIONS = [
   q("fields.github", "GitHub or portfolio URL", G_CONTACT, { required: false, max: 200, pattern: URL_RE, patternMsg: "A full https:// link.", placeholder: "https://github.com/you" }),
   q("fields.website", "Website", G_CONTACT, { required: false, max: 200, pattern: URL_RE, patternMsg: "A full https:// link.", placeholder: "https://" }),
 
-  sel("facts.total_experience_years", "Total experience", G_WORK, EXPERIENCE_YEARS, { gate: true, numeric: true, ...ROLE }),
-  sel("facts.relevant_experience_years", "Relevant experience", G_WORK, EXPERIENCE_YEARS, { numeric: true, help: "In the roles you picked." }),
+  num("facts.total_experience_years", "Total experience", G_WORK, YEARS_NUM, { gate: true, help: "In years, e.g. 4.5.", ...ROLE }),
+  num("facts.relevant_experience_years", "Relevant experience", G_WORK, YEARS_NUM, { help: "In the roles you picked, e.g. 3.5." }),
   yn("facts.currently_employed", "Currently employed?", G_WORK, { gate: true }),
   q("fields.current_company", "Current employer", G_WORK, { min: 2, max: 80, suggest: "companies", pattern: ORG_RE, patternMsg: ORG_MSG, requiredIf: { key: "facts.currently_employed", equals: "yes" }, help: "Or your last one. We never apply here." }),
-  sel("fields.current_title", "Current job title", G_WORK, CURRENT_TITLE_OPTIONS, { requiredIf: { key: "facts.currently_employed", equals: "yes" }, help: "Or your last one." }),
-  sel("facts.notice_period_days", "Notice period", G_WORK, NOTICE_DAYS, { gate: true, numeric: true }),
-  sel("facts.earliest_start_days", "Earliest start", G_WORK, START_DAYS, { numeric: true, help: "After an offer." }),
-  sel("facts.current_ctc_lpa", "Current CTC", G_WORK, CURRENT_CTC, { numeric: "lpa", help: "Per year, in lakhs (LPA)." }),
-  sel("facts.expected_ctc_lpa", "Expected CTC", G_WORK, EXPECTED_CTC, { numeric: "lpa", help: "Per year, in lakhs (LPA)." }),
-  sel("facts.last_bonus_lpa", "Last bonus received", G_WORK, BONUS_LPA, { numeric: "lpa", required: false, default: "0", help: "Per year, in lakhs (LPA). Forms ask for it." }),
+  q("fields.current_title", "Current job title", G_WORK, { min: 2, max: 80, suggest: "titles", pattern: ORG_RE, patternMsg: ORG_MSG, requiredIf: { key: "facts.currently_employed", equals: "yes" }, help: "Or your last one. Any title is fine." }),
+  num("facts.notice_period_days", "Notice period", G_WORK, DAYS_NUM, { gate: true, chips: [0, 15, 30, 60, 90], help: "In days. 0 = immediate joiner." }),
+  num("facts.earliest_start_days", "Earliest start", G_WORK, DAYS_NUM, { chips: [0, 7, 15, 30, 60], help: "Days after an offer." }),
+  num("facts.current_ctc_lpa", "Current CTC", G_WORK, LPA_NUM, { help: "Per year, in lakhs (LPA). 0 if you are a fresher." }),
+  num("facts.expected_ctc_lpa", "Expected CTC", G_WORK, LPA_NUM, { help: "Per year, in lakhs (LPA)." }),
+  num("facts.last_bonus_lpa", "Last bonus received", G_WORK, LPA_NUM, { required: false, default: "0", help: "Per year, in lakhs (LPA). 0 if none." }),
   yn("facts.willing_to_relocate", "Willing to relocate?", G_WORK, { gate: true, default: "yes" }),
   yn("facts.willing_wfo", "Willing to work from office?", G_WORK, { default: "yes" }),
   yn("facts.willing_shifts", "Willing to work shifts?", G_WORK, { default: "no" }),
 
   sel("facts.highest_degree", "Highest education", G_EDU, HIGHEST_DEGREE),
-  sel("fields.degree", "Degree", G_EDU, DEGREES.map((d) => o(d))),
+  q("fields.degree", "Degree", G_EDU, { min: 2, max: 80, suggest: "degrees", pattern: ORG_RE, patternMsg: ORG_MSG, help: "Pick one or type your own." }),
   sel("facts.education_branch", "Branch", G_EDU, BRANCHES.map((d) => o(d)), { required: false }),
   q("fields.school", "College", G_EDU, { min: 2, max: 120, suggest: "schools", pattern: ORG_RE, patternMsg: ORG_MSG }),
   q("facts.graduation_year", "Graduation year", G_EDU, { type: "select", options: "GRAD_YEARS" }),
@@ -226,6 +232,13 @@ export const GROUPS = [G_ID, G_CONTACT, G_WORK, G_EDU, G_AUTH, G_FORM, G_EEO];
 /** options can be a lazy list name (graduation years depend on today's date). */
 export const optionsOf = (question) => (question.options === "GRAD_YEARS" ? GRAD_YEARS() : question.options || []);
 export const SCHEMA_BY_KEY = new Map(QUESTIONS.map((x) => [x.key, x]));
+// suggestion lists of the free-text questions (also used to restore canonical casing)
+export const SUGGEST_LISTS = {
+  titles: () => CURRENT_TITLE_OPTIONS.map((x) => x.value),
+  degrees: () => DEGREES,
+  schools: () => SCHOOLS_ALL,
+  companies: () => COMPANIES_ALL,
+};
 
 // ── validation (shared by client and server) ──────────────────────────────
 // eslint-disable-next-line no-control-regex
@@ -264,6 +277,19 @@ export function normalisePhone(v) {
   else if (/^0\d{10}$/.test(d)) d = d.slice(1);
   if (!/^[6-9]\d{9}$/.test(d)) return null;
   return formatPhone("91", d);
+}
+/** The error for a mobile that does not fit its country code ("Enter a 10-digit mobile starting 6–9."). */
+export function phoneMessage(v) {
+  const d = String(v ?? "").replace(/[\s\-().]/g, "");
+  const split = splitCode(d);
+  const c = split ? PHONE_CODES.find((x) => x.cc === split.cc) : !d.startsWith("+") ? PHONE_CODES[0] : null;
+  return c ? c.msg : "Pick the country code, then type the mobile number (digits only).";
+}
+/** National digits shown grouped: India '98765 43210', others in blocks of 3-4. */
+export function maskPhoneDigits(cc, digits) {
+  const d = String(digits ?? "").replace(/\D/g, "");
+  if (cc === "91") return d.length > 5 ? `${d.slice(0, 5)} ${d.slice(5)}` : d;
+  return d.replace(/(\d{3})(?=\d{4})/g, "$1 ").trim();
 }
 /** Stored phone -> { cc, digits } for the code dropdown + digits box (India when unknown). */
 export function splitPhone(v) {
@@ -310,7 +336,7 @@ function ageOn(iso, today) {
  * Check one answer against its schema question. Returns { ok: true, value } with the canonical stored string
  * ('' = empty) or { ok: false, message }. Emptiness is not an error here; see missingRequired.
  */
-export function checkAnswer(question, raw, { today = new Date() } = {}) {
+export function checkAnswer(question, raw, { today = new Date(), answers = null } = {}) {
   const qq = question;
   if (raw === null || raw === undefined) return { ok: true, value: "" };
   if (Array.isArray(raw)) raw = raw.join(qq.joiner || ", ");
@@ -348,11 +374,14 @@ export function checkAnswer(question, raw, { today = new Date() } = {}) {
       return { ok: true, value: out.join(qq.joiner || ", ") };
     }
     case "number": {
-      const n = Number(v.replace(/,/g, ""));
-      if (!Number.isFinite(n) || n < 0) return { ok: false, message: "Must be a non-negative number." };
-      if (qq.min != null && n < qq.min) return { ok: false, message: `Must be at least ${qq.min}.` };
-      if (qq.max != null && n > qq.max) return { ok: false, message: `Must be at most ${qq.max}.` };
-      return { ok: true, value: String(n) };
+      const r = checkNumber(qq, v);
+      if (!r.ok) return r;
+      // cross-field: relevant experience cannot exceed total (only when the total is known)
+      if (qq.key === "facts.relevant_experience_years" && answers) {
+        const total = parseNumber(answers["facts.total_experience_years"], "years");
+        if (total !== null && total >= 0 && Number(r.value) > total) return { ok: false, message: `Can't exceed total experience (${fmtNum(total, 1)}).` };
+      }
+      return r;
     }
     case "date": {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) return { ok: false, message: "Pick the day, month and year." };
@@ -369,7 +398,8 @@ export function checkAnswer(question, raw, { today = new Date() } = {}) {
     default: {
       if (qq.key === "fields.phone") {
         const p = normalisePhone(v);
-        return p ? { ok: true, value: p } : { ok: false, message: "Pick the country code, then type the mobile number (digits only)." };
+        if (p) return { ok: true, value: p };
+        return { ok: false, message: phoneMessage(v) };
       }
       // "-", "n/a" ... typed for something the user does not have: treated as empty (an optional field passes, a required one says "Required.")
       if (PLACEHOLDER_RE.test(v)) return { ok: true, value: "" };
@@ -378,24 +408,100 @@ export function checkAnswer(question, raw, { today = new Date() } = {}) {
       if (qq.min && v.length < qq.min) return { ok: false, message: `At least ${qq.min} characters.` };
       if (qq.max && v.length > qq.max) return { ok: false, message: `At most ${qq.max} characters.` };
       if (qq.pattern && !new RegExp(qq.pattern, "u").test(v)) return { ok: false, message: qq.patternMsg || "Invalid format." };
-      return { ok: true, value: v };
+      // a typed suggestion keeps the list's casing ('backend engineer' -> 'Backend Engineer')
+      const list = SUGGEST_LISTS[qq.suggest];
+      const canon = list && list().find((x) => x.toLowerCase() === v.toLowerCase());
+      return { ok: true, value: canon || v };
     }
   }
 }
 
-/** '2549000' / '25.5 LPA' / '₹25L' -> the option whose number is nearest ({value,label}) or null. Rupees (>= 1000) become LPA. */
-export function snapNumber(options, raw, lpa = false) {
-  const t = String(raw ?? "").toLowerCase().replace(/[,₹\s]/g, "").replace(/(rs\.?|inr)/g, "");
-  const m = /^(\d+(?:\.\d+)?)(lpa|lakhs?|l|k|cr|crores?|years?|yrs?|days?|months?)?$/.exec(t);
+// older saved dropdown labels ('Fresher (0)', '30+ years', 'More than 90 days', '₹150+ LPA') -> their number
+const LEGACY_NUMBER_LISTS = { years: () => EXPERIENCE_YEARS, days: () => [...NOTICE_DAYS, ...START_DAYS], lpa: () => [...CURRENT_CTC, ...EXPECTED_CTC, ...BONUS_LPA] };
+const NUM_TOKEN_RE = /^(\d+(?:\.\d+)?|\.\d+)(lpa|lakhsperannum|lakhs?|lacs?|l|k|thousands?|cr|crores?|years?|yrs?|y|days?|d|months?|mos?|m|weeks?|wks?|w)?$/;
+
+/**
+ * Typed text -> { n, scaled } or null. unit: 'years' | 'days' | 'lpa' (anything else: plain number).
+ * Accepts ₹ / Rs / INR, commas (Indian or western grouping), lakh / L / LPA, cr, k, months -> days (x30),
+ * weeks -> days (x7), months -> years (/12); for LPA a bare figure >= 1000 is full rupees per year (/1,00,000).
+ * `scaled` is true when a unit conversion happened (the result is then rounded, not checked for decimals).
+ */
+function parseNumberDetail(raw, unit = "") {
+  if (raw === null || raw === undefined) return null;
+  if (typeof raw === "number") return Number.isFinite(raw) ? { n: raw, scaled: false } : null;
+  const s0 = String(raw).trim();
+  if (!s0) return null;
+  const legacyList = LEGACY_NUMBER_LISTS[unit];
+  if (legacyList) {
+    const hit = matchOption(legacyList(), s0);
+    if (hit && /\D/.test(s0)) return { n: Number(hit.value), scaled: true };
+  }
+  let t = s0.toLowerCase().replace(/[,₹\s]/g, "").replace(/^(rs\.?|inr)/, "").replace(/(perannum|peryear|pa|\/yr|\/year|p\.a\.?)$/, "");
+  if (/^(immediate(ly)?|immediatejoiner|now|fresher|none|nil|zero)$/.test(t)) return { n: 0, scaled: false };
+  t = t.replace(/\+$/, "");
+  const m = NUM_TOKEN_RE.exec(t);
   if (!m) return null;
   let n = Number(m[1]);
   if (!Number.isFinite(n)) return null;
-  const unit = m[2] || "";
-  if (lpa) {
-    if (/^(cr|crore)/.test(unit)) n *= 100;
-    else if (unit === "k") n /= 100;
-    else if (!unit && n >= 1000) n /= 100000;
-  } else if (/^month/.test(unit)) n *= 30;
+  const u = m[2] || "";
+  let scaled = false;
+  if (unit === "lpa") {
+    if (/^(cr|crore)/.test(u)) { n *= 100; scaled = true; }
+    else if (u === "k" || /^thousand/.test(u)) { n /= 100; scaled = true; }
+    else if (u && !/^(lpa|lakh|lac|l$)/.test(u)) return null;
+    else if (!u && n >= 1000) { n /= 100000; scaled = true; }
+  } else if (unit === "days") {
+    if (/^(month|mo|m$)/.test(u)) { n *= 30; scaled = true; }
+    else if (/^(week|wk|w$)/.test(u)) { n *= 7; scaled = true; }
+    else if (/^(y|l|k|c)/.test(u)) return null;
+  } else if (unit === "years") {
+    if (/^(month|mo|m$)/.test(u)) { n /= 12; scaled = true; }
+    else if (/^(d|w|l|k|c)/.test(u)) return null;
+  }
+  return { n, scaled };
+}
+
+/** Typed text -> a number in `unit` ('years' | 'days' | 'lpa'), or null. '25,49,000' -> 25.49, '₹1.2 cr' -> 120, '2 months' -> 60. */
+export function parseNumber(raw, unit = "") {
+  const r = parseNumberDetail(raw, unit);
+  return r ? r.n : null;
+}
+
+/** 4.50 -> '4.5', 25.4900001 -> '25.49' (at most `decimals` places, no trailing zeros). */
+export function fmtNum(n, decimals = 2) {
+  return String(Number(Number(n).toFixed(decimals)));
+}
+
+/** A number question's check -> { ok, value } with the canonical plain number string, or { ok: false, message }. */
+export function checkNumber(qq, raw) {
+  const msg = qq.numMsg || "Enter a number.";
+  const r = parseNumberDetail(raw, qq.unit);
+  if (!r || r.n < 0) return { ok: false, message: msg };
+  const decimals = qq.decimals ?? 2;
+  let n = r.n;
+  if (r.scaled) n = Number(n.toFixed(decimals));
+  else {
+    const frac = (/\.(\d+)/.exec(String(raw).replace(/,/g, "")) || [, ""])[1].replace(/0+$/, "");
+    if (frac.length > decimals) return { ok: false, message: decimals === 0 ? msg : `${msg.replace(/\.$/, "")}. Up to ${decimals} decimal${decimals === 1 ? "" : "s"}.` };
+  }
+  if (qq.max != null && n > qq.max) return { ok: false, message: qq.tooHighMsg || msg };
+  if (qq.min != null && n < qq.min) return { ok: false, message: msg };
+  return { ok: true, value: fmtNum(n, decimals) };
+}
+
+/** Soft notes that never block (expected CTC below current) -> { key: note }. */
+export function softWarnings(values = {}) {
+  const out = {};
+  const cur = parseNumber(values["facts.current_ctc_lpa"], "lpa");
+  const exp = parseNumber(values["facts.expected_ctc_lpa"], "lpa");
+  if (cur !== null && exp !== null && exp > 0 && exp < cur) out["facts.expected_ctc_lpa"] = "Lower than your current CTC. Is that right?";
+  return out;
+}
+
+/** '2549000' / '25.5 LPA' / '₹25L' -> the option whose number is nearest ({value,label}) or null. Rupees (>= 1000) become LPA. */
+export function snapNumber(options, raw, lpa = false) {
+  let n = parseNumber(raw, lpa ? "lpa" : "days");
+  if (n === null) return null;
   const nums = options.map((op) => ({ op, n: Number(op.value) })).filter((x) => Number.isFinite(x.n));
   if (!nums.length) return null;
   if (lpa && n > 0 && n < 1) n = 1;
@@ -404,14 +510,22 @@ export function snapNumber(options, raw, lpa = false) {
 
 const PLACEHOLDER_RE = /^(?:-+|–|—|n\/?a|na|nil|none|not applicable|not available)$/i;
 const URL_KEYS = new Set(["fields.linkedin", "fields.github", "fields.website"]);
+const TRACKING_RE = /^(utm_[a-z_]+|fbclid|gclid|dclid|msclkid|mc_cid|mc_eid|igshid|trk|trkInfo|ref|ref_src|si|_hsenc|_hsmi|originalSubdomain)$/i;
+/** Drop tracking query params (utm_*, fbclid, gclid, trk ...) and an empty '?'. */
+export function stripTracking(u) {
+  const m = /^([^?#]*)(\?[^#]*)?(#.*)?$/.exec(u);
+  if (!m || !m[2]) return u;
+  const kept = m[2].slice(1).split("&").filter((kv) => kv && !TRACKING_RE.test(kv.split("=")[0]));
+  return `${m[1]}${kept.length ? `?${kept.join("&")}` : ""}${m[3] || ""}`;
+}
 /** 'linkedin.com/in/x?trk=1' / 'http://www.github.com/x/' -> 'https://...' (query and fragment dropped for LinkedIn). */
 export function normaliseUrl(v, key = "") {
   let u = String(v ?? "").trim();
   if (!u || /\s/.test(u)) return u;
   if (/^http:\/\//i.test(u)) u = `https://${u.slice(7)}`;
   else if (!/^https:\/\//i.test(u) && /^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+(\/|$)/.test(u)) u = `https://${u}`;
-  if (key === "fields.linkedin") u = u.replace(/[?#].*$/, "");
-  return u;
+  if (key === "fields.linkedin") return u.replace(/[?#].*$/, "");
+  return stripTracking(u);
 }
 
 /** Is this question required given the other answers? */
@@ -465,7 +579,7 @@ export function validateSetupAnswers(answers = {}, { today } = {}) {
   const values = {};
   const errors = {};
   for (const question of QUESTIONS) {
-    const r = checkAnswer(question, answers[question.key], { today });
+    const r = checkAnswer(question, answers[question.key], { today, answers });
     if (!r.ok) { errors[question.key] = r.message; continue; }
     if (r.value) values[question.key] = r.value;
   }

@@ -100,15 +100,15 @@ function ActivePack({ b, onAddMoney }) {
     const pct = total > 0 ? Math.min(100, Math.round((used / total) * 100)) : 0
     return (
         <section className={`aa-pack is-compact tone-${batchTone(b.status)}`} aria-label={packTitle(b)}>
-            <div className="aa-compact">
-                <h2 className="aa-compact-title">{packTitle(b)}</h2>
-                <span className="aa-compact-num"><strong>{num(used)}/{num(total)}</strong></span>
-                <span className="aa-compact-bar" role="progressbar" aria-valuemin={0} aria-valuemax={total} aria-valuenow={used} aria-label={`${num(used)} of ${num(total)} applied`}>
+            <div className="aa-pack-row">
+                <h2 className="aa-pack-row-title">{packTitle(b)}</h2>
+                <span className="aa-pack-row-num"><strong>{num(used)}/{num(total)}</strong></span>
+                <span className="aa-pack-row-bar" role="progressbar" aria-valuemin={0} aria-valuemax={total} aria-valuenow={used} aria-label={`${num(used)} of ${num(total)} applied`}>
                     <span style={{ width: `${pct}%` }} />
                 </span>
                 <Link to={`/autoapply/batches/${b.id}`} className="sys-tone-btn is-sm aa-tone" aria-label={`View ${packTitle(b)}`}>View</Link>
             </div>
-            <div className="aa-compact-meta">
+            <div className="aa-pack-row-meta">
                 <BatchStatusPill status={b.status} />
                 <span>{num(left)} left</span>
                 {b.status === 'waiting_funds' && <button type="button" className="aa-btn" onClick={onAddMoney}>Add money</button>}
@@ -155,13 +155,13 @@ function RetriggerCard({ b }) {
     const q = new URLSearchParams({ size: String(r.size), days: String(r.window_days), from: b.id })
     return (
         <section className="aa-pack is-compact tone-success" aria-label="Finished batch">
-            <div className="aa-compact">
-                <h2 className="aa-compact-title">{packTitle(b)}</h2>
-                <span className="aa-compact-num"><strong>{num(b.credits_used)}/{num(b.credits_total)}</strong></span>
-                <span className="aa-compact-bar" aria-hidden="true"><span style={{ width: `${b.credits_total ? Math.round((b.credits_used / b.credits_total) * 100) : 0}%` }} /></span>
+            <div className="aa-pack-row">
+                <h2 className="aa-pack-row-title">{packTitle(b)}</h2>
+                <span className="aa-pack-row-num"><strong>{num(b.credits_used)}/{num(b.credits_total)}</strong></span>
+                <span className="aa-pack-row-bar" aria-hidden="true"><span style={{ width: `${b.credits_total ? Math.round((b.credits_used / b.credits_total) * 100) : 0}%` }} /></span>
                 <Link to={`/autoapply/batches/${b.id}`} className="sys-tone-btn is-sm aa-tone">View</Link>
             </div>
-            <div className="aa-compact-meta">
+            <div className="aa-pack-row-meta">
                 <BatchStatusPill status={b.status} />
                 <span>{num(r.remaining)} left unused, nothing charged for them</span>
             </div>

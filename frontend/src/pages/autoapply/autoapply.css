@@ -624,10 +624,32 @@ html[data-nav-compact] .aa-sticky-cta { padding-bottom: calc(12px + var(--safe-b
 @media (prefers-reduced-motion: reduce) { .aa-skel { animation: none; } }
 
 /* ── Setup: compact, searchable form ─────────────────────────────── */
-.aa-compact { display: grid; gap: 12px 14px; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); align-items: start; }
-.aa-compact .aa-field .field-label { margin-bottom: 4px; font-size: var(--text-sm); }
-.aa-compact .input-field, .aa-compact .provider-select { min-height: 44px; padding-top: 8px; padding-bottom: 8px; }
-.aa-compact .field-hint { margin-top: 4px; font-size: var(--text-xs); }
+/* .aa-form-grid is the setup form only; the wallet row is .aa-pack-row (wallet.css). Vite CSS is global: never reuse a name. */
+.aa-form-grid { display: grid; gap: 16px 16px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); align-items: start; }
+.aa-form-grid .aa-field { min-width: 0; }
+.aa-form-grid .aa-field .field-label { margin-bottom: 6px; font-size: var(--text-sm); white-space: normal; overflow-wrap: anywhere; }
+.aa-form-grid .input-field, .aa-form-grid .provider-select { width: 100%; box-sizing: border-box; min-height: 44px; padding-top: 8px; padding-bottom: 8px; font-size: max(16px, var(--fs-body)); }
+.aa-form-grid .field-hint { margin-top: 4px; font-size: var(--text-xs); }
+.aa-form-grid .aa-err { color: var(--aa-danger, #ff6b6b); }
+.aa-form-grid .aa-warn { margin-top: 4px; font-size: var(--text-xs); color: var(--amber, #f5b942); }
+@media (max-width: 640px) { .aa-form-grid { grid-template-columns: 1fr; } }
+/* number + unit, CTC, days chips */
+.aa-numunit { display: flex; align-items: stretch; gap: 6px; min-width: 0; }
+.aa-numunit .input-field { flex: 1 1 auto; min-width: 0; text-align: center; }
+.aa-numunit .aa-step { flex: none; min-width: 44px; min-height: 44px; }
+.aa-affix { position: relative; flex: 1 1 auto; min-width: 0; display: flex; align-items: center; }
+.aa-affix .input-field { padding-right: 56px; }
+.aa-affix.has-prefix .input-field { padding-left: 28px; text-align: left; }
+.aa-affix-pre, .aa-affix-suf { position: absolute; top: 50%; transform: translateY(-50%); color: var(--muted); font-size: var(--fs-small); pointer-events: none; }
+.aa-affix-pre { left: 10px; }
+.aa-affix-suf { right: 10px; }
+.aa-ctc-unit { display: inline-flex; gap: 4px; margin-top: 6px; }
+.aa-ctc-unit button { min-height: 32px; font-size: var(--text-xs); }
+.aa-preview { margin-top: 4px; font-size: var(--text-xs); color: var(--muted); font-variant-numeric: tabular-nums; }
+.aa-days-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.aa-days-chips .aa-opt { width: auto; min-height: 40px; }
+.aa-days-other { display: inline-flex; align-items: center; gap: 6px; margin-top: 8px; font-size: var(--fs-small); color: var(--muted); }
+.aa-days-other .input-field { width: 88px; min-height: 40px; text-align: center; }
 .aa-ss-list { position: absolute; z-index: 30; left: 0; right: 0; top: 100%; margin-top: 4px; padding: 4px; max-height: 260px; overflow-y: auto;
   background: var(--surface, #0b1a1f); border: 1px solid var(--border, #1f3a42); border-radius: 8px; box-shadow: 0 8px 24px rgba(0, 0, 0, .35); display: flex; flex-direction: column; gap: 2px; }
 .aa-ss-list { overflow-x: hidden; box-sizing: border-box; }
