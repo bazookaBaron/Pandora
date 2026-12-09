@@ -229,17 +229,11 @@ test("consent: no order and no finished onboarding without consent_at", async ()
   assert.equal(o2.status, 200, JSON.stringify(o2.json));
 });
 
-test("approve: a retry after the batch flipped re-queues the tasks and returns 200", async () => {
-  const b = { id: crypto.randomUUID(), user_id: U1, pack_kind: "product", pack_size: 50, credits_total: 50, status: "running", review_until: ago(MIN), purchased_at: ago(MIN) };
+test("approve route is gone: batches start applying without an approval step", async () => {
+  const b = { id: crypto.randomUUID(), user_id: U1, pack_kind: "product", pack_size: 50, credits_total: 50, status: "review", review_until: ago(-MIN), purchased_at: ago(MIN) };
   db.rows("aa_batches").push(b);
-  const t = { id: crypto.randomUUID(), batch_id: b.id, user_id: U1, status: "shortlisted" };
-  db.rows("aa_tasks").push(t);
-  const r = await call("POST", `/api/autoapply/batches/${b.id}/approve`);
-  assert.equal(r.status, 200);
-  assert.equal(r.json.batch.id, b.id);
-  assert.equal(db.rows("aa_tasks").find((x) => x.id === t.id).status, "queued");
-  b.review_until = null; // a running batch that was never approved is still not approvable
-  assert.equal((await call("POST", `/api/autoapply/batches/${b.id}/approve`)).status, 409);
+  assert.equal((await call("POST", `/api/autoapply/batches/${b.id}/approve`)).status, 404);
+  assert.equal(b.status, "review");
 });
 
 test("cancel of a paid batch pauses it (no task touched, no refund); a retry is a 200", async () => {

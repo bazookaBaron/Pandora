@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useState } from 'react'
+import { memo, useMemo, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { ExternalLink, FileCheck2, Loader, Mail, Settings2 } from 'lucide-react'
 import { safeHref } from './InterviewCard'
@@ -14,38 +14,16 @@ import {
 
 // Pack detail: progress bar, then Applied · Answers needed · Skipped as small tabs of one-line rows.
 // A row opens a sheet with the details (company, role, time, proof link, the reason in plain words).
-// Pause / resume / approve live in the "Manage pack" sheet.
-
-// Ticks every second on its own, so only this text re-renders, not the whole page.
-function Countdown({ iso, fallback }) {
-    const text = useCountdown(iso)
-    return <>{text || fallback}</>
-}
+// Pause / resume live in the "Manage pack" sheet. There is no approval step: a batch applies as soon as jobs match.
+// A finished batch links to "Your answers" (every question we answered, editable for the next batch).
 
 const shortDate = (iso) => {
     const d = new Date(iso)
     return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })
 }
-function useCountdown(iso) {
-    const [now, setNow] = useState(Date.now())
-    useEffect(() => {
-        if (!iso) return undefined
-        const t = setInterval(() => setNow(Date.now()), 1000)
-        return () => clearInterval(t)
-    }, [iso])
-    if (!iso) return null
-    const ms = new Date(iso).getTime() - now
-    if (Number.isNaN(ms)) return null
-    if (ms <= 0) return 'any moment now'
-    const h = Math.floor(ms / 3600000)
-    const m = Math.floor((ms % 3600000) / 60000)
-    return `${h}h ${String(m).padStart(2, '0')}m`
-}
-
 const CONFIRM_COPY = {
     pause: ['Pause this batch? Nothing new is sent until you resume. Unused applications stay saved.', 'Pause', 'neutral'],
     resume: ['Resume applying for this batch?', 'Resume', 'neutral'],
-    approve: ['Start applying now instead of waiting for the review window to end?', 'Approve now', 'neutral'],
     cancel: ['Stop this batch for good? Applications already sent stay charged; nothing else is.', 'Stop batch', 'danger'],
 }
 
@@ -56,7 +34,6 @@ function Controls({ batch }) {
     const [err, setErr] = useState(null)
     const s = batch.status
     const can = {
-        approve: s === 'review',
         pause: ['shortlisting', 'review', 'running', 'waiting_supply', 'waiting_profile', 'waiting_funds', 'paid'].includes(s),
         resume: s === 'paused',
         // wallet batches can be stopped for good: only submitted applications were ever charged
@@ -85,7 +62,6 @@ function Controls({ batch }) {
                 />
             ) : (
                 <div className="aa-row">
-                    {can.approve && <button type="button" className="aa-btn is-primary" disabled={action.isPending} onClick={() => setPending('approve')}>Approve now</button>}
                     {can.pause && <button type="button" className="aa-btn" disabled={action.isPending} onClick={() => setPending('pause')}>Pause</button>}
                     {can.resume && <button type="button" className="aa-btn is-primary" disabled={action.isPending} onClick={() => setPending('resume')}>Resume</button>}
                     {can.cancel && <button type="button" className="aa-btn" disabled={action.isPending} onClick={() => setPending('cancel')}>Stop batch</button>}
@@ -125,6 +101,8 @@ function ProofButton({ batchId, task }) {
 }
 
 const SKIPPED = ['skipped', 'failed', 'removed', 'cancelled']
+// final states with applications sent: the "Your answers" page is offered
+const ANSWERS_READY = ['completed', 'finished_partial', 'expired', 'cancelled', 'refund_due', 'refunding', 'refunded']
 
 // One compact line per job: "Company · Role" and a date (or the reason, on Skipped). Tap opens the sheet.
 // Memoised: the page re-renders on every realtime/poll update; the list only needs to when its tasks change.
@@ -230,7 +208,10 @@ export default function BatchDetailPage() {
         } else if (batch.status === 'waiting_profile') {
             banner = <StatusBanner tone="warn" text="Waiting for your profile" action={{ label: 'Finish', to: setupLinkFor(batch.waiting_detail?.missing) }} />
         } else if (batch.status === 'review') {
-            banner = <StatusBanner tone="info" text={<>Applying starts in <Countdown iso={batch.review_until} fallback="a few hours" /></>} action={{ label: 'Approve', onClick: () => setManage(true) }} />
+            // older batches only: the scheduler moves them to applying on its next pass
+            banner = <StatusBanner tone="info" text="Jobs picked. Applying starts in a few minutes." />
+        } else if (ANSWERS_READY.includes(batch.status) && batch.credits_used > 0) {
+            banner = <StatusBanner tone="ok" text="Batch done. Check the answers we used." action={{ label: 'Your answers', to: `/autoapply/batches/${batch.id}/answers` }} />
         } else if (batch.status === 'waiting_supply') {
             banner = <StatusBanner tone="info" text="Waiting for new matching jobs" />
         }
@@ -304,6 +285,12 @@ export default function BatchDetailPage() {
                         )}
                         {!skippedCount && <EmptyState compact icon={<EmptyArt kind="jobs" tone="history" />} title="Nothing skipped" />}
                     </TabPanel>
+
+                    {batch.credits_used > 0 && (
+                        <p className="aa-gap" style={{ marginTop: 14 }}>
+                            <Link to={`/autoapply/batches/${batch.id}/answers`} className="aa-btn">Your answers</Link>
+                        </p>
+                    )}
 
                     <TaskSheet task={openTask} batchId={batch.id} onClose={() => setOpenTask(null)} />
                     <ManageSheet open={manage} onClose={() => setManage(false)} batch={batch} live={live} />

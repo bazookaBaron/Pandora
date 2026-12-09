@@ -18,7 +18,7 @@ const LABEL = {
   pending_payment: "Waiting for payment",
   paid: "Starting",
   shortlisting: "Picking jobs",
-  review: "Your review",
+  review: "Starting",
   running: "Running",
   paused: "Paused",
   waiting_supply: "Waiting for new jobs",

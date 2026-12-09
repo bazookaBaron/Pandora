@@ -25,6 +25,7 @@ import * as realResend from "../services/resend.js";
 import { publicQuestions, validateAnswer, isValidKey, isRequiredKey, learnedKey, LEARNED_KEY_RE } from "../lib/autoapply/questions.js";
 import { validatePrefsInput, sanitizeProfileDraft, cleanText, MIN_SCORE_DEFAULT } from "../lib/autoapply/setupOptions.js";
 import { decryptSecret } from "../lib/autoapply/vault.js";
+import { createAutoApplyAnswersRouter } from "./autoapplyAnswers.js";
 import { engineState, liveCounts, liveStatus } from "../lib/autoapply/liveStatus.js";
 import { batchState, restartBatch } from "../lib/autoapply/batchStates.js";
 import { isEligiblePlan, usageFor } from "../lib/autoapply/limits.js";
@@ -454,7 +455,7 @@ export function createAutoApplyRouter(deps = {}) {
           contact_email: (prof && prof.contact_email) || req.user.email || null,
         },
         alert_prefs: normAlertPrefs(prof && prof.alert_prefs),
-        review_before_apply: prof ? prof.review_before_apply !== false : true,
+        review_before_apply: false, // no approval step any more (sql/62): batches start applying once matched
         usage,
         // same rules as the scheduler's gate (saas/profile_gate.py): a paid batch waits in 'waiting_profile' until ok
         profile_check: profileCheck(prof, answers),
@@ -504,9 +505,10 @@ export function createAutoApplyRouter(deps = {}) {
           patch.contact_email = b.contact_email.trim();
         } else throw bad("contact_email must be a valid email address.");
       }
+      // no approval step any more (sql/62): an older client may still send the toggle; it is accepted and kept off
       if (b.review_before_apply !== undefined) {
         if (typeof b.review_before_apply !== "boolean") throw bad("review_before_apply must be a boolean.");
-        patch.review_before_apply = b.review_before_apply;
+        patch.review_before_apply = false;
       }
       if (b.onboarding_done !== undefined) {
         if (typeof b.onboarding_done !== "boolean") throw bad("onboarding_done must be a boolean.");
@@ -952,25 +954,11 @@ export function createAutoApplyRouter(deps = {}) {
     }),
   );
 
-  router.post(
-    "/batches/:id/approve",
-    writeLimiter,
-    wrap("batch/approve", async (req, res) => {
-      const batch = await ownBatch(req.user.id, req.params.id);
-      if (batch.rate_paise) await assertActivePlan({ requiresActivePlan, getUserPlan }, req.user.id); // wallet batch: lapsed plan can't continue
-      // Batch first, then its tasks. If queueing fails after the flip, a retry finds the batch already approved
-      // ('running' with review_until set) and only re-runs the idempotent queueing step (200, not 409).
-      const retry = batch.status === "running" && !!batch.review_until;
-      const updated = retry ? batch : await updateBatchIf(batch, ["review"], { status: "running", review_until: now().toISOString() });
-      const { error } = await db
-        .from("aa_tasks")
-        .update({ status: "queued", not_before: now().toISOString() })
-        .eq("batch_id", batch.id)
-        .eq("status", "shortlisted");
-      if (error) throw error;
-      res.json({ batch: updated });
-    }),
-  );
+  // No approval step any more: batches go straight from matching to applying (the scheduler, sql/62). An old batch
+  // still in 'review' is released by the scheduler when its review window ends (sql/62 ends them all now).
+
+  // "Your answers": every question the bot answered in a batch, editable with the site's own options
+  router.use(createAutoApplyAnswersRouter({ db, ownBatch, writeLimiter, now }));
 
   router.post(
     "/batches/:id/pause",
