@@ -30,9 +30,15 @@ test("profileReadiness: % ready, exact missing items with fix links, same gate a
   assert.deepEqual(empty.missing.map((m) => m.key), profileReady(null, {}).missing);
   const resume = empty.missing.find((m) => m.key === "resume");
   assert.equal(resume.label, "Upload your resume");
-  assert.equal(resume.fix, "/autoapply/setup?step=resume");
-  assert.equal(fixLinkFor("onboarding"), "/autoapply/setup?step=consent");
-  assert.equal(fixLinkFor("fields.phone"), "/autoapply/setup?step=answers&field=fields.phone");
+  assert.equal(resume.fix, "/autoapply/account?step=resume");
+  // current step ids (role, location, resume, answers, review) and real question keys
+  assert.equal(fixLinkFor("onboarding"), "/autoapply/account?step=review");
+  assert.equal(fixLinkFor("consent"), "/autoapply/account?step=review");
+  assert.equal(fixLinkFor("email"), "/autoapply/account?step=review");
+  assert.equal(fixLinkFor("fields.phone"), "/autoapply/account?step=answers&field=fields.phone");
+  assert.equal(fixLinkFor("phone"), "/autoapply/account?step=answers&field=fields.phone");
+  assert.equal(fixLinkFor("experience_years"), "/autoapply/account?step=role");
+  assert.equal(fixLinkFor("current_title"), "/autoapply/account?step=answers&field=fields.current_title");
 
   const full = {
     onboarding_done: true,
@@ -48,10 +54,10 @@ test("profileReadiness: % ready, exact missing items with fix links, same gate a
   const two = profileReadiness(full, { "facts.total_experience_years": "4" });
   assert.deepEqual(two.missing.map((m) => m.key), ["facts.notice_period_days", "facts.currently_employed"]);
   assert.equal(two.pct, Math.floor(((two.total - 2) / two.total) * 100));
-  // onboarding without the consent recorded is not done
+  // onboarding without the consent recorded is not done: consent is its own item (as in profile_gate.py)
   const noConsent = profileReadiness({ ...full, consent_at: null }, answers);
   assert.equal(noConsent.ok, false);
-  assert.ok(noConsent.missing.some((m) => m.key === "onboarding"));
+  assert.ok(noConsent.missing.some((m) => m.key === "consent"));
   const partial = profileReadiness({ ...full, resume_path: null }, answers);
   assert.equal(partial.ok, false);
   assert.ok(partial.pct > empty.pct && partial.pct < 100, `pct ${partial.pct}`);
@@ -437,7 +443,7 @@ test("GET /me: readiness score and is_admin", async () => {
   assert.equal(typeof r.json.readiness.pct, "number");
   assert.equal(r.json.readiness.ok, r.json.profile_check.ok);
   assert.deepEqual(r.json.readiness.missing.map((m) => m.key), r.json.profile_check.missing.map((m) => m.key));
-  assert.ok(r.json.readiness.missing.every((m) => m.fix.startsWith("/autoapply/setup?step=")));
+  assert.ok(r.json.readiness.missing.every((m) => m.fix.startsWith("/autoapply/account?step=")));
   assert.equal(r.json.is_admin, false);
   assert.equal((await call("GET", "/api/autoapply/me", { user: ADMIN })).json.is_admin, true);
 });

@@ -16,7 +16,7 @@
 import { ROLE_SUGGESTIONS } from "../../src/lib/roleSuggestions.js";
 import { BRANCHES_ALL, COMPANIES_ALL, DEGREES_ALL, INDIAN_CITIES_ALL, SCHOOLS_ALL, SKILLS_ALL } from "./setupData.js";
 
-const o = (value, label = value) => ({ value: String(value), label });
+const o = (value, label = value) => ({ value: String(value), label: String(label) });
 const opts = (list) => list.map((x) => (Array.isArray(x) ? o(x[0], x[1]) : o(x)));
 
 // ── option lists ──────────────────────────────────────────────────────────
@@ -33,6 +33,9 @@ export const LOCATION_OPTIONS = [
 export const MAX_LOCATIONS = 10;
 export const MAX_TITLES = 5;
 export const TITLE_OPTIONS = ROLE_SUGGESTIONS.map((t) => o(t));
+// current (or last) job title: the role list plus the early-career titles it leaves out
+export const CURRENT_TITLE_OPTIONS = [...TITLE_OPTIONS, ...["Intern", "Trainee", "Graduate Engineer Trainee", "Associate", "Analyst", "Consultant"]
+  .filter((t) => !ROLE_SUGGESTIONS.some((r) => r.toLowerCase() === t.toLowerCase())).map((t) => o(t))];
 
 export const INDIAN_STATES = [
   "Andhra Pradesh", "Arunachal Pradesh", "Assam", "Bihar", "Chhattisgarh", "Goa", "Gujarat", "Haryana",
@@ -86,6 +89,24 @@ export const SCHOOLS = SCHOOLS_ALL;
 export const COMPANIES_COMMON = COMPANIES_ALL;
 export const MAX_SKILLS = 80;
 
+// Match level (prefs.match_level): how widely the matcher looks. Low = exact (the default), High = broad.
+export const MATCH_LEVELS = [
+  { value: "low", label: "Low", help: "Your roles, your locations, your experience band." },
+  { value: "medium", label: "Medium", help: "Related roles, nearby or remote, ±2 years." },
+  { value: "high", label: "High", help: "Related roles, anywhere in India or remote." },
+];
+export const MATCH_LEVEL_DEFAULT = "low";
+// older saves and clients: the Broad / Balanced / Strict words map to the nearest level
+const MATCH_LEGACY = { broad: "high", balanced: "medium", strict: "low", exact: "low" };
+/** A stored or sent match level -> 'low' | 'medium' | 'high', or null when it is not one. */
+export function matchLevel(v) {
+  const t = String(v ?? "").trim().toLowerCase();
+  if (MATCH_LEVELS.some((l) => l.value === t)) return t;
+  return MATCH_LEGACY[t] || null;
+}
+/** The level to show for saved prefs (missing / unknown -> the default, Low). */
+export const matchLevelOf = (prefs) => matchLevel(prefs && prefs.match_level) || MATCH_LEVEL_DEFAULT;
+
 export const MIN_SCORE_LEVELS = [
   { value: 0, label: "Broad (more jobs)", help: "Every job that matches your titles and locations." },
   { value: 20, label: "Balanced", help: "Skips jobs whose description barely mentions your skills. Recommended." },
@@ -104,7 +125,23 @@ export const GRAD_YEARS = () => Array.from({ length: 50 }, (_, i) => o(thisYear(
 
 // ── text patterns ─────────────────────────────────────────────────────────
 const NAME_RE = "^[\\p{L}][\\p{L} .'\\-]*$";
-export const PHONE_RE = /^\+91 [6-9]\d{4} \d{5}$/;
+// Mobile country codes: the dropdown next to the number. `re` checks the national number (digits only, no trunk 0).
+export const PHONE_CODES = [
+  { cc: "91", label: "India +91", re: /^[6-9]\d{9}$/ },
+  { cc: "1", label: "US / Canada +1", re: /^[2-9]\d{9}$/ },
+  { cc: "44", label: "UK +44", re: /^7\d{9}$/ },
+  { cc: "971", label: "UAE +971", re: /^5\d{8}$/ },
+  { cc: "65", label: "Singapore +65", re: /^[89]\d{7}$/ },
+  { cc: "61", label: "Australia +61", re: /^4\d{8}$/ },
+  { cc: "49", label: "Germany +49", re: /^1\d{9,10}$/ },
+  { cc: "31", label: "Netherlands +31", re: /^6\d{8}$/ },
+  { cc: "353", label: "Ireland +353", re: /^8\d{8}$/ },
+  { cc: "977", label: "Nepal +977", re: /^9\d{9}$/ },
+  { cc: "880", label: "Bangladesh +880", re: /^1\d{9}$/ },
+  { cc: "94", label: "Sri Lanka +94", re: /^7\d{8}$/ },
+];
+// stored: '+91 98765 43210' (India, unchanged) or '+<code> <digits>'
+export const PHONE_RE = /^\+(91 [6-9]\d{4} \d{5}|\d{1,3} \d{8,11})$/;
 const LINKEDIN_RE = "^https://([a-z]{2,3}\\.)?linkedin\\.com/in/[A-Za-z0-9\\-_%]{2,100}/?$";
 export const ORG_RE = "^[\\p{L}\\p{N}][\\p{L}\\p{N} .,'&()/+\\-]*$";
 const URL_RE = "^https://[A-Za-z0-9.-]+\\.[A-Za-z]{2,}(/[^\\s<>\"']*)?$";
@@ -114,56 +151,62 @@ const q = (key, label, group, extra = {}) => ({ key, label, group, type: "text",
 const sel = (key, label, group, options, extra = {}) => q(key, label, group, { type: "select", options, ...extra });
 const yn = (key, label, group, extra = {}) => q(key, label, group, { type: "yesno", options: YES_NO, ...extra });
 
-const G_ID = "About you", G_CONTACT = "Contact and address", G_WORK = "Work and pay", G_EDU = "Education",
-  G_AUTH = "Work authorisation", G_FORM = "Common form questions", G_EEO = "Diversity (you may decline)";
+const G_ID = "About you", G_CONTACT = "Contact", G_WORK = "Work and pay", G_EDU = "Education",
+  G_AUTH = "Work permit", G_FORM = "Screening", G_EEO = "Diversity";
+// The Role step asks these itself (step: "role"); the Your answers groups leave them out.
+const ROLE = { step: "role" };
+const NAME_MSG = "Letters, spaces, . ' - only.";
+const ORG_MSG = "Letters, numbers and . , & ' ( ) / + - only.";
 
+// Labels: short nouns for values, a short question ending in "?" for yes / no. No "(optional)" suffixes: the
+// required ones carry a *.
 export const QUESTIONS = [
-  q("fields.first_name", "Legal first name", G_ID, { gate: true, min: 1, max: 50, pattern: NAME_RE, patternMsg: "Letters, spaces, . ' - only." }),
-  q("fields.last_name", "Legal last name", G_ID, { gate: true, min: 1, max: 50, pattern: NAME_RE, patternMsg: "Letters, spaces, . ' - only." }),
-  q("fields.preferred_name", "Preferred name", G_ID, { required: false, min: 1, max: 40, pattern: NAME_RE, patternMsg: "Letters, spaces, . ' - only.", help: "What recruiters should call you." }),
+  q("fields.first_name", "First name", G_ID, { gate: true, min: 1, max: 50, pattern: NAME_RE, patternMsg: NAME_MSG, help: "As on your ID." }),
+  q("fields.last_name", "Last name", G_ID, { gate: true, min: 1, max: 50, pattern: NAME_RE, patternMsg: NAME_MSG }),
+  q("fields.preferred_name", "Preferred name", G_ID, { required: false, min: 1, max: 40, pattern: NAME_RE, patternMsg: NAME_MSG }),
   q("facts.date_of_birth", "Date of birth", G_ID, { type: "date", widget: "dmy", minAge: 16, maxAge: 80, required: false }),
   sel("facts.gender", "Gender", G_ID, GENDERS, { default: "decline" }),
-  sel("facts.nationality", "Nationality", G_ID, NATIONALITIES, { default: "indian", allowOther: true, otherPattern: NAME_RE }),
-  q("facts.languages", "Languages you speak", G_ID, { type: "multiselect", options: opts(LANGUAGES), maxItems: 6, default: "English" }),
+  sel("facts.nationality", "Nationality", G_ID, NATIONALITIES, { default: "indian" }),
+  q("facts.languages", "Languages", G_ID, { type: "multiselect", options: opts(LANGUAGES), maxItems: 6, default: "English" }),
 
-  q("fields.phone", "Mobile number", G_CONTACT, { gate: true, help: "Indian mobile, +91 then 10 digits.", placeholder: "+91 98765 43210" }),
-  q("fields.address_line1", "Address line", G_CONTACT, { min: 5, max: 150, required: false, help: "House / street / area. Skip if you prefer; jobs that ask for it will wait for you." }),
-  sel("fields.city", "Current city", G_CONTACT, [...INDIAN_CITIES.map((c) => o(c)), o("Other")], { gate: true, allowOther: true, otherPattern: NAME_RE }),
-  sel("fields.state", "State / UT", G_CONTACT, [...INDIAN_STATES.map((c) => o(c)), o("Outside India")]),
-  q("fields.postal_code", "PIN code", G_CONTACT, { required: false, pattern: "^[1-9][0-9]{5}$", patternMsg: "6-digit PIN code.", inputMode: "numeric", max: 6 }),
+  q("fields.phone", "Mobile number", G_CONTACT, { gate: true, widget: "phone" }),
+  q("fields.address_line1", "Address", G_CONTACT, { min: 5, max: 150, required: false, help: "House, street, area." }),
+  sel("fields.city", "City", G_CONTACT, [...INDIAN_CITIES.map((c) => o(c)), o("Other")], { gate: true, allowOther: true, otherPattern: NAME_RE }),
+  sel("fields.state", "State", G_CONTACT, [...INDIAN_STATES.map((c) => o(c)), o("Outside India")]),
+  q("fields.postal_code", "PIN code", G_CONTACT, { required: false, pattern: "^[1-9][0-9]{5}$", patternMsg: "6 digits.", inputMode: "numeric", max: 6, digits: true }),
   sel("fields.country", "Country", G_CONTACT, COUNTRIES.map((c) => o(c)), { gate: true, default: "India" }),
-  q("fields.linkedin", "LinkedIn profile URL", G_CONTACT, { required: false, max: 200, pattern: LINKEDIN_RE, patternMsg: "Use https://www.linkedin.com/in/your-name", placeholder: "https://www.linkedin.com/in/your-name" }),
+  q("fields.linkedin", "LinkedIn URL", G_CONTACT, { required: false, max: 200, pattern: LINKEDIN_RE, patternMsg: "Use https://www.linkedin.com/in/your-name", placeholder: "https://www.linkedin.com/in/your-name" }),
   q("fields.github", "GitHub or portfolio URL", G_CONTACT, { required: false, max: 200, pattern: URL_RE, patternMsg: "A full https:// link.", placeholder: "https://github.com/you" }),
-  q("fields.website", "Other website (optional)", G_CONTACT, { required: false, max: 200, pattern: URL_RE, patternMsg: "A full https:// link." }),
+  q("fields.website", "Website", G_CONTACT, { required: false, max: 200, pattern: URL_RE, patternMsg: "A full https:// link.", placeholder: "https://" }),
 
-  sel("facts.total_experience_years", "Total experience", G_WORK, EXPERIENCE_YEARS, { gate: true }),
-  sel("facts.relevant_experience_years", "Relevant experience for the roles you want", G_WORK, EXPERIENCE_YEARS),
+  sel("facts.total_experience_years", "Total experience", G_WORK, EXPERIENCE_YEARS, { gate: true, ...ROLE }),
+  sel("facts.relevant_experience_years", "Relevant experience", G_WORK, EXPERIENCE_YEARS, { help: "In the roles you picked." }),
   yn("facts.currently_employed", "Currently employed?", G_WORK, { gate: true }),
-  q("fields.current_company", "Current (or last) employer", G_WORK, { min: 2, max: 80, suggest: "companies", pattern: ORG_RE, patternMsg: "Letters, numbers and . , & ' ( ) / + - only.", requiredIf: { key: "facts.currently_employed", equals: "yes" } }),
-  q("fields.current_title", "Current (or last) job title", G_WORK, { min: 2, max: 80, suggest: "titles", requiredIf: { key: "facts.currently_employed", equals: "yes" } }),
+  q("fields.current_company", "Current employer", G_WORK, { min: 2, max: 80, suggest: "companies", pattern: ORG_RE, patternMsg: ORG_MSG, requiredIf: { key: "facts.currently_employed", equals: "yes" }, help: "Or your last one. We never apply here." }),
+  sel("fields.current_title", "Current job title", G_WORK, CURRENT_TITLE_OPTIONS, { requiredIf: { key: "facts.currently_employed", equals: "yes" }, help: "Or your last one." }),
   sel("facts.notice_period_days", "Notice period", G_WORK, NOTICE_DAYS, { gate: true }),
-  sel("facts.earliest_start_days", "Earliest start after an offer", G_WORK, START_DAYS),
-  sel("facts.current_ctc_lpa", "Current CTC (per year)", G_WORK, CURRENT_CTC),
-  sel("facts.expected_ctc_lpa", "Expected CTC (per year)", G_WORK, EXPECTED_CTC),
+  sel("facts.earliest_start_days", "Earliest start", G_WORK, START_DAYS, { help: "After an offer." }),
+  sel("facts.current_ctc_lpa", "Current CTC", G_WORK, CURRENT_CTC, { help: "Per year." }),
+  sel("facts.expected_ctc_lpa", "Expected CTC", G_WORK, EXPECTED_CTC, { help: "Per year." }),
   yn("facts.willing_to_relocate", "Willing to relocate?", G_WORK, { gate: true, default: "yes" }),
-  yn("facts.willing_wfo", "Willing to work from the office?", G_WORK, { default: "yes" }),
-  yn("facts.willing_shifts", "Willing to work in shifts?", G_WORK, { default: "no" }),
+  yn("facts.willing_wfo", "Willing to work from office?", G_WORK, { default: "yes" }),
+  yn("facts.willing_shifts", "Willing to work shifts?", G_WORK, { default: "no" }),
 
-  sel("facts.highest_degree", "Highest education level", G_EDU, HIGHEST_DEGREE),
-  sel("fields.degree", "Degree", G_EDU, DEGREES.map((d) => o(d)), { allowOther: true, otherPattern: ORG_RE }),
-  sel("facts.education_branch", "Branch / specialisation", G_EDU, BRANCHES.map((d) => o(d)), { required: false, allowOther: true, otherPattern: ORG_RE }),
-  q("fields.school", "College / university", G_EDU, { min: 2, max: 120, suggest: "schools", pattern: ORG_RE, patternMsg: "Letters, numbers and . , & ' ( ) / + - only." }),
+  sel("facts.highest_degree", "Highest education", G_EDU, HIGHEST_DEGREE),
+  sel("fields.degree", "Degree", G_EDU, DEGREES.map((d) => o(d))),
+  sel("facts.education_branch", "Branch", G_EDU, BRANCHES.map((d) => o(d)), { required: false }),
+  q("fields.school", "College", G_EDU, { min: 2, max: 120, suggest: "schools", pattern: ORG_RE, patternMsg: ORG_MSG }),
   q("facts.graduation_year", "Graduation year", G_EDU, { type: "select", options: "GRAD_YEARS" }),
 
-  q("facts.work_authorized_in", "Countries you can work in without a new visa", G_AUTH, { type: "multiselect", options: WORK_AUTH, maxItems: 10, joiner: ",", gate: true, default: "IN" }),
-  sel("facts.visa_status", "Visa status for other countries", G_AUTH, VISA_STATUS, { default: "none" }),
-  yn("facts.needs_sponsorship", "Do you need visa sponsorship?", G_AUTH, { gate: true, default: "no" }),
+  q("facts.work_authorized_in", "Countries you can work in", G_AUTH, { type: "multiselect", options: WORK_AUTH, maxItems: 10, joiner: ",", gate: true, default: "IN", help: "Without a new visa." }),
+  sel("facts.visa_status", "Visa status", G_AUTH, VISA_STATUS, { default: "none", help: "For other countries." }),
+  yn("facts.needs_sponsorship", "Need visa sponsorship?", G_AUTH, { gate: true, default: "no" }),
 
-  sel("facts.how_did_you_hear", "How did you hear about the job? (default answer)", G_FORM, HOW_HEARD, { default: "LinkedIn", allowOther: true, otherPattern: ORG_RE }),
-  yn("facts.previously_worked_here", "Previously worked for the company? (default answer)", G_FORM, { default: "no", help: "We answer No unless the company is in your work history." }),
-  yn("facts.has_referral", "Were you referred by an employee? (default answer)", G_FORM, { default: "no" }),
-  yn("facts.background_check", "Do you consent to a background check?", G_FORM, { default: "yes" }),
-  yn("facts.non_compete", "Are you bound by a non-compete agreement?", G_FORM, { default: "no" }),
+  sel("facts.how_did_you_hear", "How did you hear about the job?", G_FORM, HOW_HEARD, { default: "LinkedIn" }),
+  yn("facts.previously_worked_here", "Worked at the company before?", G_FORM, { default: "no", help: "We answer No unless it is in your work history." }),
+  yn("facts.has_referral", "Referred by an employee?", G_FORM, { default: "no" }),
+  yn("facts.background_check", "Consent to a background check?", G_FORM, { default: "yes" }),
+  yn("facts.non_compete", "Bound by a non-compete?", G_FORM, { default: "no" }),
 
   sel("facts.disability", "Disability", G_EEO, DISABILITY, { default: "decline" }),
   sel("facts.veteran", "Veteran status", G_EEO, VETERAN, { default: "decline" }),
@@ -180,26 +223,71 @@ export const SCHEMA_BY_KEY = new Map(QUESTIONS.map((x) => [x.key, x]));
 const CONTROL_RE = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f\u200b-\u200f\u2028\u2029\u202a-\u202e\u2066-\u2069\ufeff]/g;
 const ANGLE_RE = /[<>]/;
 export const MAX_FREE_LEN = 2000;
-export const PREFS_KEYS = new Set(["titles", "locations", "min_score", "blocked_companies", "current_employer"]);
+export const PREFS_KEYS = new Set(["titles", "locations", "min_score", "match_level", "blocked_companies", "current_employer"]);
 
 /** Strip invisible / control characters, collapse spaces. */
 export function cleanText(v) {
   return String(v ?? "").normalize("NFC").replace(CONTROL_RE, "").replace(/[ \t]+/g, " ").trim();
 }
 
-/** Indian mobile -> '+91 98765 43210', or null. Accepts +91 / 91 / 0 prefixes, spaces, dashes, brackets. */
+const formatPhone = (cc, d) => (cc === "91" ? `+91 ${d.slice(0, 5)} ${d.slice(5)}` : `+${cc} ${d}`);
+/** '+<code>...' -> { cc, digits } (the longest listed code that fits), or null. */
+function splitCode(d) {
+  if (!d.startsWith("+")) return null;
+  const rest = d.slice(1);
+  const hit = PHONE_CODES.filter((c) => rest.startsWith(c.cc)).sort((a, b) => b.cc.length - a.cc.length)
+    .find((c) => c.re.test(rest.slice(c.cc.length).replace(/^0/, ""))) || PHONE_CODES.find((c) => rest.startsWith(c.cc));
+  return hit ? { cc: hit.cc, digits: rest.slice(hit.cc.length).replace(/^0/, "") } : null;
+}
+/**
+ * Mobile -> '+91 98765 43210' (India) / '+44 7911123456' (other listed codes), or null.
+ * Accepts '+<code> number', and for India also 91 / 0 prefixes; spaces, dashes and brackets are ignored.
+ */
 export function normalisePhone(v) {
   let d = String(v ?? "").replace(/[\s\-().]/g, "");
-  if (d.startsWith("+91")) d = d.slice(3);
-  else if (/^91\d{10}$/.test(d)) d = d.slice(2);
+  const split = splitCode(d);
+  if (split) {
+    const c = PHONE_CODES.find((x) => x.cc === split.cc);
+    return c.re.test(split.digits) ? formatPhone(c.cc, split.digits) : null;
+  }
+  if (d.startsWith("+")) return null;
+  if (/^91\d{10}$/.test(d)) d = d.slice(2);
   else if (/^0\d{10}$/.test(d)) d = d.slice(1);
   if (!/^[6-9]\d{9}$/.test(d)) return null;
-  return `+91 ${d.slice(0, 5)} ${d.slice(5)}`;
+  return formatPhone("91", d);
+}
+/** Stored phone -> { cc, digits } for the code dropdown + digits box (India when unknown). */
+export function splitPhone(v) {
+  const d = String(v ?? "").replace(/[\s\-().]/g, "");
+  const split = splitCode(d);
+  if (split) return split;
+  const n = normalisePhone(d);
+  return n ? { cc: "91", digits: n.replace(/\D/g, "").slice(2) } : { cc: "91", digits: d.replace(/\D/g, "") };
 }
 
 function matchOption(options, raw) {
   const v = String(raw).trim().toLowerCase();
   return options.find((op) => op.value.toLowerCase() === v || op.label.toLowerCase() === v) || null;
+}
+
+const squash = (t) => String(t ?? "").toLowerCase().replace(/[^a-z0-9+#]+/g, " ").trim();
+/**
+ * A resume-parsed value -> the closest option ({value,label}) or null: exact value / label, then the same words,
+ * then the longest option the text contains ('Senior Backend Engineer II' -> 'Backend Engineer'), then the
+ * shortest option that contains the text. Used to map parsed values into the setup dropdowns for confirmation.
+ */
+export function closestOption(options, raw) {
+  const t = squash(raw);
+  if (!t) return null;
+  const list = options || [];
+  const hit = matchOption(list, String(raw)) || list.find((op) => squash(op.value) === t || squash(op.label) === t);
+  if (hit) return hit;
+  const within = list.filter((op) => squash(op.label).length >= 3 && ` ${t} `.includes(` ${squash(op.label)} `))
+    .sort((a, b) => squash(b.label).length - squash(a.label).length);
+  if (within.length) return within[0];
+  if (t.length < 3) return null;
+  return list.filter((op) => ` ${squash(op.label)} `.includes(` ${t} `))// the generic option first ('MBA / PGDM' before 'MBA (HR)'), then the shortest
+    .sort((a, b) => (a.label.includes("(") - b.label.includes("(")) || a.label.length - b.label.length)[0] || null;
 }
 
 function ageOn(iso, today) {
@@ -269,7 +357,7 @@ export function checkAnswer(question, raw, { today = new Date() } = {}) {
     default: {
       if (qq.key === "fields.phone") {
         const p = normalisePhone(v);
-        return p ? { ok: true, value: p } : { ok: false, message: "Enter an Indian mobile number: +91 and 10 digits starting 6–9." };
+        return p ? { ok: true, value: p } : { ok: false, message: "Pick the country code, then type the mobile number (digits only)." };
       }
       // "-", "n/a" ... typed for something the user does not have: treated as empty (an optional field passes, a required one says "Required.")
       if (PLACEHOLDER_RE.test(v)) return { ok: true, value: "" };
@@ -301,6 +389,28 @@ export function isRequired(question, answers = {}) {
     return String(answers[question.requiredIf.key] ?? "").toLowerCase() === String(question.requiredIf.equals).toLowerCase();
   }
   return !!question.required;
+}
+
+/**
+ * Required answers a save leaves blank: every required question in a group the save touches (the Your answers
+ * step saves one group per Continue) and any question whose requiredIf a saved key switches on.
+ * Role-step questions (step: "role") are saved on their own and are checked by themselves.
+ * `keys`: the standard keys in the request; `merged`: the stored answers with the request applied.
+ * -> { key: "Required." }
+ */
+export function missingRequired(keys = [], merged = {}) {
+  const sent = keys.map((k) => SCHEMA_BY_KEY.get(k)).filter(Boolean);
+  const groups = new Set(sent.filter((x) => x.step !== "role").map((x) => x.group));
+  const out = {};
+  for (const question of QUESTIONS) {
+    const inScope = sent.includes(question)
+      || (question.step !== "role" && groups.has(question.group))
+      || (question.requiredIf && keys.includes(question.requiredIf.key));
+    if (!inScope || !isRequired(question, merged)) continue;
+    const v = merged[question.key];
+    if (v === undefined || v === null || String(v).trim() === "") out[question.key] = "Required.";
+  }
+  return out;
 }
 
 /** Validate a whole setup form -> { values: {key: canonical}, errors: {key: message} }. */
@@ -346,6 +456,12 @@ export function validatePrefsInput(prefs = {}, { saved } = {}) {
     out[field] = vals;
   };
   pick("titles", TITLE_OPTIONS, MAX_TITLES, "job title");
+  // match level: missing -> the saved one (a save that does not send it keeps it), else Low
+  const rawLevel = prefs.match_level !== undefined ? prefs.match_level : saved && typeof saved === "object" ? saved.match_level : undefined;
+  if (rawLevel === undefined || rawLevel === null || rawLevel === "") out.match_level = MATCH_LEVEL_DEFAULT;
+  else if (matchLevel(rawLevel)) out.match_level = matchLevel(rawLevel);
+  else if (prefs.match_level === undefined) out.match_level = MATCH_LEVEL_DEFAULT;   // an unreadable saved value
+  else errors.match_level = "Choose Low, Medium or High.";
   pick("locations", LOCATION_OPTIONS, MAX_LOCATIONS, "location");
   const legacy = saved && saved.min_score !== undefined && saved.min_score !== null && Number(out.min_score) === Number(saved.min_score);
   // missing (older saved prefs never had one) -> Balanced; an old slider value sent back unchanged -> nearest level

@@ -7,7 +7,7 @@
  * Learned answers (from needs-you) use keys `q.<sha1(normalised label)[:16]>`.
  */
 import crypto from "node:crypto";
-import { QUESTIONS as SCHEMA, checkAnswer, cleanText, optionsOf, MAX_FREE_LEN, isRequired, NOTICE_DAYS, GENDERS, COUNTRIES } from "./setupOptions.js";
+import { QUESTIONS as SCHEMA, checkAnswer, cleanText, optionsOf, MAX_FREE_LEN, isRequired, missingRequired, NOTICE_DAYS, GENDERS, COUNTRIES } from "./setupOptions.js";
 import { checkKind, cleanMeta, inferFromLabel } from "./answerTypes.js";
 
 export const QUESTIONS = SCHEMA;
@@ -37,6 +37,8 @@ export function isValidKey(key) {
 export function publicQuestions() {
   return QUESTIONS.map((q) => (q.options ? { ...q, options: optionsOf(q) } : { ...q }));
 }
+
+export { missingRequired };
 
 /** True when this standard question is required, given the user's other answers. */
 export function isRequiredKey(key, answers = {}) {
@@ -72,7 +74,9 @@ export function validateAnswer(key, value, meta = null) {
     }
     const m = cleanMeta(meta) || {};
     const kind = m.kind || "text";
-    const r = checkKind(kind, value, { ...m, allowOther: m.allowOther === true || (m.options && m.options.length > 0 && m.allowOther !== false && kind === "select") });
+    // a question asked with the site's own options takes one of them; typed text only where the dropdown was
+    // inferred from the label (allowOther stored true)
+    const r = checkKind(kind, value, { ...m, allowOther: m.allowOther === true });
     if (!r.ok) return { ok: false, message: `${m.label || "Answer"}: ${r.message}` };
     if (r.value.length > MAX_FREE_LEN) return { ok: false, message: `${key}: answer is too long.` };
     return { ok: true, value: r.value || null };

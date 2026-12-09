@@ -26,6 +26,14 @@ export function fieldError(field, raw) {
         const r = checkAnswer(std, v)
         return r.ok ? null : r.message
     }
+    // a choice must be one of the site's own options (radio / Yes-No included); numbers must be numbers
+    const opts = field.options || []
+    if (['select', 'radio', 'yesno'].includes(field.type) && opts.length && !field.allow_other
+        && !opts.some((o) => String(o.value).trim().toLowerCase() === v.toLowerCase())) return 'Choose one of the options.'
+    if (field.type === 'multiselect' && opts.length) {
+        const bad = v.split(',').map((x) => x.trim()).filter(Boolean).find((x) => !opts.some((o) => String(o.value).trim().toLowerCase() === x.toLowerCase()))
+        if (bad) return 'Choose from the options.'
+    }
     const kind = field.type === 'radio' ? 'select' : field.type
     const r = checkKind(kind, v, {
         min: field.min ?? undefined, max: field.max ?? undefined, options: field.options || [], allowOther: !!field.allow_other,
@@ -169,11 +177,13 @@ export default function NeedsYouPage() {
                 {cur.list.map((f) => {
                     const id = `ny-f-${f.id}`
                     const err = answers[f.id] !== undefined && (tried[k] || String(answers[f.id] ?? '').length > 0) ? errorOf(f) : null
+                    const blankRequired = tried[k] && f.required && !String(answers[f.id] ?? '').trim()
                     return (
                         <div key={f.id} className="aa-field ny-field">
-                            <label id={`${id}-l`} htmlFor={id} className="field-label ny-label">{f.label}</label>
+                            <label id={`${id}-l`} htmlFor={id} className="field-label ny-label">{f.label}{f.required && <span className="aa-req" aria-hidden> *</span>}</label>
                             <Control field={f} value={answers[f.id]} error={err} onChange={(v) => setAnswers((a) => ({ ...a, [f.id]: v }))} />
                             <FieldError id={`${id}-e`} msg={err} />
+                            {blankRequired && !err && <div className="field-hint">The site needs this. Answer it, or we retry the job without it later.</div>}
                             {f.jobs?.length > 0 && (
                                 <div className="field-hint ny-from">
                                     {f.jobs.slice(0, 2).map((j) => [j.company, j.title].filter(Boolean).join(' · ')).join('; ')}
@@ -183,6 +193,7 @@ export default function NeedsYouPage() {
                             <div id={`${id}-h`} className="field-hint">
                                 {(f.job_count || f.count) > 1 ? `Used for ${f.job_count || f.count} jobs` : 'Used for 1 job'}
                                 {f.help ? `. ${f.help}` : ''}
+                                {f.note ? `. ${f.note}` : ''}
                             </div>
                         </div>
                     )

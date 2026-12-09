@@ -88,6 +88,7 @@ const YES_NO_OPTS = [{ value: "Yes", label: "Yes" }, { value: "No", label: "No" 
 
 /** The control the worker saw on the real form (payload.input_type), or null to fall back to the heuristics. */
 const FINE_KINDS = ["email", "tel", "url", "number", "date"];
+const PAYLOAD_TYPES = ["text", "number", "select", "radio", "checkbox", "date", "textarea", "email", "tel", "url"];
 function controlFromInputType(inputType, options, kind = null) {
   const opts = options.map((o) => ({ value: optValue(o), label: optLabel(o) }));
   // the worker's DOM kind (input type=email|tel|url|number|date) wins over a plain text control
@@ -96,13 +97,17 @@ function controlFromInputType(inputType, options, kind = null) {
     case "multiselect":
       return opts.length ? { type: "multiselect", options: opts } : null;
     case "checkbox":
-      return opts.length ? { type: "multiselect", options: opts } : { type: "yesno", options: YES_NO_OPTS };   // one tick box = yes / no
+      // one tick box, or a Yes / No pair drawn as tick boxes = one Yes / No choice (radio), never two checkboxes
+      if (!opts.length || isYesNoSet(opts)) return { type: "yesno", options: opts.length ? opts : YES_NO_OPTS };
+      return { type: "multiselect", options: opts };
     case "radio":
       return opts.length ? { type: isYesNoSet(opts) ? "yesno" : "radio", options: opts } : null;
     case "select":
       return opts.length ? { type: isYesNoSet(opts) ? "yesno" : "select", options: opts } : null;
     case "textarea":
     case "text":
+      // the site gave choices for a text-looking field: still only those choices
+      return opts.length ? { type: isYesNoSet(opts) ? "yesno" : "select", options: opts } : { type: inputType, options: [] };
     case "date":
     case "number":
       return { type: inputType, options: [] };
@@ -174,8 +179,12 @@ export function buildForm(items, tasks = new Map(), answers = {}) {
       if (!f) {
         if (fields.size >= MAX_FIELDS) continue;
         const std = stdQuestion(key);
-        const inputType = typeof p.input_type === "string" && !part ? p.input_type : null;
-        const kindIn = typeof p.kind === "string" && !part ? p.kind : null;
+        // the bot's payload names the site's control: `type` (text|number|select|radio|checkbox|date|textarea|email|
+        // tel|url) and `options`; older payloads carry input_type / kind instead
+        const typeIn = typeof p.type === "string" ? p.type.toLowerCase() : null;
+        const fine = FINE_KINDS.includes(typeIn) && typeIn !== "number" && typeIn !== "date";
+        const inputType = part ? null : typeof p.input_type === "string" ? p.input_type : PAYLOAD_TYPES.includes(typeIn) ? (fine ? "text" : typeIn) : null;
+        const kindIn = part ? null : typeof p.kind === "string" ? p.kind : fine ? typeIn : null;
         const ctl = controlFor(key, label, part ? [] : opts, inputType, kindIn);
         const num = (v) => (v === null || v === undefined || v === "" || !Number.isFinite(Number(v)) ? null : Number(v));
         f = {
@@ -187,6 +196,7 @@ export function buildForm(items, tasks = new Map(), answers = {}) {
           help: (std && std.help) || null,
           value: answers[key] ?? null,
           suggestion: p.suggestion ?? null,
+          note: clip(p.note, 300) || null,
           max_length: ctl.type === "textarea" ? TEXTAREA_MAX : TEXT_MAX,
           min: ctl.min ?? (ctl.type === "number" ? num(p.min) ?? 0 : null),
           max: ctl.max ?? (ctl.type === "number" ? num(p.max) : null),

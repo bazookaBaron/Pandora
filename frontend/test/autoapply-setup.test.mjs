@@ -5,6 +5,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   QUESTIONS, checkAnswer, validateSetupAnswers, validatePrefsInput, validateProfileDraft, normalisePhone, scoreLevel, SCHEMA_BY_KEY,
+  splitPhone, matchLevelOf, missingRequired, closestOption, DEGREES,
 } from "../lib/autoapply/setupOptions.js";
 import { validateAnswer } from "../lib/autoapply/questions.js";
 
@@ -25,9 +26,14 @@ test("setup: keys the worker reads are all asked (profile_build.py)", () => {
   for (const q of QUESTIONS.filter((x) => x.gate)) assert.ok(q.required || q.requiredIf, q.key);
 });
 
-test("setup: phone is normalised to +91, other numbers rejected", () => {
-  for (const raw of ["9876543210", "+91 98765-43210", "09876543210", "919876543210"]) assert.equal(normalisePhone(raw), "+91 98765 43210", raw);
-  for (const raw of ["12345", "+1 415 555 0100", "5876543210"]) assert.equal(checkAnswer(Q("fields.phone"), raw).ok, false, raw);
+test("setup: phone is a listed country code + digits; India keeps +91 98765 43210", () => {
+  for (const raw of ["9876543210", "+91 98765-43210", "09876543210", "919876543210", "+91 9876543210"]) assert.equal(normalisePhone(raw), "+91 98765 43210", raw);
+  assert.equal(normalisePhone("+1 (415) 555-0100"), "+1 4155550100");
+  assert.equal(normalisePhone("+44 07911 123456"), "+44 7911123456");
+  assert.equal(normalisePhone("+971 50 123 4567"), "+971 501234567");
+  for (const raw of ["12345", "5876543210", "+44 123", "+999 1234567890", "+91 5876543210"]) assert.equal(checkAnswer(Q("fields.phone"), raw).ok, false, raw);
+  assert.deepEqual(splitPhone("+91 98765 43210"), { cc: "91", digits: "9876543210" });
+  assert.deepEqual(splitPhone("+44 7911123456"), { cc: "44", digits: "7911123456" });
 });
 
 test("setup: urls, pin, names, dates", () => {
@@ -107,10 +113,13 @@ test("setup: typed Other values are accepted for allowOther dropdowns under vali
   assert.deepEqual(checkAnswer(Q("fields.city"), "bengaluru"), { ok: true, value: "Bengaluru" });
   assert.equal(checkAnswer(Q("fields.city"), "<b>x</b>").ok, false);
   assert.equal(checkAnswer(Q("fields.city"), "City123!!").ok, false);
-  assert.equal(checkAnswer(Q("fields.degree"), "B.Voc (Animation)").ok, true);
-  assert.equal(checkAnswer(Q("fields.degree"), "x").ok, false);
-  assert.equal(checkAnswer(Q("facts.education_branch"), "Marine Engineering").ok, true);
-  assert.equal(checkAnswer(Q("facts.how_did_you_hear"), "College placement cell").ok, true);
+  // degree, branch, how-heard and current title: dropdown only (each list has its own "Other" choice)
+  assert.equal(checkAnswer(Q("fields.degree"), "B.Voc (Animation)").ok, false);
+  assert.deepEqual(checkAnswer(Q("fields.degree"), "other"), { ok: true, value: "Other" });
+  assert.equal(checkAnswer(Q("facts.education_branch"), "Marine Engineering").ok, false);
+  assert.equal(checkAnswer(Q("facts.how_did_you_hear"), "College placement cell").ok, false);
+  assert.equal(checkAnswer(Q("fields.current_title"), "Chief Vibes Officer").ok, false);
+  assert.deepEqual(checkAnswer(Q("fields.current_title"), "backend engineer"), { ok: true, value: "Backend Engineer" });
   // dropdowns without Other stay strict
   assert.equal(checkAnswer(Q("facts.notice_period_days"), "Whenever").ok, false);
   assert.equal(checkAnswer(Q("facts.gender"), "Whenever").ok, false);
@@ -127,6 +136,32 @@ test("setup: CTC has a 150+ LPA choice that validates", () => {
   assert.equal(checkAnswer(Q("facts.expected_ctc_lpa"), "151").ok, false);
 });
 
+test("prefs: match_level low|medium|high, default Low, kept when not sent, legacy words mapped", () => {
+  const base = { titles: ["Software Engineer"], locations: ["Pune"] };
+  assert.equal(validatePrefsInput(base).prefs.match_level, "low");
+  assert.equal(validatePrefsInput({ ...base, match_level: "High" }).prefs.match_level, "high");
+  assert.equal(validatePrefsInput(base, { saved: { match_level: "medium" } }).prefs.match_level, "medium");
+  assert.equal(validatePrefsInput({ ...base, match_level: "broad" }).prefs.match_level, "high");
+  assert.equal(validatePrefsInput({ ...base, match_level: "strict" }).prefs.match_level, "low");
+  assert.equal(validatePrefsInput(base, { saved: { match_level: "???" } }).prefs.match_level, "low");
+  assert.ok(validatePrefsInput({ ...base, match_level: "max" }).errors.match_level);
+  assert.equal(matchLevelOf({}), "low");
+});
+
+test("setup: required answers of the groups a save touches", () => {
+  assert.deepEqual(missingRequired(["fields.city"], { "fields.city": "Pune" }), { "fields.phone": "Required.", "fields.state": "Required.", "fields.country": "Required." });
+  assert.deepEqual(missingRequired(["facts.total_experience_years"], { "facts.total_experience_years": "3" }), {}, "the Role step saves it alone");
+  assert.deepEqual(Object.keys(missingRequired(["facts.currently_employed"], { "facts.currently_employed": "no" })).includes("fields.current_company"), false);
+  // labels carry no "(optional)" / "(default answer)" clutter
+  assert.ok(QUESTIONS.every((q) => !/\((optional|default answer)\)/i.test(q.label)), "clean labels");
+});
+
+test("setup: resume values map to the closest dropdown option", () => {
+  assert.equal(closestOption(SCHEMA_BY_KEY.get("fields.current_title").options, "Senior Backend Engineer II").value, "Backend Engineer");
+  assert.equal(closestOption(DEGREES.map((d) => ({ value: d, label: d })), "MBA").value, "MBA / PGDM");
+  assert.equal(closestOption(DEGREES.map((d) => ({ value: d, label: d })), "Underwater basket weaving"), null);
+});
+
 test("prefs: unknown keys rejected unless already saved; whitelist output", () => {
   const base = { titles: ["Software Engineer"], locations: ["Pune"], min_score: 20 };
   const r = validatePrefsInput({ ...base, evil: { $ne: 1 }, admin: true });
@@ -135,7 +170,7 @@ test("prefs: unknown keys rejected unless already saved; whitelist output", () =
   const saved = validatePrefsInput({ ...base, legacy_key: 1 }, { saved: { legacy_key: 2 } });
   assert.equal(saved.errors.legacy_key, undefined);
   assert.equal("legacy_key" in saved.prefs, false, "dropped quietly");
-  assert.deepEqual(Object.keys(validatePrefsInput({ ...base, blocked_companies: ["X"], current_employer: "Y" }).prefs).sort(), ["blocked_companies", "current_employer", "locations", "min_score", "titles"]);
+  assert.deepEqual(Object.keys(validatePrefsInput({ ...base, blocked_companies: ["X"], current_employer: "Y" }).prefs).sort(), ["blocked_companies", "current_employer", "locations", "match_level", "min_score", "titles"]);
 });
 
 test("resume draft: month/year dates, end >= start, Present, degree, year, skills, languages, unknown keys, < > stripped", () => {

@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { supabase } from '../../lib/supabase'
 import { goalsKeyFor, writeFlag } from './storage'
-import { ROLE_SUGGESTIONS } from '../../lib/roleSuggestions'
+import { CURRENT_TITLE_OPTIONS, EXPERIENCE_YEARS } from '../../../lib/autoapply/setupOptions.js'
 import './firstrun.css'
 import { lockScroll, unlockScroll } from '../../lib/scrollLock'
 
@@ -15,7 +15,8 @@ const GOALS = [
 ]
 
 const STEPS = ['About you', 'What you want', 'Done']
-const YOE_OPTIONS = Array.from({ length: 31 }, (_, n) => ({ value: String(n), label: n === 0 ? 'Fresher (0)' : n === 30 ? '30+ years' : n === 1 ? '1 year' : `${n} years` }))
+// the same dropdowns as Auto Apply setup: whole years 0-30+, roles from the list
+const YOE_OPTIONS = EXPERIENCE_YEARS
 // same limits as the DB CHECK constraints (sql/59_aa_inputs.sql)
 function textErr(v, label) {
     const t = v.trim()
@@ -44,7 +45,6 @@ export default function QuickSetup({ uid, onFinish }) {
     const cardRef = useRef(null)
     const headRef = useRef(null)
     const titleId = useId()
-    const listId = useId()
 
     useEffect(() => {
         const opener = document.activeElement
@@ -71,7 +71,7 @@ export default function QuickSetup({ uid, onFinish }) {
     async function saveProfile() {
         const pos = position.trim().slice(0, 120)
         const co = company.trim().slice(0, 120)
-        const y = yoe === '' ? null : Math.max(0, Math.min(60, Math.round(Number(yoe))))
+        const y = YOE_OPTIONS.some((o) => o.value === yoe) ? Number(yoe) : null
         if (!pos && !co && (y == null || !Number.isFinite(y))) return
         setSaving(true)
         setSaveErr('')
@@ -96,9 +96,9 @@ export default function QuickSetup({ uid, onFinish }) {
         }
     }
 
-    const posErr = textErr(position, 'role')
+    const posErr = position && !CURRENT_TITLE_OPTIONS.some((o) => o.value === position) ? 'Pick a role from the list.' : ''
     const coErr = textErr(company, 'company')
-    const yoeErr = yoe !== '' && !(Number.isInteger(Number(yoe)) && Number(yoe) >= 0 && Number(yoe) <= 60) ? 'Pick 0 to 30.' : ''
+    const yoeErr = yoe !== '' && !YOE_OPTIONS.some((o) => o.value === yoe) ? 'Pick from the list.' : ''
     const [tried, setTried] = useState(false)
 
     async function next() {
@@ -131,9 +131,10 @@ export default function QuickSetup({ uid, onFinish }) {
                         <p className="fr-sub">Helps with referrals and job matches. All optional.</p>
                         <label className="fr-field">
                             <span>Current role</span>
-                            <input className="fr-input" list={listId} value={position} maxLength={120} placeholder="Search or type, e.g. Business Analyst"
-                                aria-invalid={!!(tried && posErr)} onChange={(e) => setPosition(e.target.value)} autoComplete="off" />
-                            <datalist id={listId}>{ROLE_SUGGESTIONS.map((r) => <option key={r} value={r} />)}</datalist>
+                            <select className="fr-input" value={position} aria-invalid={!!(tried && posErr)} onChange={(e) => setPosition(e.target.value)}>
+                                <option value="">Choose…</option>
+                                {CURRENT_TITLE_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                            </select>
                             {tried && posErr && <em className="fr-err" role="alert">{posErr}</em>}
                         </label>
                         <div className="fr-row">
@@ -146,7 +147,7 @@ export default function QuickSetup({ uid, onFinish }) {
                                 {tried && yoeErr && <em className="fr-err" role="alert">{yoeErr}</em>}
                             </label>
                             <label className="fr-field">
-                                <span>Company <em>(optional)</em></span>
+                                <span>Company</span>
                                 <input className="fr-input" value={company} maxLength={120} placeholder="Where you work"
                                     aria-invalid={!!(tried && coErr)} onChange={(e) => setCompany(e.target.value)} autoComplete="organization" />
                                 {tried && coErr && <em className="fr-err" role="alert">{coErr}</em>}

@@ -12,13 +12,13 @@ import NotifyButton from './NotifyButton'
 import { toast } from '../../lib/toast'
 import { ROLE_SUGGESTIONS } from '../../lib/roleSuggestions'
 import {
-    ANYWHERE_IN_INDIA, DEGREES, EMAIL_RE, GRAD_YEARS, GROUPS, LANGUAGES, LOCATION_OPTIONS, MAX_LOCATIONS, MAX_SKILLS, MAX_TITLES,
-    PROFILE_KEYS, SCHEMA_BY_KEY, SCHOOLS, SKILLS, TITLE_OPTIONS,
-    checkAnswer, isRequired, normalisePhone, validateProfileDraft, validateSetupAnswers,
+    ANYWHERE_IN_INDIA, DEGREES, EMAIL_RE, EXPERIENCE_YEARS, GRAD_YEARS, GROUPS, LANGUAGES, LOCATION_OPTIONS, MATCH_LEVELS, MAX_LOCATIONS, MAX_SKILLS, MAX_TITLES,
+    PHONE_CODES, PROFILE_KEYS, SCHEMA_BY_KEY, SCHOOLS, SKILLS, TITLE_OPTIONS,
+    checkAnswer, closestOption, isRequired, matchLevelOf, optionsOf, splitPhone, validateProfileDraft, validateSetupAnswers,
 } from '../../../lib/autoapply/setupOptions.js'
 import { CompanyCombo, FieldError, ListCombo, MonthYearInput, SearchSelect, SelectWithOther, SkillChips, validateOrgName } from './inputs'
 
-// Setup = one Stepper, 5 screens: Role & experience -> Location -> Resume -> Common questions -> Review.
+// Setup = one Stepper, 5 screens: Role -> Location -> Resume -> Your answers -> Finish.
 // Every Continue saves to the server (PUT /profile, /answers), so progress survives leaving; the step id is
 // also remembered on this device (ui.jsx readSetupStep) for the "Continue setup" button on the Auto Apply home.
 
@@ -133,9 +133,10 @@ function DraftField({ k, value, onChange, errors }) {
     if (Array.isArray(value) && value.every((v) => typeof v !== 'object' || v === null)) {
         return (
             <div className={`aa-field${err ? ' is-invalid' : ''}`}>
-                <label className="field-label" htmlFor={id}>{labelize(k)} <span className="aa-faint">(one per line)</span></label>
-                <textarea id={id} className="input-field" rows={3} maxLength={4000} value={value.join('\n')} aria-invalid={!!err} aria-describedby={err ? `${id}-err` : undefined}
+                <label className="field-label" htmlFor={id}>{labelize(k)}</label>
+                <textarea id={id} className="input-field" rows={3} maxLength={4000} value={value.join('\n')} aria-invalid={!!err} aria-describedby={`${id}-hint${err ? ` ${id}-err` : ''}`}
                     onChange={(e) => onChange(e.target.value.split('\n').map((s) => s.trim().slice(0, 500)).filter(Boolean))} />
+                <div id={`${id}-hint`} className="field-hint">One per line.</div>
                 <FieldError id={`${id}-err`} msg={err} />
             </div>
         )
@@ -159,12 +160,33 @@ function DraftField({ k, value, onChange, errors }) {
             </fieldset>
         )
     }
-    if (value && typeof value === 'object') return null
+    return null   // single values are confirmed in ReadValues and their setup dropdowns, not typed here
+}
+
+// Single values the parser read, and the setup control each one fills (confirmed there, in its dropdown).
+const READ_AS = {
+    name: 'Name', first_name: 'First name', last_name: 'Last name', phone: 'Mobile number', city: 'City', location: 'City',
+    state: 'State', country: 'Country', linkedin: 'LinkedIn URL', github: 'GitHub or portfolio URL', website: 'Website',
+    total_experience_years: 'Total experience', current_title: 'Current job title', current_company: 'Current employer', headline: 'Headline',
+}
+const isScalar = (v) => v !== null && v !== undefined && typeof v !== 'object' && String(v).trim() !== ''
+
+/** What the resume gave us, read-only: each value is mapped into its dropdown in Role / Your answers, where you confirm it. */
+function ReadValues({ draft }) {
+    const rows = Object.entries(draft || {}).filter(([k, v]) => !HIDDEN_DRAFT_KEYS.has(k) && isScalar(v) && k !== 'summary' && k !== 'email')
+    if (!rows.length) return null
     return (
-        <div className={`aa-field${err ? ' is-invalid' : ''}`}>
-            <label className="field-label" htmlFor={id}>{labelize(k)}</label>
-            <input id={id} className="input-field" value={value ?? ''} maxLength={k === 'summary' ? 1200 : TEXT_MAX} aria-invalid={!!err} aria-describedby={err ? `${id}-err` : undefined} onChange={(e) => onChange(e.target.value)} />
-            <FieldError id={`${id}-err`} msg={err} />
+        <div className="aa-field">
+            <span className="field-label">We read</span>
+            <dl className="aa-readlist">
+                {rows.map(([k, v]) => (
+                    <div key={k}>
+                        <dt>{READ_AS[k] || labelize(k)}</dt>
+                        <dd>{String(v).slice(0, 120)}</dd>
+                    </div>
+                ))}
+            </dl>
+            <div className="field-hint">We put these into your answers. You confirm each one there.</div>
         </div>
     )
 }
@@ -233,9 +255,32 @@ function MultiPick({ id, value, onChange, options, max, joiner = ', ', described
     )
 }
 
-function AnswerInput({ q, value, onChange, onBlur, error }) {
+/** Mobile number: country-code dropdown + digits only. Value: '+<code> <digits>' ('' while no digits), normalised on save. */
+function PhoneInput({ id, value, onChange, onBlur, invalid, describedBy, required }) {
+    const parts = splitPhone(value)
+    const [cc, setCc] = useState(parts.cc)
+    useEffect(() => { if (value) setCc(splitPhone(value).cc) }, [value])
+    const digits = value ? parts.digits : ''
+    const emit = (code, d) => onChange(d ? `+${code} ${d}` : '')
+    const code = PHONE_CODES.find((c) => c.cc === cc) || PHONE_CODES[0]
+    return (
+        <div className="aa-phone">
+            <select className="input-field provider-select" aria-label="Country code" value={cc}
+                onChange={(e) => { setCc(e.target.value); emit(e.target.value, digits); onBlur() }}>
+                {PHONE_CODES.map((c) => <option key={c.cc} value={c.cc}>{c.label}</option>)}
+            </select>
+            <input id={id} className="input-field" type="tel" inputMode="numeric" autoComplete="tel-national" value={digits}
+                maxLength={11} placeholder={code.cc === '91' ? '98765 43210' : 'Digits only'}
+                onChange={(e) => emit(cc, e.target.value.replace(/\D/g, '').replace(/^0/, '').slice(0, 11))} onBlur={onBlur}
+                aria-required={required} aria-invalid={invalid} aria-describedby={describedBy} />
+        </div>
+    )
+}
+
+function AnswerInput({ q, value, values, onChange, onBlur, error }) {
     const id = `ans-${q.key}`
-    const req = isRequired(q, {}) || !!q.requiredIf
+    // a conditional question (requiredIf) shows * only while it is switched on
+    const req = isRequired(q, values || {})
     const describedBy = [q.help && `${id}-help`, error && `${id}-err`].filter(Boolean).join(' ') || undefined
     const options = q.options || []
     let input
@@ -265,24 +310,21 @@ function AnswerInput({ q, value, onChange, onBlur, error }) {
         input = <ListCombo id={id} value={value ?? ''} onChange={onChange} onBlur={onBlur} options={SCHOOLS} maxLength={q.max || 120} placeholder="Search or type your college" invalid={!!error} describedBy={describedBy} />
     } else if (q.suggest === 'companies') {
         input = <CompanyCombo id={id} value={value ?? ''} onChange={onChange} onBlur={onBlur} maxLength={q.max || 80} invalid={!!error} describedBy={describedBy} />
-    } else if (q.suggest === 'titles') {
-        input = <ListCombo id={id} value={value ?? ''} onChange={onChange} onBlur={onBlur} options={ROLE_SUGGESTIONS} maxLength={q.max || 80} placeholder="Search or type your job title" invalid={!!error} describedBy={describedBy} />
+    } else if (q.widget === 'phone') {
+        input = <PhoneInput id={id} value={value ?? ''} onChange={onChange} onBlur={onBlur} required={req} invalid={!!error} describedBy={describedBy} />
     } else {
-        const isPhone = q.key === 'fields.phone'
         const isUrl = /linkedin|github|website/.test(q.key)
         input = (
-            <>
-                <input id={id} className="input-field" value={value ?? ''} onChange={(e) => onChange(e.target.value)}
-                    onBlur={() => {
-                        if (isPhone) { const p = normalisePhone(value); if (p) onChange(p) }
-                        else if (isUrl && value) { const r = checkAnswer(q, value); if (r.ok && r.value !== value) onChange(r.value) }
-                        onBlur()
-                    }}
-                    type={isPhone ? 'tel' : 'text'} inputMode={isPhone ? 'tel' : q.inputMode || undefined}
-                    autoComplete={isPhone ? 'tel' : q.key === 'fields.first_name' ? 'given-name' : q.key === 'fields.last_name' ? 'family-name' : q.key === 'fields.postal_code' ? 'postal-code' : q.key === 'fields.address_line1' ? 'address-line1' : 'off'}
-                    maxLength={isPhone ? 20 : q.max || TEXT_MAX} placeholder={q.placeholder}
-                    aria-required={req} aria-invalid={!!error} aria-describedby={describedBy} />
-            </>
+            <input id={id} className="input-field" value={value ?? ''}
+                onChange={(e) => onChange(q.digits ? e.target.value.replace(/\D/g, '') : e.target.value)}
+                onBlur={() => {
+                    if (isUrl && value) { const r = checkAnswer(q, value); if (r.ok && r.value !== value) onChange(r.value) }
+                    onBlur()
+                }}
+                type={isUrl ? 'url' : 'text'} inputMode={isUrl ? 'url' : q.inputMode || undefined}
+                autoComplete={q.key === 'fields.first_name' ? 'given-name' : q.key === 'fields.last_name' ? 'family-name' : q.key === 'fields.postal_code' ? 'postal-code' : q.key === 'fields.address_line1' ? 'address-line1' : 'off'}
+                maxLength={q.max || TEXT_MAX} placeholder={q.placeholder}
+                aria-required={req} aria-invalid={!!error} aria-describedby={describedBy} />
         )
     }
     return (
@@ -300,15 +342,23 @@ function AnswerInput({ q, value, onChange, onBlur, error }) {
     )
 }
 
+/** A parsed / default value -> the stored form of that question ('' when it does not fit). Dropdowns take the closest option. */
 const firstOption = (q, raw) => {
-    if (!raw) return ''
+    if (raw === null || raw === undefined || raw === '') return ''
     const r = checkAnswer(q, raw)
-    return r.ok ? r.value : ''
+    if (r.ok) return r.value
+    if (q.type === 'select') return closestOption(optionsOf(q), raw)?.value || ''
+    return ''
 }
 
-/** Pre-fill empty answers from the parsed resume draft (and its suggested_answers) and the question defaults. */
-function seedAnswers(saved, draft, questions) {
+/** Pre-fill empty answers from the parsed resume draft (and its suggested_answers), the old Role-step employer and the question defaults. */
+function seedAnswers(saved, draft, questions, prefs = {}) {
     const base = { ...(saved || {}) }
+    // the employer used to be asked on the Role step too (prefs.current_employer): one answer now
+    if (!base['fields.current_company'] && prefs.current_employer) {
+        const v = firstOption(SCHEMA_BY_KEY.get('fields.current_company'), prefs.current_employer)
+        if (v) base['fields.current_company'] = v
+    }
     const d = draft || {}
     const sg = d.suggested_answers && typeof d.suggested_answers === 'object' ? d.suggested_answers : {}
     const setIf = (key, raw) => {
@@ -414,7 +464,7 @@ function prefsState(p, me) {
     return {
         titles,
         locations: locs.length ? locs : suggestLocations(me),
-        employer: p.current_employer || '',
+        match_level: matchLevelOf(p),
     }
 }
 
@@ -437,20 +487,16 @@ function usePrefsForm(me) {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [prefsKey])
 
-    const employer = st.employer.trim()
     const errors = {}
-    if (!st.titles.length) errors.titles = 'Pick at least one job title (tap Back and choose one).'
+    if (!st.titles.length) errors.titles = 'Pick at least one job title.'
     if (!st.locations.length) errors.locations = 'Pick at least one location.'
-    // optional: freshers have none. When given it must be a real name.
-    const employerErr = employer ? validateOrgName(employer, { label: 'employer' }) : null
-    if (employerErr) errors.employer = employerErr
 
-    function submit(keys, onDone) {
+    function submit(keys, onDone, extraErrors = {}) {
         setNote(null)
         setTried(true)
-        if (keys.some((k) => errors[k])) return
+        if (keys.some((k) => errors[k] || extraErrors[k])) return
         save.mutate({
-            prefs: { titles: st.titles, locations: st.locations, current_employer: employer },
+            prefs: { titles: st.titles, locations: st.locations, match_level: st.match_level },
         }, {
             onSuccess: () => onDone(),
             onError: (error) => { setServerErr(serverFields(error) || {}); setNote(error) },
@@ -458,24 +504,73 @@ function usePrefsForm(me) {
     }
     const err = (k) => serverErr[`prefs.${k}`] || (dirty.current || tried ? errors[k] : null)
     const firstErr = (keys) => keys.map((k) => err(k)).find(Boolean) || null
-    return { st, edit, err, firstErr, submit, busy: save.isPending, note }
+    return { st, edit, err, firstErr, submit, busy: save.isPending, note, tried }
 }
 
-function RoleStep({ me, onNext }) {
-    const f = usePrefsForm(me)
-    const keys = ['titles', 'employer']
+const LEVEL_INDEX = Object.fromEntries(MATCH_LEVELS.map((l, i) => [l.value, i]))
+
+/** 3-stop slider, Low / Medium / High (prefs.match_level). */
+function MatchSlider({ value, onChange }) {
+    const i = LEVEL_INDEX[value] ?? 0
+    const level = MATCH_LEVELS[i]
     return (
-        <Stepper step={stepNo('role')} total={TOTAL} title="What job do you want?" hint="Pick up to 5 roles."
-            onNext={() => f.submit(keys, onNext)} busy={f.busy} error={noteText(f.note) || f.firstErr(keys)}>
+        <div className="aa-field">
+            <label className="field-label" htmlFor="pf-match">Match</label>
+            <input id="pf-match" type="range" className="aa-range" min={0} max={MATCH_LEVELS.length - 1} step={1} value={i}
+                aria-valuetext={`${level.label}: ${level.help}`} aria-describedby="pf-match-hint"
+                onChange={(e) => onChange(MATCH_LEVELS[Number(e.target.value)].value)} />
+            <div className="aa-range-stops" aria-hidden="true">
+                {MATCH_LEVELS.map((l) => (
+                    <button key={l.value} type="button" tabIndex={-1} className={l.value === level.value ? 'is-on' : ''} onClick={() => onChange(l.value)}>{l.label}</button>
+                ))}
+            </div>
+            <div id="pf-match-hint" className="field-hint">{level.help} Broader matching finds more jobs and fills your pack faster.</div>
+        </div>
+    )
+}
+
+const YOE_KEY = 'facts.total_experience_years'
+
+function RoleStep({ me, onNext, draft }) {
+    const f = usePrefsForm(me)
+    const answersQ = useAnswers()
+    const saveAns = useSaveAnswers(INLINE)
+    const [yoe, setYoe] = useState(null)        // null = not edited: follow the saved answer / the resume
+    const [ansErr, setAnsErr] = useState(null)
+    const yq = SCHEMA_BY_KEY.get(YOE_KEY)
+    const saved = answersQ.data?.answers?.[YOE_KEY] ?? ''
+    const parsed = draft && draft.total_experience_years !== undefined && Number.isFinite(Number(draft.total_experience_years))
+        ? String(Math.min(30, Math.round(Number(draft.total_experience_years)))) : ''
+    const yoeVal = yoe ?? (saved || firstOption(yq, parsed))
+    const yoeErr = !yoeVal ? 'Pick your total experience.' : null
+    const keys = ['titles', 'yoe']
+    const shownYoeErr = f.tried ? yoeErr : null
+
+    function next() {
+        setAnsErr(null)
+        f.submit(keys, () => {
+            if (String(yoeVal) === String(saved)) { onNext(); return }
+            saveAns.mutate({ [YOE_KEY]: yoeVal }, {
+                onSuccess: () => onNext(),
+                onError: (error) => setAnsErr(serverFields(error)?.[YOE_KEY] || errorText(error)),
+            })
+        }, { yoe: yoeErr })
+    }
+    return (
+        <Stepper step={stepNo('role')} total={TOTAL} title="Role" hint="The jobs you want and your experience."
+            onNext={next} busy={f.busy || saveAns.isPending} error={noteText(f.note) || ansErr || f.firstErr(['titles']) || shownYoeErr}>
             <div className="aa-stack" style={{ gap: 18 }}>
                 <TitlePicker values={f.st.titles} onChange={f.edit('titles')} />
-                <div className={`aa-field${f.err('employer') ? ' is-invalid' : ''}`}>
-                    <label className="field-label" htmlFor="pf-employer">Current or last employer <span className="aa-faint">(optional)</span></label>
-                    <CompanyCombo id="pf-employer" value={f.st.employer} onChange={f.edit('employer')} maxLength={80} placeholder="Search or type, e.g. Infosys"
-                        invalid={!!f.err('employer')} describedBy={`pf-employer-hint${f.err('employer') ? ' pf-employer-err' : ''}`} />
-                    <div id="pf-employer-hint" className="field-hint">We never apply here. Fresher? Leave it empty. Not in the list? Type it and keep it (Other).</div>
-                    <FieldError id="pf-employer-err" msg={f.err('employer')} />
+                <div className={`aa-field${shownYoeErr ? ' is-invalid' : ''}`}>
+                    <label className="field-label" htmlFor="pf-yoe">Total experience<span className="aa-req" aria-hidden> *</span></label>
+                    <select id="pf-yoe" className="input-field provider-select" value={yoeVal} aria-required="true" aria-invalid={!!shownYoeErr}
+                        aria-describedby={parsed && !saved && yoe === null ? 'pf-yoe-hint' : undefined} onChange={(e) => setYoe(e.target.value)}>
+                        <option value="">Choose…</option>
+                        {EXPERIENCE_YEARS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                    </select>
+                    {parsed && !saved && yoe === null && <div id="pf-yoe-hint" className="field-hint">From your resume. Check it.</div>}
                 </div>
+                <MatchSlider value={f.st.match_level} onChange={f.edit('match_level')} />
             </div>
         </Stepper>
     )
@@ -485,7 +580,7 @@ function LocationStep({ me, onNext, onBack }) {
     const f = usePrefsForm(me)
     const keys = ['titles', 'locations']
     return (
-        <Stepper step={stepNo('location')} total={TOTAL} title="Where do you want to work?" hint="Pick up to 10 places."
+        <Stepper step={stepNo('location')} total={TOTAL} title="Location" hint="Pick up to 10 places."
             onBack={onBack} onNext={() => f.submit(keys, onNext)} busy={f.busy} error={noteText(f.note) || f.firstErr(keys)}>
             <LocationPicker values={f.st.locations} onChange={f.edit('locations')} />
         </Stepper>
@@ -519,7 +614,7 @@ function ResumeStep({ me, onNext, onBack, draft, setDraft }) {
     const withSkills = entries.length && draft.skills === undefined ? { ...draft, skills: [] } : draft
     const errors = entries.length ? validateProfileDraft(withSkills || {}, { strict: true }) : {}
     const shown = (entries.length ? [...entries, ...(draft.skills === undefined ? [['skills', []]] : []), ...(draft.languages === undefined ? [['languages', []]] : [])] : entries)
-        .filter(([k]) => !HIDDEN_DRAFT_KEYS.has(k))
+        .filter(([k, v]) => !HIDDEN_DRAFT_KEYS.has(k) && (Array.isArray(v) || k === 'skills' || k === 'languages'))
     const nErr = Object.keys(errors).length
     const [firstKey, firstMsg] = Object.entries(errors)[0] || []
 
@@ -535,7 +630,7 @@ function ResumeStep({ me, onNext, onBack, draft, setDraft }) {
     // name the first problem, so it is never an unexplained "1 item to fix"
     const fixMsg = nErr ? `${nErr} item${nErr === 1 ? '' : 's'} to fix in what we read: ${labelize(String(firstKey).replace(/\.(\d+)\./, ' $1 '))} - ${firstMsg}` : null
     return (
-        <Stepper step={stepNo('resume')} total={TOTAL} title="Add your resume" hint="PDF or DOCX, up to 5 MB."
+        <Stepper step={stepNo('resume')} total={TOTAL} title="Resume" hint="PDF or DOCX, up to 5 MB."
             onBack={onBack} onNext={next} canNext={!!(onFile || entries.length) && !upload.isPending} busy={save.isPending}
             error={fileErr || noteText(note) || fixMsg}>
             <div className="aa-stack">
@@ -547,10 +642,11 @@ function ResumeStep({ me, onNext, onBack, draft, setDraft }) {
                         className="aa-sr" onChange={pick} disabled={upload.isPending} />
                     {onFile && !upload.isPending && <span className="aa-ok-line"><CheckCircle2 size={16} aria-hidden="true" /> On file</span>}
                 </div>
-                {shown.length > 0 && (
+                {(shown.length > 0 || entries.some(([k, v]) => !HIDDEN_DRAFT_KEYS.has(k) && isScalar(v))) && (
                     <details className="aa-more" open={justRead || nErr > 0}>
                         <summary>Check what we read{nErr ? ` · ${nErr} to fix` : ''}</summary>
                         <div className="aa-stack" style={{ marginTop: 10 }}>
+                            <ReadValues draft={draft} />
                             <p className="aa-muted" style={{ margin: 0 }}>Each job needs a title and company. Add your skills.</p>
                             {shown.map(([k, v]) => (
                                 <DraftField key={k} k={k} value={v} errors={errors} onChange={(nv) => setDraft({ ...draft, [k]: nv })} />
@@ -563,8 +659,8 @@ function ResumeStep({ me, onNext, onBack, draft, setDraft }) {
     )
 }
 
-// ── Step 4: common questions, one group per screen ──────────────────
-function AnswersStep({ onNext, onBack, draft }) {
+// ── Step 4: your answers, one group per screen ──────────────────
+function AnswersStep({ me, onNext, onBack, draft }) {
     const answersQ = useAnswers()
     const save = useSaveAnswers(INLINE)
     const [params] = useSearchParams()
@@ -573,7 +669,8 @@ function AnswersStep({ onNext, onBack, draft }) {
     const [serverErr, setServerErr] = useState({})
     const [note, setNote] = useState(null)
     const [g, setG] = useState(null)
-    const questions = useMemo(() => (answersQ.data?.questions || []).filter((q) => SCHEMA_BY_KEY.has(q.key)), [answersQ.data])
+    // the Role step asks its own questions (step: 'role'): not repeated here
+    const questions = useMemo(() => (answersQ.data?.questions || []).filter((q) => SCHEMA_BY_KEY.has(q.key) && q.step !== 'role'), [answersQ.data])
     const groups = useMemo(() => GROUPS.map((name) => ({ name, list: questions.filter((q) => q.group === name) })).filter((x) => x.list.length), [questions])
     const { values: clean, errors } = useMemo(() => validateSetupAnswers(values || {}), [values])
     const focusField = params.get('field')
@@ -581,7 +678,7 @@ function AnswersStep({ onNext, onBack, draft }) {
     // seed once, then open the group of ?field= (a "Fix" link), else the first group with something missing
     useEffect(() => {
         if (!answersQ.data || values !== null) return
-        const seeded = seedAnswers(answersQ.data.answers, draft, questions)
+        const seeded = seedAnswers(answersQ.data.answers, draft, questions, prefsJson(me))
         setValues(seeded)
         const { errors: e0 } = validateSetupAnswers(seeded)
         const byField = focusField ? groups.findIndex((x) => x.list.some((q) => q.key === focusField)) : -1
@@ -597,9 +694,11 @@ function AnswersStep({ onNext, onBack, draft }) {
     if (answersQ.isLoading || (answersQ.data && values === null)) return <LoadingState label="Loading questions…" />
     if (answersQ.isError) return <ErrorState err={answersQ.error} onRetry={() => answersQ.refetch()} title="Could not load questions" />
     if (!groups.length) {
+        // never a way past: the questions failed to arrive, so nothing can be saved yet
         return (
-            <Stepper step={stepNo('answers')} total={TOTAL} title="Common questions" onBack={onBack} onNext={onNext}>
-                <p className="aa-muted">No questions yet.</p>
+            <Stepper step={stepNo('answers')} total={TOTAL} title="Your answers" onBack={onBack} onNext={() => answersQ.refetch()} canNext={!answersQ.isFetching}
+                nextLabel="Try again" error="The questions did not load. Try again.">
+                <p className="aa-muted">We could not load the questions.</p>
             </Stepper>
         )
     }
@@ -632,13 +731,13 @@ function AnswersStep({ onNext, onBack, draft }) {
     }
 
     return (
-        <Stepper step={stepNo('answers')} total={TOTAL} title={group.name}
-            hint={`Common questions · part ${gi + 1} of ${groups.length} · ${done}/${group.list.length} done`}
+        <Stepper step={stepNo('answers')} total={TOTAL} title="Your answers"
+            hint={`${group.name} · part ${gi + 1} of ${groups.length} · ${done} of ${group.list.length} answered`}
             onBack={gi > 0 ? () => setG(gi - 1) : onBack} onNext={next} busy={save.isPending}
             error={noteText(note) || (tried && groupErr.length ? `${groupErr.length} to fix: ${groupErr[0].label}` : null)}>
             <div className="aa-compact">
                 {group.list.map((q) => (
-                    <AnswerInput key={q.key} q={q} value={values[q.key]} error={shownErr(q.key)}
+                    <AnswerInput key={q.key} q={q} value={values[q.key]} values={values} error={shownErr(q.key)}
                         onChange={(v) => { setValues((s) => ({ ...s, [q.key]: v })); if (serverErr[q.key]) setServerErr((s) => ({ ...s, [q.key]: null })) }}
                         onBlur={() => setTouched((t) => ({ ...t, [q.key]: true }))} />
                 ))}
@@ -656,11 +755,9 @@ function ReviewStep({ me, done, onBack, go }) {
     const p = prefsJson(me)
     const [contact, setContact] = useState(email.contact_email || '')
     const [alertEmail, setAlertEmail] = useState(prefs.email !== false)
-    const [review, setReview] = useState(me?.review_before_apply ?? true)
     const [consent, setConsent] = useState(false)
     const [tried, setTried] = useState(false)
     const [note, setNote] = useState(null)
-    const hours = me?.config?.review_hours ?? 6
     const address = email.address || (email.alias ? `${email.alias}@apply.vloombox.in` : '')
     const value = contact.trim()
     const emailErr = !value ? 'Enter the email we should alert.' : value.length > 254 || !EMAIL_RE.test(value) ? 'Enter a valid email, e.g. you@gmail.com.' : null
@@ -669,8 +766,9 @@ function ReviewStep({ me, done, onBack, go }) {
     function finish() {
         setNote(null)
         setTried(true)
-        if (emailErr || !consent) return
-        save.mutate({ email_mode: 'inbox', contact_email: value, alert_prefs: { email: alertEmail }, review_before_apply: review, consent: true, onboarding_done: true }, {
+        // every earlier step must be done first: the error names it, and the row above opens it
+        if (openStep || emailErr || !consent) return
+        save.mutate({ email_mode: 'inbox', contact_email: value, alert_prefs: { email: alertEmail }, consent: true, onboarding_done: true }, {
             onSuccess: () => { toast.success('Setup complete.'); writeSetupStep(null); navigate('/autoapply/buy') },
             onError: (error) => setNote(error),
         })
@@ -679,14 +777,14 @@ function ReviewStep({ me, done, onBack, go }) {
     const list = (a) => (Array.isArray(a) && a.length ? a.join(', ') : 'Not set')
     const status = (id) => ({ meta: done[id] ? 'Done' : 'To do', metaTone: done[id] ? 'success' : 'attention', onClick: () => go(id) })
     const err = noteText(note)
+        || (openStep ? `Finish ${SETUP_LABELS[openStep]} first. Tap it above.` : null)
         || (tried ? emailErr || (!consent ? 'Tick the consent box to finish.' : null) : null)
-        || (openStep ? `${SETUP_LABELS[openStep]} is not finished yet.` : null)
     return (
-        <Stepper step={stepNo('review')} total={TOTAL} title="Check and finish" hint="Tap a line to change it."
-            onBack={onBack} onNext={finish} busy={save.isPending} nextLabel="Finish setup" error={err}>
+        <Stepper step={stepNo('review')} total={TOTAL} title="Finish" hint="Tap a line to change it."
+            onBack={onBack} onNext={finish} canNext={!openStep} busy={save.isPending} nextLabel="Finish setup" error={err}>
             <div className="aa-stack" style={{ gap: 18 }}>
                 <ul className="sys-rows">
-                    <li><Row title={SETUP_LABELS.role} sub={list(p.titles)} {...status('role')} /></li>
+                    <li><Row title={SETUP_LABELS.role} sub={`${list(p.titles)} · ${MATCH_LEVELS.find((l) => l.value === matchLevelOf(p)).label} match`} {...status('role')} /></li>
                     <li><Row title={SETUP_LABELS.location} sub={list(p.locations)} {...status('location')} /></li>
                     <li><Row title={SETUP_LABELS.resume} sub={resumePath(me) ? 'On file' : 'Not added'} {...status('resume')} /></li>
                     <li><Row title={SETUP_LABELS.answers} {...status('answers')} /></li>
@@ -720,10 +818,6 @@ function ReviewStep({ me, done, onBack, go }) {
                 </details>
 
                 <label className="aa-check">
-                    <input type="checkbox" checked={review} onChange={(e) => setReview(e.target.checked)} />
-                    <span>Let me check the job list first. You get {hours} hours, then we apply.</span>
-                </label>
-                <label className="aa-check">
                     <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} required aria-required="true" />
                     <span>
                         I agree that Vloombox submits job applications on my behalf using my profile, resume and answers, and creates
@@ -738,6 +832,7 @@ function ReviewStep({ me, done, onBack, go }) {
 
 export default function SetupSection({ initialStep = null }) {
     const me = useAutoApplyMe()
+    const answersQ = useAnswers()
     const [params, setParams] = useSearchParams()
     const rawWanted = params.get('step') || initialStep
     const wanted = STEP_ALIAS[rawWanted] || rawWanted
@@ -755,13 +850,18 @@ export default function SetupSection({ initialStep = null }) {
     const prof = profileJson(m)
     const pf = m.prefs || {}
     const missing = (m.readiness?.missing || m.profile_check?.missing || []).map((x) => (x && typeof x === 'object' ? x.key : String(x || '')))
-    const NON_ANSWER = new Set(['onboarding', 'resume', 'email', 'prefs', 'titles', 'consent'])
+    const NON_ANSWER = new Set(['onboarding', 'resume', 'email', 'prefs', 'titles', 'consent', 'experience_years', 'facts.total_experience_years'])
     const resumeDone = !!(m.resume_path || prof.resume_path) && !missing.includes('resume')
+    // every setup question, not only the gate's: a required answer left blank (or no longer valid) keeps the step open
+    const saved = answersQ.data?.answers || {}
+    const ansErrors = answersQ.data ? validateSetupAnswers(saved).errors : null
+    const roleErr = ansErrors && Object.keys(ansErrors).some((k) => SCHEMA_BY_KEY.get(k)?.step === 'role')
+    const answerErr = !ansErrors || Object.keys(ansErrors).some((k) => SCHEMA_BY_KEY.get(k)?.step !== 'role')
     const done = {
-        role: Array.isArray(pf.titles) && pf.titles.length > 0,
+        role: Array.isArray(pf.titles) && pf.titles.length > 0 && !!ansErrors && !roleErr,
         location: Array.isArray(pf.locations) && pf.locations.length > 0,
         resume: resumeDone,
-        answers: resumeDone && !missing.some((k) => !NON_ANSWER.has(k)),
+        answers: resumeDone && !missing.some((k) => !NON_ANSWER.has(k)) && !answerErr,
         review: !!(m.consent_at && m.onboarding_done) && !missing.includes('email'),
     }
     const allDone = SETUP_ORDER.every((id) => done[id])
@@ -781,11 +881,18 @@ export default function SetupSection({ initialStep = null }) {
     }
     const back = idx > 0 ? () => setStep(SETUP_ORDER[idx - 1]) : undefined
 
+    // pin the open step in the URL: a step derived from "first unfinished" would jump ahead (and unmount the
+    // step mid-save) as soon as a Continue saves it, e.g. Role also stores the default location, skipping Location
+    useEffect(() => {
+        if (me.data && answersQ.data && !SETUP_ORDER.includes(wanted)) setStep(stepId, true)
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [me.data, answersQ.data, wanted])
+
     // a deep link to a locked step falls back to the first unfinished one
     useEffect(() => {
-        if (me.data && !unlocked(idx)) setStep(SETUP_ORDER[firstOpen], true)
+        if (me.data && answersQ.data && !unlocked(idx)) setStep(SETUP_ORDER[firstOpen], true)
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [me.data, idx])
+    }, [me.data, answersQ.data, idx])
 
     // funnel event + remembered step (this device only, the step id, never answers) whenever a step opens
     const loaded = !!me.data
@@ -796,15 +903,15 @@ export default function SetupSection({ initialStep = null }) {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [stepId, loaded])
 
-    if (me.isLoading) return <LoadingState label="Loading…" />
+    if (me.isLoading || answersQ.isLoading) return <LoadingState label="Loading…" />
     if (me.isError) return <ErrorState err={me.error} onRetry={() => me.refetch()} title="Could not load your setup" />
     if (!me.data) return null
     return (
         <div className="aa-setup">
-            {stepId === 'role' && <RoleStep key="role" me={me.data} onNext={next} />}
+            {stepId === 'role' && <RoleStep key="role" me={me.data} onNext={next} draft={draft} />}
             {stepId === 'location' && <LocationStep key="location" me={me.data} onNext={next} onBack={back} />}
             {stepId === 'resume' && <ResumeStep me={me.data} onNext={next} onBack={back} draft={draft || {}} setDraft={setDraft} />}
-            {stepId === 'answers' && <AnswersStep onNext={next} onBack={back} draft={draft} />}
+            {stepId === 'answers' && <AnswersStep me={me.data} onNext={next} onBack={back} draft={draft} />}
             {stepId === 'review' && <ReviewStep me={me.data} done={done} onBack={back} go={go} />}
         </div>
     )

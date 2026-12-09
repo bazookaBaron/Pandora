@@ -536,3 +536,26 @@ test("PUT /needs-you/:id answer validates by kind; saved answers list / edit / d
   assert.equal((await call("DELETE", `/api/autoapply/answers/learned/${key}`)).status, 200);
   assert.equal(db.rows("aa_answers").some((r) => r.question_key === key), false);
 });
+
+test("needs-you: payload {type, options, required, note} drives the control; answers outside options are rejected", () => {
+  const items = [
+    { id: "i1", kind: "question", payload: { question: "Preferred shift timing", question_key: "q.x", type: "radio", options: ["Day", "Night"], required: true, note: "From the form" } },
+    { id: "i2", kind: "question", payload: { question: "Agree to relocate to Mars", type: "checkbox", options: ["Yes", "No"] } },
+    { id: "i3", kind: "question", payload: { question: "Number of patents filed", type: "number" } },
+    { id: "i4", kind: "question", payload: { question: "Team you prefer", type: "text", options: ["Platform", "Growth"] } },
+    { id: "i5", kind: "question", payload: { question: "Your personal blog", type: "url" } },
+  ];
+  const form = buildForm(items);
+  const by = (label) => form.fields.find((f) => f.label === label);
+  assert.equal(by("Preferred shift timing").type, "radio");
+  assert.equal(by("Preferred shift timing").required, true);
+  assert.equal(by("Preferred shift timing").note, "From the form");
+  assert.equal(by("Agree to relocate to Mars").type, "yesno", "a Yes/No pair is one radio choice, never two checkboxes");
+  assert.equal(by("Number of patents filed").type, "number");
+  assert.equal(by("Team you prefer").type, "select");
+  assert.equal(by("Your personal blog").type, "url");
+  const id = by("Preferred shift timing").id;
+  assert.throws(() => parseSubmission(form, { answers: { [id]: "Evening" } }), /choose one of the options/i);
+  assert.equal(parseSubmission(form, { answers: { [id]: "night" } }).answers[0].value, "Night");
+  assert.throws(() => parseSubmission(form, { answers: { [by("Number of patents filed").id]: "a few" } }));
+});

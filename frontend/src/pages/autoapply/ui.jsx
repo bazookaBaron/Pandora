@@ -176,7 +176,7 @@ export const ACTIVE_BATCH = ['paid', 'shortlisting', 'review', 'running', 'pause
 
 // ── profile gate (missing items from /me profile_check, aa_batches.waiting_detail or a 'profile' needs-you item) ──
 // missing key -> SetupPage step that fixes it (fields.* / facts.* / profile items are on the answers step)
-const STEP_FOR = { onboarding: 'review', consent: 'review', resume: 'resume', email: 'review', prefs: 'role', titles: 'role', locations: 'location' }
+const STEP_FOR = { onboarding: 'review', consent: 'review', resume: 'resume', email: 'review', prefs: 'role', titles: 'role', locations: 'location', experience_years: 'role', 'facts.total_experience_years': 'role' }
 export const setupStepFor = (key) => STEP_FOR[key] || 'answers'
 export function setupLinkFor(missing) {
     const first = Array.isArray(missing) && missing[0]
@@ -434,7 +434,7 @@ export function matchShown(count, size = 50) {
 // Setup progress, remembered on this device (step id only, never answers).
 const SETUP_KEY = 'aa_setup_step_v1'
 export const SETUP_ORDER = ['role', 'location', 'resume', 'answers', 'review']
-export const SETUP_LABELS = { role: 'Role & experience', location: 'Location', resume: 'Resume', answers: 'Common questions', review: 'Review' }
+export const SETUP_LABELS = { role: 'Role', location: 'Location', resume: 'Resume', answers: 'Your answers', review: 'Finish' }
 export function readSetupStep() {
     try {
         const v = window.localStorage.getItem(SETUP_KEY)
