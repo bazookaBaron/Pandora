@@ -298,7 +298,7 @@ export function calendarText(list) {
   return /BEGIN:VEVENT/i.test(s) ? s.slice(0, MAX_ICS) : null;
 }
 
-const MEETING_LINK_RE = /https?:\/\/(?:(?:[\w-]+\.)?zoom\.us\/(?:j|my|w|s)\/|meet\.google\.com\/[a-z]{3,4}-[a-z]{4}-[a-z]{3,4}|teams\.(?:microsoft|live)\.com\/(?:l\/meetup-join|meet)\/|[\w-]+\.webex\.com\/(?:meet|join|[\w-]+\/j\.php)|chime\.aws\/\d|join\.skype\.com\/|(?:[\w-]+\.)?calendly\.com\/|(?:[\w-]+\.)?goodtime\.io\/)[^\s"'<>]*/gi;
+const MEETING_LINK_RE = /https?:\/\/(?:(?:[\w-]+\.)?zoom\.us\/(?:j|my|w|s)\/|meet\.google\.com\/[a-z]{3,4}-[a-z]{4}-[a-z]{3,4}|teams\.(?:microsoft|live)\.com\/(?:l\/meetup-join|meet)\/|[\w-]+\.webex\.com\/(?:meet|join|[\w-]+\/j\.php)|chime\.aws\/\d|join\.skype\.com\/|(?:[\w-]+\.)?calendly\.com\/|(?:[\w-]+\.)?goodtime\.io\/|(?:[\w-]+\.)?cal\.com\/|(?:[\w-]+\.)?youcanbook\.me\/|calendar\.app\.google\/|outlook\.office(?:365)?\.com\/(?:book|owa\/calendar\/[^\s"'<>]*bookings)|[\w.-]*greenhouse\.io\/[^\s"'<>]*(?:schedul|availability)|[\w.-]*ashbyhq\.com\/[^\s"'<>]*schedul|[\w.-]*lever\.co\/[^\s"'<>]*(?:schedul|availability)|[\w.-]*modernloop\.io\/|[\w.-]*prelude\.co\/)[^\s"'<>]*/gi;
 
 /** Video-meeting and scheduling links (Zoom, Meet, Teams, Webex, Chime, Skype, Calendly, GoodTime): the verification
  *  link filter drops these, the interview extractor in the API needs them. Up to 5, in document order. */
@@ -309,6 +309,27 @@ export function extractMeetingLinks({ text = '', html = '', ics = '' } = {}) {
     const link = cleanLink(m[0]);
     const k = link.toLowerCase();
     if (seen.has(k)) continue;
+    seen.add(k);
+    out.push(link);
+    if (out.length >= 5) break;
+  }
+  return out;
+}
+
+const TEST_LINK_RE = /https?:\/\/(?:[\w-]+\.)*(?:hackerrank\.com|codility\.com|hackerearth\.com|mettl\.com|imocha\.io|interviewmocha\.com|shl\.com|shldirect\.com|codesignal\.com|testgorilla\.com|devskiller\.com|coderbyte\.com|hirevue\.com|cocubes\.com|talview\.com|testdome\.com|adaface\.com|xobin\.com|wheebox\.com|glider\.ai|qualified\.io|myamcat\.com)\/[^\s"'<>]*/gi;
+const TEST_LINK_SKIP = /unsubscribe|privacy|preferences|\/(?:blog|resources|about|help|support|faq|careers|pricing|legal|terms)\b|\.(?:png|jpe?g|gif|svg|css|js)(?:[?#]|$)/i;
+
+/** Online-assessment links (HackerRank, Codility, HackerEarth, Mettl, iMocha, SHL, CodeSignal...): the verification
+ *  link filter drops most of them, the API needs them to file the mail as a test and show a "Start test" button.
+ *  Up to 5, in document order. */
+export function extractTestLinks({ text = '', html = '' } = {}) {
+  const out = [];
+  const seen = new Set();
+  for (const m of `${text || ''}
+${html || ''}`.matchAll(TEST_LINK_RE)) {
+    const link = cleanLink(m[0]);
+    const k = link.toLowerCase();
+    if (seen.has(k) || TEST_LINK_SKIP.test(k)) continue;
     seen.add(k);
     out.push(link);
     if (out.length >= 5) break;
@@ -384,6 +405,7 @@ export function buildPayload(parsed, { envelopeTo = '', envelopeFrom = '', recei
     reply_to: replyTo ? replyTo.toLowerCase() : null,
     message_id: p.messageId || headers['message-id'] || null,
     meeting_links: extractMeetingLinks({ text: p.text || '', html, ics: ics || '' }),
+    test_links: extractTestLinks({ text: p.text || '', html }),
     ics,
     auth: extractAuthResults(p.headers, trustedAuthserv ? { trusted: trustedAuthserv } : {}),
   };

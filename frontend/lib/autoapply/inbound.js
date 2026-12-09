@@ -6,6 +6,7 @@
 import crypto from "node:crypto";
 import { classifyMail, mailExpiresAt, companyFromMail } from "./classify.js";
 import { extractInterview } from "./interview.js";
+import { extractDetails } from "./mailDetails.js";
 
 export const MAX_SKEW_S = 60;
 
@@ -89,6 +90,8 @@ const isMissingDedupe = (err) =>
 const isMissingAuthOk = (err) => !!err && /auth_ok/i.test(String(err.message || ""));
 // kind_source comes with sql/mail/07_mail_kind_verify.sql
 const isMissingVerify = (err) => !!err && /kind_source/i.test(String(err.message || ""));
+// details (Test / Offer fields) comes with sql/mail/08_mail_details.sql
+export const isMissingDetails = (err) => !!err && /\bdetails\b/i.test(String(err.message || ""));
 
 const strArr = (v, max, len) =>
   (Array.isArray(v) ? v : []).filter((x) => typeof x === "string" && x).slice(0, max).map((x) => x.slice(0, len));
@@ -137,9 +140,10 @@ export async function storeInbound({ db, mailDb = db, payload }) {
   // Not stored: the calendar invite text and meeting links only feed the classifier / interview extractor.
   const ics = typeof p.ics === "string" && p.ics ? p.ics.slice(0, 32_000) : null;
   const meetingLinks = strArr(p.meeting_links, 10, 2000);
+  const testLinks = strArr(p.test_links, 10, 2000);
   const fromName = p.from_name == null ? null : String(p.from_name).slice(0, 200);
   // classified on the codes the mail claimed (so a spoofed OTP mail is recognised and labelled low-trust)
-  const cls = classifyMail({ ...row, codes: strArr(p.codes, 20, 64), ics, meeting_links: meetingLinks, auth_ok: authOk });
+  const cls = classifyMail({ ...row, codes: strArr(p.codes, 20, 64), ics, meeting_links: meetingLinks, test_links: testLinks, auth_ok: authOk });
   const lowTrust = cls.low_trust;
   row.dedupe_key = mailDedupeKey(p);
   // classifyMail already validated interview / assessment / offer candidates against corroborating evidence
@@ -155,6 +159,9 @@ export async function storeInbound({ db, mailDb = db, payload }) {
   // arrival at Vloombox, so a late retry from the worker is not deleted at once. Everything else keeps
   // expires_at NULL = never deleted.
   row.expires_at = mailExpiresAt({ category, user_id: row.user_id }, new Date());
+  // Test / Offer fields (platform, deadline, start link; CTC, joining date, reply-by). Test links only from
+  // authenticated mail, like codes and links.
+  row.details = extractDetails({ ...row, test_links: authOk ? testLinks : [] }, kind);
   // INSERT ... ON CONFLICT (dedupe_key) DO NOTHING: a retried delivery inserts nothing and returns no row.
   let { data: inserted, error } = await mailDb
     .from("aa_mail_events")
@@ -168,6 +175,11 @@ export async function storeInbound({ db, mailDb = db, payload }) {
   if (error && isMissingVerify(error)) {
     console.warn("[autoapply/inbound] kind_source columns missing (apply sql/mail/07), storing without them");
     delete row.kind_source;
+    ({ data: inserted, error } = await mailDb.from("aa_mail_events").upsert(row, { onConflict: "dedupe_key", ignoreDuplicates: true }).select("*"));
+  }
+  if (error && isMissingDetails(error)) {
+    console.warn("[autoapply/inbound] details column missing (apply sql/mail/08), storing without it");
+    delete row.details;
     ({ data: inserted, error } = await mailDb.from("aa_mail_events").upsert(row, { onConflict: "dedupe_key", ignoreDuplicates: true }).select("*"));
   }
   if (error && isMissingDedupe(error)) {

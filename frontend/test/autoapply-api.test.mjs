@@ -561,7 +561,7 @@ test("inbox: tabs, search, pagination, detail, ownership", async () => {
   assert.equal(all.status, 200);
   assert.ok(all.json.mails.length >= 4);
   assert.ok(all.json.mails.every((m) => m.id !== 950), "never shows another user's mail");
-  assert.deepEqual(Object.keys(all.json.mails[0]).sort(), ["category", "codes", "company", "expires_at", "from_name", "has_attachments", "id", "is_human", "kind", "read_at", "received_at", "sender", "subject", "text_excerpt"]);
+  assert.deepEqual(Object.keys(all.json.mails[0]).sort(), ["category", "codes", "company", "details", "expires_at", "from_name", "has_attachments", "id", "is_human", "kind", "read_at", "received_at", "sender", "subject", "text_excerpt"]);
   const imp = await call("GET", "/api/autoapply/inbox?tab=important");
   assert.ok(imp.json.mails.length >= 1 && imp.json.mails.every((m) => m.category === "important"));
   const codes = await call("GET", "/api/autoapply/inbox?tab=codes");
