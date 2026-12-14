@@ -1,6 +1,6 @@
 # Vloombox SEO Status
 
-**Last updated:** 2026-12-13  
+**Last updated:** 2026-12-14  
 **Site:** https://www.vloombox.in  
 **Repo:** bazookaBaron/Pandora  
 **Rule:** This branch (`seo/tracker`) is tracking-only. Never merge into `main`.
@@ -26,7 +26,10 @@
 4. GEO Q&A blocks + entity clarity.
 5. Title/H1 alignment (dynamic job count).
 
-## Latest run (2026-12-13)
+## Latest run (2026-12-14)
+- GSC export through 12-11: 12-09 7 imp/2 clk, 12-10 4/1, 12-11 8/1 (spike fully faded to baseline). Last 5d by page: homepage 21 imp/13 clk pos 1.1; /prepare 15 imp pos 2.9; /about 11 pos 3.0; /optimizer 7 pos 4.6; /interview 7 pos 6.3; /faq 5 pos 7.8; /jobs/company/hcltech 19 imp pos 40, 0 clk. Query text hidden. Nothing actionable at this volume. PostHog connector not loaded. Inbox: only automated Google notices (personal mailbox). No PR, blog or outreach.
+
+## Previous run (2026-12-13)
 - GSC export through 12-10: 12-08 32 imp/1 clk, 12-09 11/2, 12-10 12/1 (12-06/07 spike faded to baseline). Homepage pos 1.0; /prepare 3.4, /about 3.2, /optimizer 5.0, /faq 7.7, /interview 8.7; hcltech company page pos ~40, 0 clk. Query text hidden. Nothing actionable at this volume. PostHog connector not loaded. Inbox empty. No PR, blog or outreach.
 
 ## Previous run (2026-12-12)
