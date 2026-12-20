@@ -63,6 +63,16 @@ async function post(path, body, headers = {}) {
   return { status: res.status, body: json };
 }
 
+/** A task claimed by this worker just now, plus a claim token issued for it (status then set to `status`). */
+async function claimedWithToken(row, auth, { status = "running", user_id = U1, tenant_host = "acme.myworkdayjobs.com", slot = 1 } = {}) {
+  const t = { id: crypto.randomUUID(), user_id, tenant_host, status: "claimed", claimed_by: `${row.worker_id}-${slot}`, claimed_at: new Date().toISOString(), lease_until: new Date(Date.now() + 600000).toISOString() };
+  db.rows("aa_tasks").push(t);
+  const r = await post("/claim-token", { task_id: t.id }, auth);
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  t.status = status;
+  return { t, ct: r.body.claim_token };
+}
+
 async function bootstrapped(opts = {}) {
   const { token, row } = launchRow(opts);
   db.rows("aa_worker_launches").push(row);
@@ -143,12 +153,12 @@ test("heartbeat: a db_unreachable report is stored once as boot_failed_reason; u
 
 test("task-assets: only for this worker's in-flight task; signed resume + proof upload", async () => {
   const { row, auth } = await bootstrapped();
-  const t = { id: crypto.randomUUID(), user_id: U1, tenant_host: "acme.myworkdayjobs.com", status: "running", claimed_by: `${row.worker_id}-2`, lease_until: new Date(Date.now() + 600000).toISOString() };
+  const { t, ct } = await claimedWithToken(row, auth, { slot: 2 });
   const other = { id: crypto.randomUUID(), user_id: U1, tenant_host: "acme.myworkdayjobs.com", status: "running", claimed_by: "vast-ffffffff-1" };
   const done = { ...t, id: crypto.randomUUID(), status: "applied" };
-  db.rows("aa_tasks").push(t, other, done);
+  db.rows("aa_tasks").push(other, done);
   db.rows("aa_profiles").push({ user_id: U1, resume_path: `${U1}/resume.pdf` });
-  const r = await post("/task-assets", { task_id: t.id }, auth);
+  const r = await post("/task-assets", { task_id: t.id, claim_token: ct }, auth);
   assert.equal(r.status, 200);
   assert.equal(r.body.resume.filename, "resume.pdf");
   assert.match(r.body.resume.url, /aa-resumes/);
@@ -156,25 +166,165 @@ test("task-assets: only for this worker's in-flight task; signed resume + proof 
   assert.ok(r.body.proof.upload_url && r.body.proof.token);
   const sign = db.storage.calls.find((c) => c.op === "sign" && c.bucket === "aa-resumes");
   assert.equal(sign.expiresIn, 1800);
-  assert.equal((await post("/task-assets", { task_id: other.id }, auth)).status, 403);
-  assert.equal((await post("/task-assets", { task_id: done.id }, auth)).status, 403);
+  assert.equal((await post("/task-assets", { task_id: other.id, claim_token: ct }, auth)).status, 403);
+  assert.equal((await post("/task-assets", { task_id: done.id, claim_token: ct }, auth)).status, 403);
   assert.equal((await post("/task-assets", { task_id: "nope" }, auth)).status, 400);
 });
 
 test("portal-secret / portal-account: vault round trip scoped to task user + tenant", async () => {
   const { row, auth } = await bootstrapped();
   const host = "beta.greenhouse.io";
-  const t = { id: crypto.randomUUID(), user_id: U1, tenant_host: host, status: "submitting", claimed_by: `${row.worker_id}-1`, lease_until: new Date(Date.now() + 600000).toISOString() };
-  db.rows("aa_tasks").push(t);
-  assert.deepEqual((await post("/portal-secret", { task_id: t.id }, auth)).body, { none: true });
-  assert.equal((await post("/portal-account", { task_id: t.id, login_email: "bad", password: "x" }, auth)).status, 400);
-  assert.equal((await post("/portal-account", { task_id: t.id, login_email: "a@b.co", password: "s3cret!", status: "weird" }, auth)).status, 400);
-  assert.deepEqual((await post("/portal-account", { task_id: t.id, login_email: "a@b.co", password: "s3cret!", status: "pending_verify" }, auth)).body, { ok: true });
+  const { t, ct } = await claimedWithToken(row, auth, { status: "submitting", tenant_host: host });
+  const c = { claim_token: ct };
+  assert.deepEqual((await post("/portal-secret", { task_id: t.id, ...c }, auth)).body, { none: true });
+  assert.equal((await post("/portal-account", { task_id: t.id, login_email: "bad", password: "x", ...c }, auth)).status, 400);
+  assert.equal((await post("/portal-account", { task_id: t.id, login_email: "a@b.co", password: "s3cret!", status: "weird", ...c }, auth)).status, 400);
+  assert.deepEqual((await post("/portal-account", { task_id: t.id, login_email: "a@b.co", password: "s3cret!", status: "pending_verify", ...c }, auth)).body, { ok: true });
   const acct = db.rows("aa_portal_accounts").find((a) => a.user_id === U1 && a.tenant_host === host);
   assert.ok(acct && acct.secret_ciphertext && !acct.secret_ciphertext.includes("s3cret"));
   assert.equal(acct.status, "pending_verify");
-  assert.deepEqual((await post("/portal-secret", { task_id: t.id }, auth)).body, { login_email: "a@b.co", password: "s3cret!" });
+  assert.deepEqual((await post("/portal-secret", { task_id: t.id, ...c }, auth)).body, { login_email: "a@b.co", password: "s3cret!" });
   assert.ok(!logs.join("\n").includes("s3cret"));
+  assert.ok(!logs.join("\n").includes(ct), "claim token never logged");
+  const stored = db.rows("aa_task_claim_tokens").find((r) => r.task_id === t.id);
+  assert.equal(stored.token_hash, sha256Hex(ct), "only the hash is stored");
+});
+
+// ── H3: per-claim token ───────────────────────────────────────────────────
+test("claim token: valid token works on /portal-secret and /task-assets", async () => {
+  const { row, auth } = await bootstrapped();
+  const { t, ct } = await claimedWithToken(row, auth, { tenant_host: "gamma.myworkdayjobs.com" });
+  assert.equal((await post("/portal-secret", { task_id: t.id, claim_token: ct }, auth)).status, 200);
+  assert.equal((await post("/task-assets", { task_id: t.id, claim_token: ct }, auth)).status, 200);
+});
+
+test("claim token: missing or wrong token -> 403 (secure default, no legacy flag)", async () => {
+  const { row, auth } = await bootstrapped();
+  const { t } = await claimedWithToken(row, auth);
+  for (const path of ["/portal-secret", "/task-assets", "/task-user", "/otp"]) {
+    const extra = path === "/otp" ? { since: new Date(Date.now() - 60000).toISOString() } : {};
+    const miss = await post(path, { task_id: t.id, ...extra }, auth);
+    assert.equal(miss.status, 403, `${path} missing`);
+    assert.equal(miss.body.error.code, "bad_claim_token");
+    assert.equal((await post(path, { task_id: t.id, claim_token: tok(), ...extra }, auth)).status, 403, `${path} wrong`);
+    assert.equal((await post(path, { task_id: t.id, claim_token: "short", ...extra }, auth)).status, 403, `${path} malformed`);
+  }
+  assert.equal((await post("/portal-account", { task_id: t.id, login_email: "a@b.co", password: "x1" }, auth)).status, 403);
+});
+
+test("claim token: a token for another task -> 403", async () => {
+  const { row, auth } = await bootstrapped();
+  const a = await claimedWithToken(row, auth, { slot: 1 });
+  const b = await claimedWithToken(row, auth, { slot: 2 });
+  assert.equal((await post("/portal-secret", { task_id: b.t.id, claim_token: a.ct }, auth)).status, 403);
+  assert.equal((await post("/task-assets", { task_id: a.t.id, claim_token: b.ct }, auth)).status, 403);
+});
+
+test("claim token: expired lease -> 403", async () => {
+  const { row, auth } = await bootstrapped();
+  const { t, ct } = await claimedWithToken(row, auth);
+  t.lease_until = new Date(Date.now() - 1000).toISOString();
+  assert.equal((await post("/portal-secret", { task_id: t.id, claim_token: ct }, auth)).status, 403);
+  assert.equal((await post("/task-assets", { task_id: t.id, claim_token: ct }, auth)).status, 403);
+  assert.equal((await post("/portal-account", { task_id: t.id, login_email: "a@b.co", password: "x1", claim_token: ct }, auth)).status, 403);
+});
+
+test("claim token: re-claimed row (claimed_by / claimed_at changed in the DB) invalidates it; a hijacker gets no new one", async () => {
+  const A = await bootstrapped();
+  const B = await bootstrapped();
+  const { t, ct } = await claimedWithToken(A.row, A.auth);
+  // B rewrites the row through its DB login: claimed_by = B, fresh claimed_at, live lease, status 'claimed'
+  Object.assign(t, { claimed_by: `${B.row.worker_id}-1`, claimed_at: new Date().toISOString(), status: "claimed" });
+  const hij = await post("/claim-token", { task_id: t.id }, B.auth);
+  assert.equal(hij.status, 409, "A's token is live");
+  assert.equal(hij.body.error.code, "claim_held");
+  assert.equal((await post("/portal-secret", { task_id: t.id, claim_token: ct }, B.auth)).status, 403, "A's token is not B's");
+  // and A's own token no longer matches the rewritten claim either
+  Object.assign(t, { claimed_by: `${A.row.worker_id}-1` });
+  assert.equal((await post("/portal-secret", { task_id: t.id, claim_token: ct }, A.auth)).status, 403, "claimed_at changed");
+});
+
+test("claim token: only issued fresh (status claimed, recent claimed_at); released tokens stop working and free the task", async () => {
+  const A = await bootstrapped();
+  const B = await bootstrapped();
+  const stale = { id: crypto.randomUUID(), user_id: U1, tenant_host: "x.myworkdayjobs.com", status: "claimed", claimed_by: `${A.row.worker_id}-1`, claimed_at: new Date(Date.now() - 6 * 60000).toISOString(), lease_until: new Date(Date.now() + 600000).toISOString() };
+  const running = { ...stale, id: crypto.randomUUID(), status: "running", claimed_at: new Date().toISOString() };
+  db.rows("aa_tasks").push(stale, running);
+  assert.equal((await post("/claim-token", { task_id: stale.id }, A.auth)).status, 403, "claimed_at too old");
+  assert.equal((await post("/claim-token", { task_id: running.id }, A.auth)).status, 403, "not 'claimed'");
+  const { t, ct } = await claimedWithToken(A.row, A.auth);
+  assert.equal((await post("/claim-release", { task_id: t.id, claim_token: tok() }, A.auth)).status, 403);
+  assert.equal((await post("/claim-release", { task_id: t.id, claim_token: ct }, B.auth)).status, 403, "other worker");
+  assert.deepEqual((await post("/claim-release", { task_id: t.id, claim_token: ct }, A.auth)).body, { ok: true });
+  assert.equal((await post("/portal-secret", { task_id: t.id, claim_token: ct }, A.auth)).status, 403, "released");
+  // a later legitimate claim by B (task requeued and claimed again) gets a token
+  Object.assign(t, { claimed_by: `${B.row.worker_id}-1`, claimed_at: new Date().toISOString(), status: "claimed" });
+  assert.equal((await post("/claim-token", { task_id: t.id }, B.auth)).status, 200);
+});
+
+test("legacy rollout flag: AA_BROKER_LEGACY_CLAIMS=1 lets a token-less old worker read /portal-secret; new endpoints still need it", async () => {
+  const d = createFakeDb({});
+  const app = express();
+  app.use("/w", createWorkerBroker({ db: d, env: { ...env, AA_BROKER_LEGACY_CLAIMS: "1" }, vault, log: () => {}, limits: { bootstrapPer10Min: 1000, ipPerMin: 10000, launchPerMin: 10000 } }));
+  const srv = await new Promise((r) => { const s = app.listen(0, "127.0.0.1", () => r(s)); });
+  const url = (p) => `http://127.0.0.1:${srv.address().port}/w${p}`;
+  const call = async (p, body, h = {}) => { const r = await fetch(url(p), { method: "POST", headers: { "content-type": "application/json", ...h }, body: JSON.stringify(body) }); return r.status; };
+  const { token, row } = launchRow();
+  d.rows("aa_worker_launches").push(row);
+  const boot = await (await fetch(url("/bootstrap"), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ launch_id: row.id, token }) })).json();
+  const auth = { authorization: `Bearer ${boot.worker_token}` };
+  const t = { id: crypto.randomUUID(), user_id: U1, tenant_host: "acme.myworkdayjobs.com", status: "running", claimed_by: `${row.worker_id}-1`, claimed_at: new Date().toISOString(), lease_until: new Date(Date.now() + 600000).toISOString() };
+  d.rows("aa_tasks").push(t);
+  assert.equal(await call("/portal-secret", { task_id: t.id }, auth), 200);
+  assert.equal(await call("/portal-secret", { task_id: t.id, claim_token: tok() }, auth), 403, "a token that is sent is verified");
+  assert.equal(await call("/task-user", { task_id: t.id }, auth), 403);
+  srv.close();
+});
+
+// ── H2: per-user data through the broker ─────────────────────────────────
+test("task-user: profile, answers and needs-you labels of the claimed task's user only", async () => {
+  const { row, auth } = await bootstrapped();
+  const U2 = "eeeeeeee-0000-4000-8000-000000000002";
+  const { t, ct } = await claimedWithToken(row, auth, { user_id: U2 });
+  db.rows("aa_profiles").push({ user_id: U2, profile: { name: "Two" }, prefs: {}, resume_path: `${U2}/r.pdf`, email_mode: "inbox", apply_alias: "two", contact_email: null, onboarding_done: true, review_before_apply: false, consent_at: "2026-01-01T00:00:00Z", secret_col: "no" });
+  db.rows("aa_answers").push({ user_id: U2, question_key: "facts.notice_days", answer: "30" }, { user_id: U1, question_key: "facts.notice_days", answer: "90" });
+  db.rows("aa_needs_you").push(
+    { user_id: U2, kind: "question", payload: { question_key: "q.visa", question: "Need a visa? (new)" }, created_at: "2026-12-02T00:00:00Z" },
+    { user_id: U2, kind: "question", payload: { question_key: "q.visa", question: "old" }, created_at: "2026-12-01T00:00:00Z" },
+    { user_id: U1, kind: "question", payload: { question_key: "q.other", question: "not yours" }, created_at: "2026-12-03T00:00:00Z" },
+  );
+  const r = await post("/task-user", { task_id: t.id, claim_token: ct }, auth);
+  assert.equal(r.status, 200);
+  assert.equal(r.body.profile.apply_alias, "two");
+  assert.equal(r.body.profile.secret_col, undefined, "only the listed columns");
+  assert.deepEqual(r.body.answers, { "facts.notice_days": "30" });
+  assert.deepEqual(r.body.labels, { "q.visa": "Need a visa? (new)" });
+});
+
+test("otp / otp-consume: only the task user's authenticated, unconsumed mail; consume is scoped to that user", async () => {
+  const { row, auth } = await bootstrapped();
+  const U3 = "eeeeeeee-0000-4000-8000-000000000003";
+  const { t, ct } = await claimedWithToken(row, auth, { user_id: U3 });
+  const recent = new Date(Date.now() - 30000).toISOString();
+  db.rows("aa_mail_events").push(
+    { id: 101, user_id: U3, sender: "no-reply@acme.com", subject: "Your code", codes: ["123456"], links: [], received_at: recent, consumed_by_task: null, auth_ok: true },
+    { id: 102, user_id: U3, sender: "spoof@x.com", subject: "code", codes: ["999999"], received_at: recent, consumed_by_task: null, auth_ok: false },
+    { id: 103, user_id: U1, sender: "no-reply@acme.com", subject: "Other user", codes: ["555555"], received_at: recent, consumed_by_task: null, auth_ok: true },
+    { id: 104, user_id: U3, sender: "old@acme.com", subject: "old", codes: ["111111"], received_at: new Date(Date.now() - 3600_000).toISOString(), consumed_by_task: null, auth_ok: true },
+  );
+  const since = new Date(Date.now() - 120000).toISOString();
+  const r = await post("/otp", { task_id: t.id, claim_token: ct, since }, auth);
+  assert.equal(r.status, 200);
+  assert.deepEqual(r.body.mails.map((m) => m.id), [101]);
+  assert.equal(r.body.mails[0].auth_ok, undefined, "only the listed columns");
+  assert.equal((await post("/otp", { task_id: t.id, claim_token: ct, since: "x" }, auth)).status, 400);
+  assert.deepEqual((await post("/otp-consume", { task_id: t.id, claim_token: ct, mail_id: 103 }, auth)).body, { consumed: false }, "other user's mail");
+  assert.deepEqual((await post("/otp-consume", { task_id: t.id, claim_token: ct, mail_id: 101 }, auth)).body, { consumed: true });
+  assert.deepEqual((await post("/otp-consume", { task_id: t.id, claim_token: ct, mail_id: 101 }, auth)).body, { consumed: false }, "once");
+  assert.equal(db.rows("aa_mail_events").find((m) => m.id === 101).consumed_by_task, t.id);
+  assert.equal(db.rows("aa_mail_events").find((m) => m.id === 103).consumed_by_task, null);
+  assert.equal((await post("/otp-consume", { task_id: t.id, claim_token: ct, mail_id: "1; drop" }, auth)).status, 400);
+  assert.equal((await post("/otp-consume", { task_id: t.id, mail_id: 104 }, auth)).status, 403, "token required");
 });
 
 test("rate limit: bootstrap per IP", async () => {
