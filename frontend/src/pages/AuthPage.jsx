@@ -1,6 +1,19 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
+
+// Sign-up / resend through our server (routes/authEmail.js, sent with Resend). Returns null when the server says to
+// fall back to Supabase's own mailer (503/502 { fallback: true }) or is unreachable.
+async function postAuthEmail(path, body) {
+    try {
+        const r = await fetch(`/api/auth/${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+        const j = await r.json().catch(() => ({}))
+        if (j && j.fallback) return null
+        return { ok: r.ok, status: r.status, ...j }
+    } catch {
+        return null
+    }
+}
 import { useAuth } from '../contexts/AuthContext'
 import { useCompanyOptions } from '../lib/useReferrals'
 import { track, EVENTS } from '../lib/analytics'
@@ -179,6 +192,23 @@ export default function AuthPage() {
         }
         setLoading(true)
         const email = signupEmail.trim()
+        const viaServer = await postAuthEmail('signup', {
+            email, password: signupPw, full_name: signupName, company, position, years_of_experience: yoeNum, redirectTo: confirmRedirectUrl(),
+        })
+        if (viaServer) {
+            setLoading(false)
+            if (!viaServer.ok && viaServer.error !== 'send_failed') {
+                setStatus({ msg: viaServer.message || 'Could not create the account. Try again.', type: 'error' })
+                return
+            }
+            track(EVENTS.SIGNUP, { method: 'password' })
+            setPendingConfirmEmail(email)
+            setResendCooldown(RESEND_COOLDOWN_S)
+            setStatus(viaServer.ok
+                ? { msg: `Account created! We sent a confirmation link to ${email}. Check your inbox and spam folder, then sign in.`, type: 'ok' }
+                : { msg: viaServer.message, type: 'error' })
+            return
+        }
         const { data, error } = await supabase.auth.signUp({
             email,
             password: signupPw,
@@ -241,6 +271,12 @@ export default function AuthPage() {
         if (!resendTarget || resending || resendCooldown > 0) return
         setResending(true)
         try {
+            const viaServer = await postAuthEmail('resend-confirmation', { email: resendTarget, redirectTo: confirmRedirectUrl() })
+            if (viaServer) {
+                if (viaServer.ok) setStatus({ msg: `Confirmation email re-sent to ${resendTarget}. It can take a few minutes — check spam too.`, type: 'ok' })
+                else setStatus({ msg: viaServer.message || 'Could not resend the email. Try again.', type: 'error' })
+                return
+            }
             const { error } = await supabase.auth.resend({
                 type: 'signup',
                 email: resendTarget,
