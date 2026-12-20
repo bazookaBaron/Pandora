@@ -23,6 +23,7 @@ function jobsQueryString(params) {
     if (params.source) qs.set('source', params.source)
     if (params.seniority) qs.set('seniority', params.seniority)
     if (params.postedWithin) qs.set('posted_within', params.postedWithin)
+    if (params.country) qs.set('country', params.country)
     if (params.sort && params.sort !== 'newest') qs.set('sort', params.sort)
     if (params.page && params.page > 1) qs.set('page', String(params.page))
     return qs.toString()
@@ -138,7 +139,7 @@ export function useJobsTrend(granularity, enabled) {
 // Market analytics computed from our own crawler pool (server caches 30 min).
 // { ready:false } until the analytics RPC exists.
 export function useMarketAnalytics(country) {
-    const c = country === 'US' ? 'US' : 'IN'
+    const c = country === 'US' || country === 'EU' ? country : 'IN'
     return useQuery({
         queryKey: ['market-analytics', c],
         queryFn: () => apiFetch('/api/market/analytics?country=' + c),

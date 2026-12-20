@@ -2198,7 +2198,9 @@ const JOBS_SPREAD_GAP = 8;
 // a lot). Storage retention/cleanup is a separate, first_seen_at-based
 // concern in the crawler (PGPIPE_MAX_AGE_DAYS) — this constant governs what's
 // user-visible, not what's stored.
-const JOBS_MAX_AGE_DAYS = Number(process.env.JOBS_MAX_AGE_DAYS) || 1;
+// 7 days: with US/IN/EU each crawled to a few thousand open tech roles, a
+// 24h window left the board thin; "New today" (posted_within=1) still narrows it.
+const JOBS_MAX_AGE_DAYS = Number(process.env.JOBS_MAX_AGE_DAYS) || 7;
 const jobsMaxAgeISO = () => new Date(Date.now() - JOBS_MAX_AGE_DAYS * 86400000).toISOString();
 
 // ── /jobs/company/:slug — programmatic per-company hub page ────────
@@ -2304,8 +2306,21 @@ function humanizeSlugFallback(slug) {
 // first (bounded — ~a few hundred companies) and applied as an `.in()`.
 const COMPANY_TYPES = ["product", "startup", "service"]; // valid explicit-filter values (unknown is default-only)
 const COMPANY_TYPE_WEIGHT = { product: 0.6, startup: 0.3, service: 0.1, unknown: 0.05 };
-const COUNTRIES = ["US", "IN"];
-const COUNTRY_WEIGHT = { US: 0.3, IN: 0.7 };
+// Markets the board serves (crawler.job_posting.country). 'EU' is one bucket
+// for all of Europe. Default-feed weights are roughly proportional to the
+// crawler's per-market targets (US 4000 / IN 4000 / EU 2000).
+const COUNTRIES = ["US", "IN", "EU"];
+const COUNTRY_WEIGHT = { US: 0.4, IN: 0.4, EU: 0.2 };
+const COUNTRY_ALIASES = {
+  US: "US", USA: "US", "UNITED STATES": "US", AMERICA: "US",
+  IN: "IN", IND: "IN", INDIA: "IN",
+  EU: "EU", EUROPE: "EU", EUR: "EU",
+};
+// "india" / "USA" / "Europe" / "in" -> canonical country code, or "" if unknown.
+function normalizeCountry(v) {
+  const k = String(v || "").trim().toUpperCase().replace(/\s+/g, " ").slice(0, 20);
+  return COUNTRY_ALIASES[k] || "";
+}
 
 // slug -> company_type ('unknown' when unset), cached — this table is small
 // (~hundreds of companies) so a full scan is cheap and reused across the
@@ -2376,8 +2391,8 @@ function weightedStrataMerge(rows, keyWeightFn) {
 // weighting for that dimension" behavior.
 function jobStratumOf(row, companyTypeMap) {
   const type = (companyTypeMap && companyTypeMap.get(row.company_slug)) || "unknown";
-  const country = COUNTRIES.includes(row.country) ? row.country : "IN";
-  const weight = (COMPANY_TYPE_WEIGHT[type] ?? COMPANY_TYPE_WEIGHT.unknown) * (COUNTRY_WEIGHT[country] ?? 0.5);
+  const country = COUNTRIES.includes(row.country) ? row.country : "other";
+  const weight = (COMPANY_TYPE_WEIGHT[type] ?? COMPANY_TYPE_WEIGHT.unknown) * (COUNTRY_WEIGHT[country] ?? 0.1);
   return { key: `${type}|${country}`, weight };
 }
 
@@ -2493,7 +2508,7 @@ function jobsNotReady(res) {
 }
 
 // ── In-memory jobs snapshot (lib/jobsSnapshot.js) ─────────────────────
-// The whole eligible set (open, US/IN, tech title, posted ≤ JOBS_MAX_AGE_DAYS)
+// The whole eligible set (open, US/IN/EU, tech title, posted ≤ JOBS_MAX_AGE_DAYS)
 // is loaded once, in DB order, and rebuilt every JOBS_SNAPSHOT_REFRESH_MS in
 // the background. /api/jobs filters it in memory, so a filter change no longer
 // costs a 1,000-row DB read + merge. The DB path below stays as the fallback.
@@ -2589,7 +2604,7 @@ async function jobsSearchIds(search) {
 function parseJobsQuery(query) {
   const str = (v, n) => String(v || "").trim().slice(0, n);
   const companyType = str(query.company_type, 20).toLowerCase();
-  const country = str(query.country, 4).toUpperCase();
+  const country = normalizeCountry(str(query.country, 20));
   const sort = str(query.sort || "newest", 20);
   return {
     search: str(query.search, 120),
@@ -2600,7 +2615,7 @@ function parseJobsQuery(query) {
     seniority: str(query.seniority, 20).toLowerCase(),
     postedWithinDays: Math.max(0, Math.min(31, parseInt(query.posted_within, 10) || 0)),
     companyType: COMPANY_TYPES.includes(companyType) ? companyType : "",
-    country: COUNTRIES.includes(country) ? country : "",
+    country,
     sort: ["newest", "oldest", "company"].includes(sort) ? sort : "newest",
     page: Math.max(1, parseInt(query.page, 10) || 1),
   };
@@ -2627,6 +2642,9 @@ async function jobsPayloadFromSnapshot(query, jobsLimit, jobsUnlimited) {
         gap: JOBS_SPREAD_GAP,
         weightFn: ctm ? (row) => jobStratumOf(row, ctm) : null,
         mergeFn: weightedStrataMerge,
+        // ~10k open rows across 3 markets: mix the whole feed, not just the
+        // newest 1000 (which can be one market if it crawled last).
+        mergeAll: true,
       },
     ),
   );
@@ -2728,9 +2746,7 @@ async function jobsPayloadFromDb(req, jobsLimit, jobsUnlimited) {
       const companyType = COMPANY_TYPES.includes(String(req.query.company_type || "").trim().toLowerCase())
         ? String(req.query.company_type).trim().toLowerCase()
         : "";
-      const countryFilter = COUNTRIES.includes(String(req.query.country || "").trim().toUpperCase())
-        ? String(req.query.country).trim().toUpperCase()
-        : "";
+      const countryFilter = normalizeCountry(req.query.country);
       const sort = String(req.query.sort || "newest").trim();
       const page = Math.max(1, parseInt(req.query.page, 10) || 1);
       const from = (page - 1) * JOBS_PAGE_SIZE;
@@ -2751,8 +2767,8 @@ async function jobsPayloadFromDb(req, jobsLimit, jobsUnlimited) {
       const canSpread = sort === "newest" || sort === "oldest";
       const rangeFrom = canSpread ? 0 : pastCap ? 0 : from;
       const rangeTo = canSpread ? JOBS_INTERLEAVE_POOL - 1 : pastCap ? 0 : cappedTo;
-      // The weighted composition (60/30/10 product/startup/service, 30/70
-      // US/India) only shapes the DEFAULT "Latest first" feed — "oldest" and
+      // The weighted composition (60/30/10 product/startup/service, 40/40/20
+      // US/India/Europe) only shapes the DEFAULT "Latest first" feed — "oldest" and
       // "company" sorts stay purely chronological/alphabetical.
       const willWeight = canSpread && sort === "newest";
 
@@ -2817,9 +2833,9 @@ async function jobsPayloadFromDb(req, jobsLimit, jobsUnlimited) {
         if (source) q = q.eq("source", source);
         if (withSeniority && seniority) q = q.eq("seniority", seniority);
         if (postedWithinDays > 0) q = q.gte("posted_at", daysAgoISO(postedWithinDays));
-        // Hard filter: the board never serves countries outside US/India. An
-        // explicit `country` pick narrows further; otherwise both are in play
-        // and the weighted merge below softly favors India (~70%) / US (~30%).
+        // Hard filter: the board never serves countries outside US/India/Europe.
+        // An explicit `country` pick narrows further; otherwise all are in play
+        // and the weighted merge below mixes US ~40% / India ~40% / EU ~20%.
         q = countryFilter ? q.eq("country", countryFilter) : q.in("country", COUNTRIES);
         if (companyType) q = q.eq("company.company_type", companyType);
         // tech roles only (software / SDET / security / platform / product ...): lib/techTitles.js
@@ -3225,7 +3241,7 @@ app.get("/api/jobs/analytics/trend", catalogLimiter, optionalAuth, async (req, r
 // 30-day trend from the crawler's daily public.jobs_market_snapshot_daily
 // (its by_country jsonb holds open-job counts per country).
 app.get("/api/market/analytics", catalogLimiter, optionalAuth, async (req, res) => {
-  const country = String(req.query.country || "IN").toUpperCase() === "US" ? "US" : "IN";
+  const country = normalizeCountry(req.query.country) || "IN";
   try {
     const key = `market-analytics:${country}`;
     const wasHit = hasFresh(key);

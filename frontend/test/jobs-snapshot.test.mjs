@@ -45,6 +45,25 @@ test("newest runs the weighted merge over the pool only", () => {
   assert.deepEqual(feed.spaced, spaceByCompany(ROWS.slice(0, POOL).reverse(), GAP, true));
 });
 
+test("mergeAll mixes strata across the whole feed, not just the pool", async () => {
+  // Newest 200 rows all US, then 100 IN: a pool-only merge would show no IN on page 1.
+  const rows = ROWS.map((r, i) => ({ ...r, country: i < 200 ? "US" : "IN" }));
+  const weightFn = (r) => ({ key: r.country, weight: 0.5 });
+  const merge = (rs, fn) => {
+    const g = { US: [], IN: [] };
+    for (const r of rs) g[fn(r).key].push(r);
+    const out = [];
+    while (g.US.length || g.IN.length) { if (g.US.length) out.push(g.US.shift()); if (g.IN.length) out.push(g.IN.shift()); }
+    return out;
+  };
+  const feed = buildFeed(rows, { sort: "newest", pool: POOL, gap: GAP, weightFn, mergeFn: merge, mergeAll: true });
+  const page1 = (await feedPage(feed, { from: 0, to: 19, pool: POOL, gap: GAP })).rows;
+  assert.ok(page1.some((r) => r.country === "IN") && page1.some((r) => r.country === "US"));
+  assert.equal(feed.rest.length, rows.length);
+  const poolOnly = buildFeed(rows, { sort: "newest", pool: POOL, gap: GAP, weightFn, mergeFn: merge });
+  assert.ok(poolOnly.spaced.every((r) => r.country === "US"));
+});
+
 test("a small filtered set keeps every row (non-strict)", async () => {
   const f = { company: "co 3" };
   const rows = filterRows(ROWS, f, opts);
