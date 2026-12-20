@@ -10,6 +10,7 @@
  *   POST /claim-token    {task_id}                         -> {claim_token}            (right after the worker's claim)
  *   POST /claim-release  {task_id, claim_token}            -> {ok: true}               (after the result is written)
  *   POST /task-user      {task_id, claim_token}            -> {profile|null, answers, labels}
+ *   POST /task-answers   {task_id, claim_token}            -> {rows: [{question_key, label, type, answer, source, confidence}]}
  *   POST /task-assets    {task_id, claim_token}            -> {resume: {url, filename}|null, proof: {path, upload_url, token}}
  *   POST /portal-secret  {task_id, claim_token}            -> {login_email, password} | {none: true}
  *   POST /portal-account {task_id, login_email, password, status?, claim_token?} -> {ok: true}
@@ -24,7 +25,9 @@
  * plus a live lease. AA_BROKER_LEGACY_CLAIMS=1 lets the OLD worker (no token) keep using /task-assets,
  * /portal-secret and /portal-account during the rollout; a token that IS sent is always verified.
  * Per-user data (audit H2): profile / answers / needs-you labels and OTP mail are served here, scoped to the claimed
- * task's user, so the worker's DB login needs no SELECT on aa_profiles / aa_answers / aa_mail_events.
+ * task's user, so the worker's DB login needs no SELECT on aa_profiles / aa_answers / aa_mail_events. The answer
+ * seeds (the user's recent confident aa_task_answers rows, P3-18) come from /task-answers, so it needs no SELECT on
+ * aa_task_answers either (INSERT only, for the "Your answers" rows it writes).
  *
  * No session auth, own body parser (16 KB), own rate limits (per IP, and per launch after auth). Every call is
  * logged as one JSON line WITHOUT tokens, DSNs, passwords or signed URLs. Errors: {error: {code, message}}.
@@ -62,6 +65,15 @@ const CLAIM_TOUCH_MS = 60 * 1000;            // last_used_at is refreshed at mos
 const PROFILE_COLS = "user_id, profile, prefs, resume_path, email_mode, apply_alias, contact_email, onboarding_done, review_before_apply, consent_at";
 const MAIL_COLS = "id, alias, sender, subject, codes, links, is_human, text_excerpt, received_at, consumed_by_task, category";
 const MAIL_LOOKBACK_MS = 3 * 24 * 3600 * 1000; // /otp `since` may not reach further back than this
+// /task-answers: the seed rule of the worker (AutoJobApplier saas/worker/child.py SEED_*), fixed here, not chosen by
+// the worker: the user's answers from the model / knowledge / rules, confidence >= 0.8, last 60 days, newest per
+// question_key, at most 400 keys. Only the columns the seed uses (no task_id / batch_id / options).
+const SEED_SOURCES = ["llm", "knowledge", "rules"];
+const SEED_MIN_CONF = 0.8;
+const SEED_DAYS = 60;
+export const SEED_MAX = 400;
+const SEED_SCAN = 2000;                         // newest rows scanned before de-duplicating by question_key
+const SEED_COLS = "question_key, label, type, answer, source, confidence, created_at";
 
 class BrokerError extends Error {
   constructor(status, code, message) {
@@ -437,6 +449,38 @@ export function createWorkerBroker(deps = {}) {
         if (k && q && !(k in labels)) labels[k] = q;
       }
       res.json({ profile: prof || null, answers, labels });
+    }),
+  );
+
+  router.post(
+    "/task-answers",
+    ...authed,
+    wrap(async (req, res) => {
+      const task = await claimedTask(req, { requireLease: true });
+      await requireClaim(req, task);
+      const floor = new Date(now().getTime() - SEED_DAYS * 24 * 3600 * 1000).toISOString();
+      const { data, error } = await db
+        .from("aa_task_answers")
+        .select(SEED_COLS)
+        .eq("user_id", task.user_id)
+        .in("source", SEED_SOURCES)
+        .gte("confidence", SEED_MIN_CONF)
+        .gte("created_at", floor)
+        .order("created_at", { ascending: false })
+        .limit(SEED_SCAN);
+      if (error) throw error;
+      // newest row per question_key wins (child.py SEED_SQL's DISTINCT ON), at most SEED_MAX keys
+      const seen = new Set();
+      const rows = [];
+      for (const r of data || []) {
+        const k = r && typeof r.question_key === "string" ? r.question_key : "";
+        if (!k || seen.has(k)) continue;
+        seen.add(k);
+        rows.push({ question_key: k, label: r.label, type: r.type, answer: r.answer, source: r.source, confidence: r.confidence });
+        if (rows.length >= SEED_MAX) break;
+      }
+      req._note = `rows=${rows.length}`;
+      res.json({ rows });
     }),
   );
 

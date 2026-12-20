@@ -201,7 +201,7 @@ test("claim token: valid token works on /portal-secret and /task-assets", async 
 test("claim token: missing or wrong token -> 403 (secure default, no legacy flag)", async () => {
   const { row, auth } = await bootstrapped();
   const { t } = await claimedWithToken(row, auth);
-  for (const path of ["/portal-secret", "/task-assets", "/task-user", "/otp"]) {
+  for (const path of ["/portal-secret", "/task-assets", "/task-user", "/task-answers", "/otp"]) {
     const extra = path === "/otp" ? { since: new Date(Date.now() - 60000).toISOString() } : {};
     const miss = await post(path, { task_id: t.id, ...extra }, auth);
     assert.equal(miss.status, 403, `${path} missing`);
@@ -278,6 +278,7 @@ test("legacy rollout flag: AA_BROKER_LEGACY_CLAIMS=1 lets a token-less old worke
   assert.equal(await call("/portal-secret", { task_id: t.id }, auth), 200);
   assert.equal(await call("/portal-secret", { task_id: t.id, claim_token: tok() }, auth), 403, "a token that is sent is verified");
   assert.equal(await call("/task-user", { task_id: t.id }, auth), 403);
+  assert.equal(await call("/task-answers", { task_id: t.id }, auth), 403);
   srv.close();
 });
 
@@ -299,6 +300,48 @@ test("task-user: profile, answers and needs-you labels of the claimed task's use
   assert.equal(r.body.profile.secret_col, undefined, "only the listed columns");
   assert.deepEqual(r.body.answers, { "facts.notice_days": "30" });
   assert.deepEqual(r.body.labels, { "q.visa": "Need a visa? (new)" });
+});
+
+test("task-answers: the claimed task user's recent confident seed rows only, newest per key, seed columns only", async () => {
+  const { row, auth } = await bootstrapped();
+  const U4 = "eeeeeeee-0000-4000-8000-000000000004";
+  const { t, ct } = await claimedWithToken(row, auth, { user_id: U4 });
+  const ago = (d) => new Date(Date.now() - d * 24 * 3600_000).toISOString();
+  const base = { task_id: t.id, batch_id: null, type: "text", options: [] };
+  db.rows("aa_task_answers").push(
+    { ...base, id: 1, user_id: U4, question_key: "q.notice", label: "Notice period", answer: "30 days (old)", source: "llm", confidence: 0.9, created_at: ago(5) },
+    { ...base, id: 2, user_id: U4, question_key: "q.notice", label: "Notice period", answer: "30 days", source: "llm", confidence: 0.95, created_at: ago(1) },
+    { ...base, id: 3, user_id: U4, question_key: "q.visa", label: "Need a visa?", type: "radio", options: ["Yes", "No"], answer: "No", source: "rules", confidence: 1, created_at: ago(2) },
+    { ...base, id: 4, user_id: U4, question_key: "q.low", label: "Low", answer: "x", source: "llm", confidence: 0.5, created_at: ago(1) },
+    { ...base, id: 5, user_id: U4, question_key: "q.guess", label: "Guess", answer: "x", source: "guess", confidence: 0.99, created_at: ago(1) },
+    { ...base, id: 6, user_id: U4, question_key: "q.prof", label: "Profile", answer: "x", source: "profile", confidence: 1, created_at: ago(1) },
+    { ...base, id: 7, user_id: U4, question_key: "q.stale", label: "Stale", answer: "x", source: "knowledge", confidence: 0.9, created_at: ago(61) },
+    { ...base, id: 8, user_id: U4, question_key: "q.nullconf", label: "No conf", answer: "x", source: "llm", confidence: null, created_at: ago(1) },
+    { ...base, id: 9, user_id: U1, question_key: "q.other", label: "Not yours", answer: "secret", source: "llm", confidence: 0.99, created_at: ago(1) },
+  );
+  const r = await post("/task-answers", { task_id: t.id, claim_token: ct }, auth);
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.deepEqual(r.body.rows.map((x) => x.question_key).sort(), ["q.notice", "q.visa"]);
+  const notice = r.body.rows.find((x) => x.question_key === "q.notice");
+  assert.deepEqual(notice, { question_key: "q.notice", label: "Notice period", type: "text", answer: "30 days", source: "llm", confidence: 0.95 });
+  assert.equal(r.body.rows.find((x) => x.question_key === "q.visa").options, undefined, "only the seed columns");
+  assert.ok(!JSON.stringify(r.body).includes("secret"), "never another user's rows");
+  // another worker's claim / a released token gets nothing
+  const other = await bootstrapped();
+  assert.equal((await post("/task-answers", { task_id: t.id, claim_token: ct }, other.auth)).status, 403);
+  assert.deepEqual((await post("/claim-release", { task_id: t.id, claim_token: ct }, auth)).body, { ok: true });
+  assert.equal((await post("/task-answers", { task_id: t.id, claim_token: ct }, auth)).status, 403, "released");
+});
+
+test("task-answers: at most SEED_MAX keys", async () => {
+  const { row, auth } = await bootstrapped();
+  const U5 = "eeeeeeee-0000-4000-8000-000000000005";
+  const { t, ct } = await claimedWithToken(row, auth, { user_id: U5 });
+  const at = new Date(Date.now() - 3600_000).toISOString();
+  for (let i = 0; i < 450; i++) db.rows("aa_task_answers").push({ id: 1000 + i, task_id: t.id, user_id: U5, question_key: `q.k${i}`, label: `L${i}`, type: "text", options: [], answer: "a", source: "knowledge", confidence: 0.9, created_at: at });
+  const r = await post("/task-answers", { task_id: t.id, claim_token: ct }, auth);
+  assert.equal(r.status, 200);
+  assert.equal(r.body.rows.length, 400);
 });
 
 test("otp / otp-consume: only the task user's authenticated, unconsumed mail; consume is scoped to that user", async () => {
