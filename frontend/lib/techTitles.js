@@ -1,51 +1,71 @@
 /**
- * Tech-roles-only filter for the jobs board: software / SDET / QA automation / security / platform / devops / data / ML /
- * product roles stay; writers, recruiters, sales, marketing, support, non-software engineering etc. go.
+ * Tech-roles-only filter for the jobs board: engineering roles only (SDE / SWE / MTS / backend / frontend / full stack /
+ * mobile / SDET / security / systems / platform / devops / SRE / data / ML / AI engineers, architects, ML scientists).
+ * Product, program and project roles, analysts, low-code/packaged-app roles and all non-tech functions go.
  *
  * One definition, two uses: `isTechTitle` (JS, tests, post-filtering) and `TECH_INCLUDE_RE` / `TECH_EXCLUDE_RE`
  * (POSIX-regex strings for PostgREST `imatch`, so counts and paging stay right). Word boundaries are Postgres `\y`.
  * Keep the two in sync by only writing alternations of plain words/phrases here; the JS side converts `\y` to `\b`.
  */
 
+// A title must name an engineering role (engineer / developer / SDE / MTS / architect / ML-AI scientist ...). Topic words
+// on their own ("Platform", "Cloud", "Data") are not enough: "Business Analyst - Customer Platform" is not a tech role.
 const INCLUDE = [
-  "software", "developer", "programmer", "swe", "sde", "sdet", "devops", "devsecops", "sre", "site reliability",
-  "platform", "infrastructure", "cloud", "backend", "back-end", "back end", "frontend", "front-end", "front end",
-  "full[- ]?stack", "mobile", "android", "ios", "web", "embedded", "firmware", "kernel", "compiler", "systems?",
-  "cyber", "security", "infosec", "appsec", "pentest", "penetration", "red team", "blue team", "soc analyst",
-  "threat", "vulnerability", "malware", "cryptograph", "iam", "grc",
-  "qa", "quality assurance", "test automation", "automation", "test engineer", "quality engineer", "sdet",
-  "data (scientist|engineer|analyst|platform|architect|infrastructure)", "analytics engineer", "machine learning",
-  "ml", "ai", "applied scientist", "research (engineer|scientist)", "nlp", "llm", "deep learning", "computer vision",
-  "dba", "database", "network engineer", "reliability", "observability", "release engineer", "build engineer",
-  "architect", "technical program", "tpm", "engineering manager", "solutions? architect",
-  "product (manager|management|owner|lead|director|operations)", "group product", "associate product", "technical product",
-  "engineer",
+  "engineer", "engineering manager", "manager,? engineering", "developer", "programmer", "software", "swe", "sde", "sde[- ]?[1-3]", "sdet", "mts",
+  "member of (the )?technical staff", "devops", "devsecops", "mlops", "sre", "site reliability", "architect",
+  "(data|applied|research|ml|machine learning|ai|computer vision|nlp) scientist", "data science", "research engineer", "machine learning",
+  "ml", "ai", "deep learning", "computer vision", "nlp", "llm", "tech(nical)? lead", "dba", "database administrator",
+  "pentester", "penetration", "red team",
 ];
 
+// Always dropped, whatever else the title says.
 const EXCLUDE = [
-  "technical writ", "content", "writer", "copywrit", "editor", "journalist", "recruit", "talent", "sourcer", "hr",
-  "human resources", "people (partner|operations|ops)", "sales", "business development", "account (executive|manager)",
-  "customer success", "customer support", "support (specialist|representative|agent)", "help ?desk", "marketing",
-  "seo", "social media", "community manager", "brand", "designer", "ux writer", "legal", "counsel", "paralegal",
-  "compliance (officer|analyst|manager)", "finance", "accountant", "accounting", "payroll", "tax", "audit(or)?",
-  "procurement", "supply chain", "logistics", "warehouse", "facilities", "receptionist", "administrative",
-  "executive assistant", "office manager", "intern(ship)? (in )?(marketing|sales|hr)", "teacher", "tutor", "instructor",
-  "nurse", "clinical", "pharma", "mechanical", "civil", "chemical", "electrical", "hvac", "structural", "manufacturing",
-  "field (service|engineer|technician)", "technician", "process engineer", "industrial", "construction", "maintenance",
-  "sales engineer", "pre-?sales", "solutions? consultant", "implementation (specialist|consultant)", "trainer",
-  "product marketing", "product design", "product (specialist|trainer|support)", "technical (support|account|recruiter)",
-  "project coordinator", "operations (associate|coordinator)", "driver", "mechanic", "welder", "electrician",
+  "product (manager|management|owner|lead|director|operations|analyst|specialist|trainer|support|marketing|design(er)?)",
+  "group product", "associate product", "technical product", "program manager", "technical program", "tpm",
+  "project (manager|coordinator|lead)", "scrum master", "delivery (manager|lead)", "business develop", "business analyst",
+  // low-code / packaged-app roles
+  "power (platform|apps|automate|bi)", "sharepoint", "dynamics( 365)?", "low[- ]?code", "no[- ]?code", "rpa", "uipath",
+  "blue prism", "salesforce", "servicenow", "sap", "workday (integration|hcm|financials)", "oracle (ebs|apps|fusion|hcm)",
+  "tableau", "qlik", "pega", "appian", "outsystems", "mendix", "guidewire",
+  // non-tech roles
+  "technical writ", "writer", "copywrit", "journalist", "recruit", "talent", "sourcer", "human resources",
+  "people (partner|operations|ops)", "account (executive|manager)", "customer success", "customer support",
+  "support (specialist|representative|agent|engineer)", "help ?desk", "seo", "social media", "community manager",
+  "designer", "ux writer", "counsel", "paralegal", "accountant", "receptionist", "administrative", "executive assistant",
+  "office manager", "teacher", "tutor", "instructor", "trainer", "nurse", "mechanical", "civil", "chemical", "electrical",
+  "hvac", "structural", "field (service|engineer|technician)", "technician", "process engineer", "construction",
+  "sales engineer", "pre-?sales", "solutions? consultant", "implementation (specialist|consultant|engineer)",
+  "technical (support|account|recruiter|marketing)", "marketing engineer", "operations (associate|coordinator)", "driver",
+  "mechanic", "welder", "electrician", "desktop support", "it support", "network support", "customer engineer",
+  "prompt engineer", "annotator", "data entry", "platform support",
 ];
+
+// Business-context words: they drop a title only when it has no clear software-role word ("Software Development
+// Engineer II, Tax Services" stays, "Tax Analyst" goes).
+const SOFT = [
+  "analyst", "consultant", "sales", "marketing", "tax", "pharma", "clinical", "content", "editor", "legal", "finance",
+  "accounting", "payroll", "audit(or)?", "compliance", "procurement", "supply chain", "logistics", "warehouse",
+  "facilities", "brand", "manufacturing", "industrial", "maintenance", "hr",
+];
+const STRONG = [
+  "software", "sde", "sde[- ]?[1-3]", "swe", "sdet", "developer", "programmer", "full[- ]?stack", "back[- ]?end",
+  "front[- ]?end", "data engineer", "(ml|machine learning|ai) engineer", "devops", "sre", "site reliability", "mts",
+  "member of (the )?technical staff",
+];
+
 
 // Stems match as word prefixes ("cyber" -> Cybersecurity, "recruit" -> Recruiter); everything else is a whole word/phrase.
-const STEMS = ["cyber", "cryptograph", "penetration", "recruit", "copywrit", "technical writ", "sourcer", "journalist", "paralegal"];
+const STEMS = ["penetration", "recruit", "copywrit", "technical writ", "sourcer", "journalist", "paralegal"];
 const alt = (list) => {
   const stems = list.filter((w) => STEMS.includes(w));
   const words = list.filter((w) => !STEMS.includes(w));
   return `\\y(${stems.join("|")})|\\y(${words.join("|")})\\y`;
 };
 export const TECH_INCLUDE_RE = alt(INCLUDE);
-export const TECH_EXCLUDE_RE = alt(EXCLUDE);
+const words = (list) => `\\y(${list.join("|")})\\y`;
+// one regex for "excluded": a hard exclusion, or a soft one in a title with no strong software word (lookahead works
+// in both Postgres ARE and JS)
+export const TECH_EXCLUDE_RE = `${alt(EXCLUDE)}|^(?!.*${words(STRONG)}).*${words(SOFT)}`;
 
 const toJs = (s) => new RegExp(s.replace(/\\y/g, "\\b"), "i");
 const incJs = toJs(TECH_INCLUDE_RE);
