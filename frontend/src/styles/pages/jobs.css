@@ -9,9 +9,9 @@
 .jobs-fc { position: relative; min-width: 0; }
 .jobs-fc-q { flex: 1 1 100%; }
 .jobs-fc .input-field { width: 100%; min-width: 0; min-height: var(--tap); font-size: var(--fs-body); }
-.jobs-fc.has-text .input-field { padding-right: 40px; }
+.jobs-fc.has-text .input-field { padding-right: 38px; }
 .jobs-fc-clear {
-    position: absolute; right: 2px; bottom: 2px; width: 40px; height: 40px; display: inline-grid; place-items: center;
+    position: absolute; right: 2px; bottom: 2px; width: 36px; height: 36px; display: inline-grid; place-items: center;
     background: none; border: 0; border-radius: var(--radius); color: var(--muted); cursor: pointer;
 }
 .jobs-fc-clear:hover { color: var(--bright); background: var(--surface-2); }
@@ -26,24 +26,24 @@
 
 /* Quick chips: Filters (n) · Remote · New today · Product companies */
 .jobs-chips {
-    display: flex; gap: 8px; align-items: center; min-width: 0; max-width: 100%;
-    margin: 4px 0 12px; padding: 4px 0; overflow-x: auto; scrollbar-width: none;
+    display: flex; gap: 6px; align-items: center; min-width: 0; max-width: 100%;
+    margin: 2px 0 8px; padding: 4px 0; overflow-x: auto; scrollbar-width: none;
 }
 .jobs-chips::-webkit-scrollbar { display: none; }
 .jobs-chip {
     position: relative; flex: 0 0 auto; display: inline-flex; align-items: center; gap: 6px;
-    height: 36px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--subtle);
+    height: 30px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--subtle);
     background: var(--panel); color: var(--accent); font: inherit; font-size: var(--fs-small); font-weight: var(--fw-strong);
     white-space: nowrap; cursor: pointer; -webkit-tap-highlight-color: transparent;
     transition: background var(--transition), border-color var(--transition), color var(--transition);
 }
-.jobs-chip::after { content: ""; position: absolute; inset: -4px 0; } /* 44px hit area */
+.jobs-chip::after { content: ""; position: absolute; inset: -5px 0; } /* 40px hit area */
 .jobs-chip:hover { border-color: var(--subtle-strong); color: var(--bright); }
 .jobs-chip.is-on { border-color: var(--accent); background: var(--surface-2); color: var(--bright); }
 .jobs-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 /* Filter sheet */
-.jobs-filter-body { display: flex; flex-direction: column; gap: 16px; }
+.jobs-filter-body { display: flex; flex-direction: column; gap: 12px; }
 .jobs-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .jobs-field-label { font-size: var(--fs-small); font-weight: var(--fw-strong); color: var(--muted); }
 .jobs-field .sys-select { width: 100%; min-height: var(--tap); font-size: var(--fs-body); }
@@ -54,7 +54,7 @@
 .sys-sheet-foot .jobs-filter-foot .sys-tone-btn { width: auto; flex: 1 1 auto; }
 
 /* Results */
-.jobs-results { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.jobs-results { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .jobs-count { margin: 0; font-size: var(--fs-small); font-weight: var(--fw-strong); color: var(--muted); text-transform: none; letter-spacing: 0; }
 .jobs-updating { font-weight: var(--fw-regular); color: var(--faint); }
 .jobs-rows { transition: opacity .15s; }

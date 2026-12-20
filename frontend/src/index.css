@@ -64,11 +64,13 @@
     --sp-7: 48px;
     --border-strong: var(--subtle-strong);
     --text-muted: var(--muted);
-    --nav-h: 56px; /* fixed top bar (WS-M0: the section tab row is gone; phones use the bottom bar) */
+    --nav-h: 48px; /* fixed top bar (WS-M0: the section tab row is gone; phones use the bottom bar) */
     --transition: 0.18s ease;
     color-scheme: dark;
     font-family: var(--font-sans);
-    font-size: var(--text-md);
+    /* Root stays at the browser default (16px) so the rem tokens resolve against 16px and do
+       not compound; body text comes from `body { font-size: var(--text-md) }` (14px). */
+    font-size: 100%;
     line-height: var(--lh-body);
     font-weight: var(--fw-regular);
     -webkit-font-smoothing: antialiased;
@@ -658,7 +660,7 @@ code, kbd, samp, pre {
     color: var(--pop);
 }
 
-html[data-nav-compact] { --nav-h: 56px; }
+html[data-nav-compact] { --nav-h: 48px; }
 
 /* ── Top Navigation Bar ─────────────────────────────────────────────── */
 .top-nav {
@@ -670,8 +672,8 @@ html[data-nav-compact] { --nav-h: 56px; }
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 0 24px;
-    height: 56px;
+    padding: 0 20px;
+    height: var(--nav-h);
     background: var(--nav-bg);
     backdrop-filter: blur(12px);
     -webkit-backdrop-filter: blur(12px);
@@ -850,7 +852,7 @@ html[data-nav-compact] { --nav-h: 56px; }
     }
 
     .wrap {
-        padding: 72px 16px 80px;
+        padding: 60px 16px 72px;
     }
 }
 
@@ -871,7 +873,7 @@ html[data-nav-compact] { --nav-h: 56px; }
 
 /* Content pages clear the fixed top bar + tab row (--nav-h). Pages set an inline `padding`
    shorthand, so the override has to be !important to win. */
-.wrap { padding-top: calc(var(--nav-h) + 24px) !important; }
+.wrap { padding-top: calc(var(--nav-h) + 12px) !important; }
 .has-tilebar { padding-top: var(--nav-h) !important; }
 
 /* ── FluidCheckbox (CSS replacement for framer-motion) ── */
@@ -966,14 +968,14 @@ html[data-nav-compact] { --nav-h: 56px; }
 }
 
 /* ── Shared layout (PageHeader / Section / Card / FilterBar) ──────────── */
-.pg-container { margin: 0 auto; padding-left: var(--sp-4); padding-right: var(--sp-4); padding-bottom: var(--sp-7); display: flex; flex-direction: column; gap: var(--sp-5); }
+.pg-container { margin: 0 auto; padding-left: var(--sp-4); padding-right: var(--sp-4); padding-bottom: var(--sp-6); display: flex; flex-direction: column; gap: var(--sp-4); }
 .pg-container.wrap { max-width: 1040px; }
 .pg-container.pg-sm.wrap { max-width: 760px; }
 .pg-container.pg-lg.wrap { max-width: 1200px; }
-.pg-header { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--sp-4); flex-wrap: wrap; padding-bottom: var(--sp-4); border-bottom: 1px solid var(--border); }
+.pg-header { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--sp-4); flex-wrap: wrap; padding-bottom: var(--sp-3); border-bottom: 1px solid var(--border); }
 .pg-header-text { min-width: 0; }
 .pg-title { font-size: var(--text-xl); font-weight: var(--fw-bold); letter-spacing: -0.03em; line-height: 1.2; color: var(--bright); }
-.pg-subtitle { margin-top: 6px; max-width: 64ch; color: var(--muted); font-size: var(--text-sm); line-height: 1.55; }
+.pg-subtitle { margin-top: 4px; max-width: 64ch; color: var(--muted); font-size: var(--text-sm); line-height: 1.55; }
 .pg-actions { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; }
 .pg-section { display: flex; flex-direction: column; gap: var(--sp-3); min-width: 0; }
 .pg-section-head { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--sp-3); flex-wrap: wrap; }
@@ -988,6 +990,6 @@ html[data-nav-compact] { --nav-h: 56px; }
 .pg-stat-sep { color: var(--border-strong); }
 .pg-stat-total { font-size: var(--text-sm); color: var(--accent); }
 @media (max-width: 640px) {
-    .pg-card { padding: var(--sp-4); }
+    .pg-card { padding: var(--sp-3); }
     .pg-title { font-size: var(--text-xl); }
 }
