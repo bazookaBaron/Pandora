@@ -7,10 +7,24 @@
  * authenticated with that bearer token and scoped to tasks the worker has claimed.
  *
  *   POST /bootstrap      {launch_id, token}                -> {db_url, mail_db_url, worker_token, worker_id, expires_at}
- *   POST /task-assets    {task_id}                         -> {resume: {url, filename}|null, proof: {path, upload_url, token}}
- *   POST /portal-secret  {task_id}                         -> {login_email, password} | {none: true}
- *   POST /portal-account {task_id, login_email, password, status?} -> {ok: true}
+ *   POST /claim-token    {task_id}                         -> {claim_token}            (right after the worker's claim)
+ *   POST /claim-release  {task_id, claim_token}            -> {ok: true}               (after the result is written)
+ *   POST /task-user      {task_id, claim_token}            -> {profile|null, answers, labels}
+ *   POST /task-assets    {task_id, claim_token}            -> {resume: {url, filename}|null, proof: {path, upload_url, token}}
+ *   POST /portal-secret  {task_id, claim_token}            -> {login_email, password} | {none: true}
+ *   POST /portal-account {task_id, login_email, password, status?, claim_token?} -> {ok: true}
+ *   POST /otp            {task_id, claim_token, since}     -> {mails: [...]}           (the task user's unconsumed mail)
+ *   POST /otp-consume    {task_id, claim_token, mail_id}   -> {consumed: bool}
  *   POST /heartbeat      {idle, active, reason?, detail?}  -> {ok: true, stop}
+ *
+ * Claim token (audit H3): the worker's DB login can UPDATE aa_tasks.claimed_by / lease_until, so "claimed_by matches"
+ * alone does not prove the claim. The broker issues one random token per claim (only its sha256 is stored, in
+ * aa_task_claim_tokens, bound to task_id + worker_id + claimed_by + claimed_at) and refuses to issue one while another
+ * worker holds a live token for that task. Every per-task secret / PII endpoint requires it (constant-time compare)
+ * plus a live lease. AA_BROKER_LEGACY_CLAIMS=1 lets the OLD worker (no token) keep using /task-assets,
+ * /portal-secret and /portal-account during the rollout; a token that IS sent is always verified.
+ * Per-user data (audit H2): profile / answers / needs-you labels and OTP mail are served here, scoped to the claimed
+ * task's user, so the worker's DB login needs no SELECT on aa_profiles / aa_answers / aa_mail_events.
  *
  * No session auth, own body parser (16 KB), own rate limits (per IP, and per launch after auth). Every call is
  * logged as one JSON line WITHOUT tokens, DSNs, passwords or signed URLs. Errors: {error: {code, message}}.
@@ -20,6 +34,7 @@ import express from "express";
 import { rateLimit, ipKeyGenerator } from "express-rate-limit";
 
 import { supabaseAdmin } from "../lib/supabaseAdmin.js";
+import { mailDb as realMailDb } from "../lib/autoapply/mailDb.js";
 import { encryptSecret as realEncrypt, decryptSecret as realDecrypt } from "../lib/autoapply/vault.js";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -37,6 +52,16 @@ const PORTAL_STATUSES = ["active", "pending_verify", "locked", "user_supplied"];
 const AUTH_STATUSES = ["running", "stopping"];
 // reasons a worker may report on /heartbeat (stored in aa_worker_launches.boot_failed_reason)
 const BOOT_REASONS = ["db_unreachable"];
+const CLAIM_TABLE = "aa_task_claim_tokens";
+// a claim token is issued only this soon after aa_tasks.claimed_at, and only while the task is still 'claimed'
+export const CLAIM_TOKEN_WINDOW_MS = 5 * 60 * 1000;
+// another worker's token counts as live (blocks a new one for the same task) until it is released or unused this
+// long; longer than the worker's hard per-task limit (AA_JOB_TIMEOUT_MIN, 15 min) so a running task is never stolen
+export const CLAIM_TOKEN_IDLE_MS = 25 * 60 * 1000;
+const CLAIM_TOUCH_MS = 60 * 1000;            // last_used_at is refreshed at most once a minute
+const PROFILE_COLS = "user_id, profile, prefs, resume_path, email_mode, apply_alias, contact_email, onboarding_done, review_before_apply, consent_at";
+const MAIL_COLS = "id, alias, sender, subject, codes, links, is_human, text_excerpt, received_at, consumed_by_task, category";
+const MAIL_LOOKBACK_MS = 3 * 24 * 3600 * 1000; // /otp `since` may not reach further back than this
 
 class BrokerError extends Error {
   constructor(status, code, message) {
@@ -48,6 +73,7 @@ class BrokerError extends Error {
 const unauthorized = () => new BrokerError(401, "unauthorized", "Not authorized.");
 const bad = (m) => new BrokerError(400, "invalid_input", m);
 const forbidden = () => new BrokerError(403, "forbidden", "This task is not claimed by this worker.");
+const badClaim = () => new BrokerError(403, "bad_claim_token", "Missing or invalid claim token.");
 
 export const sha256Hex = (s) => crypto.createHash("sha256").update(String(s), "utf8").digest("hex");
 
@@ -103,6 +129,7 @@ const newToken = () => crypto.randomBytes(32).toString("base64url");
  */
 export function createWorkerBroker(deps = {}) {
   const db = deps.db || supabaseAdmin;
+  const mailDb = deps.mailDb || (deps.db ? deps.db : realMailDb);
   const env = deps.env || process.env;
   const now = deps.now || (() => new Date());
   const log = deps.log || ((line) => console.log(line));
@@ -242,17 +269,16 @@ export function createWorkerBroker(deps = {}) {
    * opts.requireLease additionally demands a live lease (lease_until > now()):
    * used for the endpoints that release secrets/upload URLs.
    *
-   * Remaining risk: the worker holds a DSN that can UPDATE aa_tasks.claimed_by /
-   * lease_until, so a compromised worker could re-claim another user's task row
-   * and then ask the broker for its portal secret. Mitigation would be to move
-   * claim/lease writes behind a SECURITY DEFINER RPC and revoke column UPDATE.
+   * claimed_by / lease_until are writable by the worker's DB login, so this alone
+   * does not prove the claim: the endpoints that release secrets / PII also call
+   * requireClaim (the per-claim token, audit H3).
    */
   async function claimedTask(req, opts = {}) {
     const taskId = req.body.task_id;
     if (typeof taskId !== "string" || !UUID_RE.test(taskId)) throw bad("task_id must be a uuid.");
     const { data: task, error } = await db
       .from("aa_tasks")
-      .select("id, user_id, tenant_host, status, claimed_by, lease_until")
+      .select("id, user_id, tenant_host, status, claimed_by, claimed_at, lease_until")
       .eq("id", taskId)
       .maybeSingle();
     if (error) throw error;
@@ -267,6 +293,52 @@ export function createWorkerBroker(deps = {}) {
     return task;
   }
 
+  const sameInstant = (a, b) => {
+    if (!a || !b) return false;
+    const x = Date.parse(a);
+    const y = Date.parse(b);
+    return Number.isFinite(x) && x === y;
+  };
+
+  /**
+   * The per-claim token (audit H3): sha256 equal (constant time) to the stored hash, issued to THIS worker, for THIS
+   * claim of the task (claimed_by + claimed_at unchanged since issue) and not released. claimedTask(requireLease)
+   * must already have passed. opts.optional: a missing token is accepted when AA_BROKER_LEGACY_CLAIMS=1 (rollout).
+   */
+  async function requireClaim(req, task, opts = {}) {
+    const tok = req.body.claim_token;
+    if (tok === undefined || tok === null || tok === "") {
+      if (opts.optional && env.AA_BROKER_LEGACY_CLAIMS === "1") {
+        req._note = "legacy_no_claim_token";
+        return null;
+      }
+      req._note = "no_claim_token";
+      throw badClaim();
+    }
+    const given = typeof tok === "string" && TOKEN_RE.test(tok) ? sha256Hex(tok) : "";
+    const { data: row, error } = await db
+      .from(CLAIM_TABLE)
+      .select("task_id, token_hash, worker_id, claimed_by, claimed_at, last_used_at, released_at")
+      .eq("task_id", task.id)
+      .maybeSingle();
+    if (error) throw error;
+    const hashOk = hashEquals(given, row ? row.token_hash : "");
+    if (
+      !row || !given || !hashOk || row.released_at ||
+      row.worker_id !== String(req.launch.worker_id || "") ||
+      row.claimed_by !== task.claimed_by || !sameInstant(row.claimed_at, task.claimed_at)
+    ) {
+      req._note = "bad_claim_token";
+      throw badClaim();
+    }
+    const t = now();
+    if (!row.last_used_at || t.getTime() - Date.parse(row.last_used_at) > CLAIM_TOUCH_MS) {
+      const { error: tErr } = await db.from(CLAIM_TABLE).update({ last_used_at: t.toISOString() }).eq("task_id", task.id).eq("token_hash", row.token_hash);
+      if (tErr) throw tErr;
+    }
+    return row;
+  }
+
   const tenantOf = (task) => {
     const host = String(task.tenant_host || "").trim().toLowerCase();
     if (!host || !HOST_RE.test(host)) throw new BrokerError(409, "no_tenant", "Task has no tenant host.");
@@ -274,10 +346,153 @@ export function createWorkerBroker(deps = {}) {
   };
 
   router.post(
+    "/claim-token",
+    ...authed,
+    wrap(async (req, res) => {
+      const task = await claimedTask(req, { requireLease: true });
+      const t = now();
+      const claimedAt = Date.parse(task.claimed_at || "");
+      if (task.status !== "claimed" || !Number.isFinite(claimedAt) || t.getTime() - claimedAt > CLAIM_TOKEN_WINDOW_MS || claimedAt - t.getTime() > 60_000) {
+        req._note = "claim_not_fresh";
+        throw forbidden();
+      }
+      const { data: prev, error } = await db.from(CLAIM_TABLE).select("worker_id, issued_at, last_used_at, released_at").eq("task_id", task.id).maybeSingle();
+      if (error) throw error;
+      const workerId = String(req.launch.worker_id);
+      if (prev && !prev.released_at && prev.worker_id !== workerId) {
+        const lastUse = Math.max(Date.parse(prev.last_used_at || "") || 0, Date.parse(prev.issued_at || "") || 0);
+        if (t.getTime() - lastUse < CLAIM_TOKEN_IDLE_MS) {
+          // another box holds a live token for this task: a re-claim of an in-flight task through the DB login
+          req._note = "claim_held";
+          throw new BrokerError(409, "claim_held", "Another worker holds this task.");
+        }
+      }
+      const claimToken = newToken();
+      const row = {
+        task_id: task.id,
+        token_hash: sha256Hex(claimToken),
+        worker_id: workerId,
+        claimed_by: task.claimed_by,
+        claimed_at: task.claimed_at,
+        issued_at: t.toISOString(),
+        last_used_at: t.toISOString(),
+        released_at: null,
+      };
+      const { error: uErr } = await db.from(CLAIM_TABLE).upsert(row, { onConflict: "task_id" });
+      if (uErr) throw uErr;
+      req._note = "claim_token_issued";
+      res.json({ claim_token: claimToken });
+    }),
+  );
+
+  router.post(
+    "/claim-release",
+    ...authed,
+    wrap(async (req, res) => {
+      const taskId = req.body.task_id;
+      const tok = req.body.claim_token;
+      if (typeof taskId !== "string" || !UUID_RE.test(taskId)) throw bad("task_id must be a uuid.");
+      const given = typeof tok === "string" && TOKEN_RE.test(tok) ? sha256Hex(tok) : "";
+      const { data: row, error } = await db.from(CLAIM_TABLE).select("token_hash, worker_id, released_at").eq("task_id", taskId).maybeSingle();
+      if (error) throw error;
+      const hashOk = hashEquals(given, row ? row.token_hash : "");
+      if (!row || !given || !hashOk || row.worker_id !== String(req.launch.worker_id || "")) {
+        req._note = "bad_claim_token";
+        throw badClaim();
+      }
+      if (!row.released_at) {
+        const { error: uErr } = await db.from(CLAIM_TABLE).update({ released_at: now().toISOString() }).eq("task_id", taskId).eq("token_hash", row.token_hash);
+        if (uErr) throw uErr;
+      }
+      res.json({ ok: true });
+    }),
+  );
+
+  router.post(
+    "/task-user",
+    ...authed,
+    wrap(async (req, res) => {
+      const task = await claimedTask(req, { requireLease: true });
+      await requireClaim(req, task);
+      const { data: prof, error } = await db.from("aa_profiles").select(PROFILE_COLS).eq("user_id", task.user_id).maybeSingle();
+      if (error) throw error;
+      const { data: ans, error: aErr } = await db.from("aa_answers").select("question_key, answer").eq("user_id", task.user_id);
+      if (aErr) throw aErr;
+      const answers = {};
+      for (const r of ans || []) if (r && typeof r.question_key === "string") answers[r.question_key] = r.answer;
+      // {q.* key: question label} of the user's needs-you questions, newest first wins (child.load_user's DISTINCT ON)
+      const { data: ny, error: nErr } = await db
+        .from("aa_needs_you")
+        .select("payload, created_at")
+        .eq("user_id", task.user_id)
+        .eq("kind", "question")
+        .order("created_at", { ascending: false })
+        .limit(1000);
+      if (nErr) throw nErr;
+      const labels = {};
+      for (const r of ny || []) {
+        const p = (r && r.payload) || {};
+        const k = typeof p.question_key === "string" ? p.question_key : "";
+        const q = typeof p.question === "string" ? p.question : "";
+        if (k && q && !(k in labels)) labels[k] = q;
+      }
+      res.json({ profile: prof || null, answers, labels });
+    }),
+  );
+
+  router.post(
+    "/otp",
+    ...authed,
+    wrap(async (req, res) => {
+      const task = await claimedTask(req, { requireLease: true });
+      await requireClaim(req, task);
+      const since = Date.parse(typeof req.body.since === "string" ? req.body.since : "");
+      if (!Number.isFinite(since)) throw bad("since must be an ISO time.");
+      const floor = now().getTime() - MAIL_LOOKBACK_MS;
+      // only sender-authenticated mail (auth_ok, SPF / DKIM / DMARC) of THIS task's user, not yet consumed
+      const { data, error } = await mailDb
+        .from("aa_mail_events")
+        .select(MAIL_COLS)
+        .eq("user_id", task.user_id)
+        .gt("received_at", new Date(Math.max(since, floor)).toISOString())
+        .is("consumed_by_task", null)
+        .eq("auth_ok", true)
+        .order("received_at", { ascending: false })
+        .limit(50);
+      if (error) throw error;
+      req._note = `mails=${(data || []).length}`;
+      res.json({ mails: data || [] });
+    }),
+  );
+
+  router.post(
+    "/otp-consume",
+    ...authed,
+    wrap(async (req, res) => {
+      const mailId = req.body.mail_id;
+      if (!(Number.isSafeInteger(mailId) && mailId > 0) && !(typeof mailId === "string" && (UUID_RE.test(mailId) || /^\d{1,18}$/.test(mailId)))) {
+        throw bad("mail_id is invalid.");
+      }
+      const task = await claimedTask(req, { requireLease: true });
+      await requireClaim(req, task);
+      const { data, error } = await mailDb
+        .from("aa_mail_events")
+        .update({ consumed_by_task: task.id })
+        .eq("id", mailId)
+        .eq("user_id", task.user_id)
+        .is("consumed_by_task", null)
+        .select("id");
+      if (error) throw error;
+      res.json({ consumed: !!(data && data.length === 1) });
+    }),
+  );
+
+  router.post(
     "/task-assets",
     ...authed,
     wrap(async (req, res) => {
       const task = await claimedTask(req, { requireLease: true });
+      await requireClaim(req, task, { optional: true });
       const { data: prof, error } = await db.from("aa_profiles").select("resume_path").eq("user_id", task.user_id).maybeSingle();
       if (error) throw error;
       let resume = null;
@@ -300,6 +515,7 @@ export function createWorkerBroker(deps = {}) {
     ...authed,
     wrap(async (req, res) => {
       const task = await claimedTask(req, { requireLease: true });
+      await requireClaim(req, task, { optional: true });
       const host = tenantOf(task);
       const { data: acct, error } = await db
         .from("aa_portal_accounts")
@@ -323,7 +539,8 @@ export function createWorkerBroker(deps = {}) {
       if (typeof login_email !== "string" || login_email.length > 254 || !EMAIL_RE.test(login_email)) throw bad("login_email is invalid.");
       if (typeof password !== "string" || !password || password.length > 512) throw bad("password is invalid.");
       if (status !== undefined && !PORTAL_STATUSES.includes(status)) throw bad(`status must be one of ${PORTAL_STATUSES.join(", ")}.`);
-      const task = await claimedTask(req);
+      const task = await claimedTask(req, { requireLease: true });
+      await requireClaim(req, task, { optional: true });
       const host = tenantOf(task);
       const row = {
         user_id: task.user_id,
