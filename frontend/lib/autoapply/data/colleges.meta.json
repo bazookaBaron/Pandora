@@ -1,0 +1,37 @@
+{
+  "sources": [
+    "https://github.com/tridev1004/Indian-Colleges (colleges.json; AISHE institution directory snapshot, npm package indian-colleges)",
+    "https://github.com/anburocky3/indian-colleges-data (data/institutions.json; AICTE approved institutions, grabbed 2025-10-30)",
+    "https://en.wikipedia.org/wiki/List_of_Institutes_of_National_Importance",
+    "https://en.wikipedia.org/wiki/All_India_Institutes_of_Medical_Sciences",
+    "https://en.wikipedia.org/wiki/Indian_Institutes_of_Information_Technology",
+    "https://en.wikipedia.org/wiki/Birla_Institute_of_Technology_and_Science,_Pilani",
+    "https://en.wikipedia.org/wiki/List_of_central_universities_in_India",
+    "https://en.wikipedia.org/wiki/List_of_state_universities_in_India",
+    "https://en.wikipedia.org/wiki/List_of_deemed_universities",
+    "https://en.wikipedia.org/wiki/List_of_private_universities_in_India",
+    "https://en.wikipedia.org/wiki/List_of_medical_colleges_in_India",
+    "https://en.wikipedia.org/wiki/List_of_colleges_affiliated_to_the_Delhi_University",
+    "https://en.wikipedia.org/wiki/List_of_colleges_affiliated_to_the_University_of_Calcutta",
+    "https://en.wikipedia.org/wiki/List_of_colleges_affiliated_to_the_Guru_Gobind_Singh_Indraprastha_University",
+    "https://en.wikipedia.org/wiki/List_of_colleges_in_Mumbai"
+  ],
+  "count": 49675,
+  "generated_at": "2026-12-20T16:17:00+00:00",
+  "format": "Institution Name[, City]",
+  "search_aliases": {
+    "IIT": "Indian Institute of Technology",
+    "NIT": "National Institute of Technology",
+    "IIIT": "Indian Institute of Information Technology",
+    "IIITDM": "Indian Institute of Information Technology, Design and Manufacturing",
+    "IISER": "Indian Institute of Science Education and Research",
+    "AIIMS": "All India Institute of Medical Sciences",
+    "IIM": "Indian Institute of Management",
+    "IISc": "Indian Institute of Science",
+    "BITS": "Birla Institute of Technology and Science",
+    "NIPER": "National Institute of Pharmaceutical Education and Research",
+    "NID": "National Institute of Design",
+    "SPA": "School of Planning and Architecture",
+    "NIFT": "National Institute of Fashion Technology"
+  }
+}

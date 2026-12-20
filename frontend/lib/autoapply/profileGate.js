@@ -10,6 +10,7 @@
  * Keep in sync with profile_gate.py (LABELS, REQUIRED_QUESTIONS, COVERED and the fallbacks).
  */
 import { QUESTIONS } from "./questions.js";
+import { pageOfQuestion } from "./setupOptions.js";
 
 export const PROFILE_LABELS = {
   onboarding: "Finish the AutoApply onboarding",
@@ -127,7 +128,7 @@ export function profileCheck(user, answers) {
 
 // missing key -> the Setup step that fixes it (same step ids as SETUP_ORDER / setupStepFor in pages/autoapply/ui.jsx:
 // role, location, resume, answers, review) and, on the Your answers step, the question to open
-const FIX_STEP = { onboarding: "review", consent: "review", email: "review", resume: "resume", prefs: "role", titles: "role", locations: "location" };
+const FIX_STEP = { onboarding: "finish", consent: "finish", email: "finish", resume: "resume", prefs: "role", titles: "role", locations: "role" };
 const FIX_FIELD = {
   name: "fields.first_name", phone: "fields.phone", location: "fields.city", current_company: "fields.current_company",
   current_title: "fields.current_title", experience_years: "facts.total_experience_years", education: "fields.degree",
@@ -137,7 +138,7 @@ export const fixLinkFor = (key) => {
   const field = FIX_FIELD[key] || key;
   const q = Q_BY_KEY.get(field);
   if (q && q.step === "role") return "/autoapply/account?step=role";
-  return `/autoapply/account?step=answers&field=${encodeURIComponent(field)}`;
+  return `/autoapply/account?step=${q ? pageOfQuestion(q) : "about"}&field=${encodeURIComponent(field)}`;
 };
 
 /**

@@ -92,6 +92,7 @@ import {
 import { makeLimiter, tokenOrIpKey, ipKey } from "./lib/rateKeys.js";
 import { registerProfileCompanyRoutes, getVerifiedCompany } from "./routes/profileCompany.js";
 import { createWorkerBroker } from "./routes/workerBroker.js";
+import { createAuthEmailRouter } from "./routes/authEmail.js";
 import { cleanupOldProofs } from "./lib/autoapply/proofRetention.js";
 import { cleanupOldTasks } from "./lib/autoapply/taskRetention.js";
 import {
@@ -225,6 +226,8 @@ app.use(
 // (one-time bootstrap token, then a bearer worker token), its own 16 KB JSON parser and rate limits. Mounted
 // before the global parser / generalLimiter; /api/* never reaches the SPA fallback.
 app.use("/api/internal/worker", createWorkerBroker());
+// Email sign-up confirmations sent through Resend instead of Supabase's rate-limited mailer (routes/authEmail.js).
+app.use("/api/auth", createAuthEmailRouter());
 
 // AutoApply inbound mail from the Email Worker (docs/autoapply-contract.md).
 // The HMAC covers the exact raw bytes, so this one route gets its own raw

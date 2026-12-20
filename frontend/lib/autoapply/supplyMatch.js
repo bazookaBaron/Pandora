@@ -1,3 +1,4 @@
+import STATE_CITIES from "./data/state_cities.json" with { type: "json" };
 /**
  * Buy-page supply matcher: a JS port of the scheduler's hard gates so the "N jobs match your profile" count on the
  * Buy page is the number the scheduler would actually shortlist.
@@ -268,8 +269,22 @@ export const city = (s) => {
   return CITY_ALIASES[c] ?? c;
 };
 
-export function locationOk(location, _country, wanted) {
-  if (!wanted || !wanted.length || wanted.some((w) => ANYWHERE.has(city(w)))) return true;
+// A state picked in setup matches its own name or any of its cities (data/state_cities.json, shared with
+// cloud_hunter saas/matching.py). Lower-cased state -> [state, ...cities].
+const STATE_TO_PLACES = Object.fromEntries(Object.entries(STATE_CITIES).map(([st, cs]) => [st.toLowerCase(), [st, ...cs].map((x) => x.toLowerCase())]));
+/** Picked locations with every state expanded to its cities (deduplicated, aliases applied). */
+export function expandLocations(wanted) {
+  const out = [];
+  for (const w of wanted || []) {
+    const places = STATE_TO_PLACES[String(w || "").toLowerCase().trim()] || [w];
+    for (const p of places) { const c = city(p); if (c && !out.includes(c)) out.push(c); }
+  }
+  return out;
+}
+
+export function locationOk(location, _country, wanted0) {
+  if (!wanted0 || !wanted0.length || wanted0.some((w) => ANYWHERE.has(city(w)))) return true;
+  const wanted = expandLocations(wanted0);
   let loc = String(location || "").toLowerCase();
   for (const [rx, v] of ALIAS_RX) loc = loc.replace(rx, v);
   for (const w of wanted) {

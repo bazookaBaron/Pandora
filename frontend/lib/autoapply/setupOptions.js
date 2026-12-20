@@ -15,6 +15,10 @@
  */
 import { ROLE_SUGGESTIONS } from "../../src/lib/roleSuggestions.js";
 import { BRANCHES_ALL, COMPANIES_ALL, DEGREES_ALL, INDIAN_CITIES_ALL, SCHOOLS_ALL, SKILLS_ALL } from "./setupData.js";
+import BRANCHES_DATA from "./data/branches.json" with { type: "json" };
+import LANGUAGES_DATA from "./data/languages.json" with { type: "json" };
+// union keeping first spelling (case-insensitive)
+const mergeNames = (...lists) => { const seen = new Set(); return lists.flat().filter((x) => { if (typeof x !== "string" || !x.trim()) return false; const k = x.trim().toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; }); };
 
 const o = (value, label = value) => ({ value: String(value), label: String(label) });
 const opts = (list) => list.map((x) => (Array.isArray(x) ? o(x[0], x[1]) : o(x)));
@@ -25,11 +29,9 @@ export const YES_NO = opts([["yes", "Yes"], ["no", "No"]]);
 export const INDIAN_CITIES = INDIAN_CITIES_ALL;
 // "Pan India" (shown as Anywhere in India) is in the matcher's ANYWHERE set (cloud_hunter/saas/matching.py).
 export const ANYWHERE_IN_INDIA = "Pan India";
-export const LOCATION_OPTIONS = [
-  o(ANYWHERE_IN_INDIA, "Anywhere in India"),
-  o("Remote", "Remote"),
-  ...INDIAN_CITIES.map((c) => o(c)),
-];
+// The Location picker shows states (plus Anywhere / Remote); city values from older saves stay valid on the server.
+// The matchers expand a state to its cities (supplyMatch.js expandLocations, cloud_hunter saas/matching.py).
+// (built below, after INDIAN_STATES)
 export const MAX_LOCATIONS = 10;
 export const MAX_TITLES = 5;
 export const TITLE_OPTIONS = ROLE_SUGGESTIONS.map((t) => o(t));
@@ -47,10 +49,38 @@ export const INDIAN_STATES = [
   "Uttar Pradesh", "Uttarakhand", "West Bengal", "Andaman and Nicobar Islands", "Chandigarh",
   "Dadra and Nagar Haveli and Daman and Diu", "Delhi", "Jammu and Kashmir", "Ladakh", "Lakshadweep", "Puducherry",
 ];
-export const COUNTRIES = ["India", "United States", "United Kingdom", "Canada", "Australia", "Singapore",
-  "United Arab Emirates", "Germany", "Netherlands", "Ireland", "Other"];
+export const LOCATION_UI_OPTIONS = [
+  o(ANYWHERE_IN_INDIA, "Anywhere in India"),
+  o("Remote", "Remote"),
+  ...INDIAN_STATES.map((st) => o(st)),
+];
+export const LOCATION_OPTIONS = [
+  ...LOCATION_UI_OPTIONS,
+  ...INDIAN_CITIES.filter((c) => !INDIAN_STATES.some((st) => st.toLowerCase() === String(c).toLowerCase())).map((c) => o(c)),
+];
+export const COUNTRIES = ["India", "Afghanistan", "Albania", "Algeria", "Andorra", "Angola", "Argentina", "Armenia", "Australia", "Austria",
+  "Azerbaijan", "Bahamas", "Bahrain", "Bangladesh", "Barbados", "Belarus", "Belgium", "Belize", "Benin", "Bhutan", "Bolivia",
+  "Bosnia and Herzegovina", "Botswana", "Brazil", "Brunei", "Bulgaria", "Burkina Faso", "Burundi", "Cambodia", "Cameroon", "Canada",
+  "Cape Verde", "Central African Republic", "Chad", "Chile", "China", "Colombia", "Comoros", "Congo", "Costa Rica", "Croatia", "Cuba",
+  "Cyprus", "Czech Republic", "Democratic Republic of the Congo", "Denmark", "Djibouti", "Dominican Republic", "Ecuador", "Egypt",
+  "El Salvador", "Estonia", "Eswatini", "Ethiopia", "Fiji", "Finland", "France", "Gabon", "Gambia", "Georgia", "Germany", "Ghana",
+  "Greece", "Guatemala", "Guinea", "Guyana", "Haiti", "Honduras", "Hong Kong", "Hungary", "Iceland", "Indonesia", "Iran", "Iraq",
+  "Ireland", "Israel", "Italy", "Ivory Coast", "Jamaica", "Japan", "Jordan", "Kazakhstan", "Kenya", "Kuwait", "Kyrgyzstan", "Laos",
+  "Latvia", "Lebanon", "Lesotho", "Liberia", "Libya", "Liechtenstein", "Lithuania", "Luxembourg", "Macau", "Madagascar", "Malawi",
+  "Malaysia", "Maldives", "Mali", "Malta", "Mauritania", "Mauritius", "Mexico", "Moldova", "Monaco", "Mongolia", "Montenegro", "Morocco",
+  "Mozambique", "Myanmar", "Namibia", "Nepal", "Netherlands", "New Zealand", "Nicaragua", "Niger", "Nigeria", "North Macedonia",
+  "Norway", "Oman", "Pakistan", "Panama", "Papua New Guinea", "Paraguay", "Peru", "Philippines", "Poland", "Portugal", "Qatar",
+  "Romania", "Russia", "Rwanda", "Saudi Arabia", "Senegal", "Serbia", "Seychelles", "Sierra Leone", "Singapore", "Slovakia", "Slovenia",
+  "Somalia", "South Africa", "South Korea", "South Sudan", "Spain", "Sri Lanka", "Sudan", "Suriname", "Sweden", "Switzerland", "Syria",
+  "Taiwan", "Tajikistan", "Tanzania", "Thailand", "Togo", "Trinidad and Tobago", "Tunisia", "Turkey", "Turkmenistan", "Uganda",
+  "Ukraine", "United Arab Emirates", "United Kingdom", "United States", "Uruguay", "Uzbekistan", "Venezuela", "Vietnam", "Yemen",
+  "Zambia", "Zimbabwe", "Other"];
 export const WORK_AUTH = opts([["IN", "India"], ["US", "United States"], ["GB", "United Kingdom"], ["CA", "Canada"],
-  ["AU", "Australia"], ["SG", "Singapore"], ["AE", "UAE"], ["DE", "Germany"], ["NL", "Netherlands"], ["IE", "Ireland"]]);
+  ["AU", "Australia"], ["SG", "Singapore"], ["AE", "UAE"], ["DE", "Germany"], ["NL", "Netherlands"], ["IE", "Ireland"],
+  ["FR", "France"], ["SE", "Sweden"], ["CH", "Switzerland"], ["NZ", "New Zealand"], ["JP", "Japan"], ["SA", "Saudi Arabia"],
+  ["QA", "Qatar"], ["MY", "Malaysia"], ["HK", "Hong Kong"], ["PL", "Poland"], ["ES", "Spain"], ["IT", "Italy"], ["BE", "Belgium"],
+  ["DK", "Denmark"], ["FI", "Finland"], ["NO", "Norway"], ["AT", "Austria"], ["PT", "Portugal"], ["NP", "Nepal"], ["BD", "Bangladesh"],
+  ["LK", "Sri Lanka"], ["KW", "Kuwait"], ["OM", "Oman"], ["BH", "Bahrain"]]);
 export const VISA_STATUS = opts([["citizen", "Citizen / no visa needed"], ["permanent_resident", "Permanent resident / green card"],
   ["work_visa", "Work visa (H-1B, L-1, Skilled worker…)"], ["student_visa", "Student visa / OPT"],
   ["dependent_visa", "Dependent visa"], ["none", "No visa for other countries"]]);
@@ -59,13 +89,24 @@ export const NATIONALITIES = opts([["indian", "Indian"], ["american", "American"
   ["sri_lankan", "Sri Lankan"], ["other", "Other"]]);
 
 export const DEGREES = DEGREES_ALL;
-export const BRANCHES = BRANCHES_ALL;
+export const BRANCHES = mergeNames(BRANCHES_ALL, BRANCHES_DATA);
+// Clean degree names for the education entries / answers (the branch is asked separately). Older combined values
+// ('B.Tech (Computer Science)') stay valid through DEGREES.
+export const DEGREE_NAMES = ["B.Tech", "B.E.", "B.Sc", "BCA", "B.Com", "BBA", "BMS", "BA", "B.Arch", "B.Des", "B.Pharm", "B.Ed", "BFA",
+  "BHM", "BJMC", "BPT", "BDS", "BAMS", "BHMS", "MBBS", "LLB", "BA LLB", "BBA LLB", "Integrated M.Tech", "Dual Degree (B.Tech + M.Tech)",
+  "M.Tech", "M.E.", "MS", "MS (Research)", "M.Sc", "MCA", "MBA", "PGDM", "M.Com", "MA", "M.Arch", "M.Des", "M.Pharm", "M.Ed", "LLM",
+  "MD", "MS (Medicine)", "MDS", "PG Diploma", "Ph.D", "Diploma", "Polytechnic Diploma", "ITI", "Class 12", "Class 10", "CA", "CS", "CFA", "CMA"];
 export const HIGHEST_DEGREE = opts([["high_school", "High school (12th)"], ["diploma", "Diploma"],
   ["bachelor", "Bachelor's"], ["master", "Master's"], ["phd", "PhD"], ["other", "Other"]]);
 
-export const LANGUAGES = ["English", "Hindi", "Bengali", "Tamil", "Telugu", "Kannada", "Malayalam", "Marathi",
-  "Gujarati", "Punjabi", "Odia", "Urdu", "Assamese", "Konkani", "French", "German", "Spanish", "Japanese",
-  "Mandarin", "Arabic"];
+const LANGUAGES_BASE = ["English", "Hindi", "Bengali", "Tamil", "Telugu", "Kannada", "Malayalam", "Marathi",
+  "Gujarati", "Punjabi", "Odia", "Urdu", "Assamese", "Konkani", "Kashmiri", "Sindhi", "Nepali", "Manipuri", "Maithili",
+  "Bodo", "Dogri", "Santali", "Sanskrit", "Tulu", "Bhojpuri", "Rajasthani", "Haryanvi", "Chhattisgarhi", "Khasi", "Mizo",
+  "French", "German", "Spanish", "Portuguese", "Italian", "Dutch", "Russian", "Polish", "Turkish", "Arabic", "Persian",
+  "Hebrew", "Japanese", "Korean", "Mandarin", "Cantonese", "Thai", "Vietnamese", "Indonesian", "Malay", "Tagalog",
+  "Swahili", "Greek", "Swedish", "Norwegian", "Danish", "Finnish", "Czech", "Hungarian", "Romanian", "Ukrainian", "Sinhala"];
+// curated order first (English, Hindi, ...), then the rest of data/languages.json
+export const LANGUAGES = mergeNames(LANGUAGES_BASE, LANGUAGES_DATA);
 
 const years = (n) => (n === 0 ? "Fresher (0)" : n === 1 ? "1 year" : n >= 30 ? "30+ years" : `${n} years`);
 export const EXPERIENCE_YEARS = Array.from({ length: 31 }, (_, n) => o(n, years(n)));
@@ -126,7 +167,7 @@ export const scoreLevel = (v) => {
 };
 
 const thisYear = () => new Date().getFullYear();
-export const GRAD_YEAR_MIN = 1960;
+export const GRAD_YEAR_MIN = 1900;
 export const GRAD_YEARS = () => Array.from({ length: thisYear() + 4 - GRAD_YEAR_MIN + 1 }, (_, i) => o(thisYear() + 4 - i));
 
 // ── text patterns ─────────────────────────────────────────────────────────
@@ -175,15 +216,15 @@ export const QUESTIONS = [
   q("fields.first_name", "First name", G_ID, { gate: true, min: 1, max: 50, pattern: NAME_RE, patternMsg: NAME_MSG, help: "As on your ID." }),
   q("fields.last_name", "Last name", G_ID, { gate: true, min: 1, max: 50, pattern: NAME_RE, patternMsg: NAME_MSG }),
   q("fields.preferred_name", "Preferred name", G_ID, { required: false, min: 1, max: 40, pattern: NAME_RE, patternMsg: NAME_MSG }),
-  q("facts.date_of_birth", "Date of birth", G_ID, { type: "date", widget: "dmy", minAge: 16, maxAge: 80, required: false }),
+  q("facts.date_of_birth", "Date of birth", G_ID, { type: "date", widget: "calendar", minAge: 16, maxAge: 80, required: false }),
   sel("facts.gender", "Gender", G_ID, GENDERS, { default: "decline" }),
   sel("facts.nationality", "Nationality", G_ID, NATIONALITIES, { default: "indian" }),
-  q("facts.languages", "Languages", G_ID, { type: "multiselect", options: opts(LANGUAGES), maxItems: 6, default: "English" }),
+  q("facts.languages", "Languages", G_ID, { type: "multiselect", options: opts(LANGUAGES), maxItems: 10, default: "English", help: "Languages you can work in." }),
 
   q("fields.phone", "Mobile number", G_CONTACT, { gate: true, widget: "phone" }),
   q("fields.address_line1", "Address", G_CONTACT, { min: 5, max: 150, required: false, help: "House, street, area." }),
-  sel("fields.city", "City", G_CONTACT, [...INDIAN_CITIES.map((c) => o(c)), o("Other")], { gate: true, allowOther: true, otherPattern: NAME_RE }),
   sel("fields.state", "State", G_CONTACT, [...INDIAN_STATES.map((c) => o(c)), o("Outside India")]),
+  sel("fields.city", "City", G_CONTACT, [...INDIAN_CITIES.map((c) => o(c)), o("Other")], { gate: true, allowOther: true, otherPattern: NAME_RE }),
   q("fields.postal_code", "PIN code", G_CONTACT, { required: false, pattern: "^[1-9][0-9]{5}$", patternMsg: "6 digits, not starting with 0.", inputMode: "numeric", max: 6, digits: true }),
   sel("fields.country", "Country", G_CONTACT, COUNTRIES.map((c) => o(c)), { gate: true, default: "India" }),
   // LinkedIn is asked by most job forms (an empty or refused one was the #1 skip): required unless the user has none
@@ -198,6 +239,8 @@ export const QUESTIONS = [
   q("fields.current_company", "Current employer", G_WORK, { min: 2, max: 80, suggest: "companies", pattern: ORG_RE, patternMsg: ORG_MSG, requiredIf: { key: "facts.currently_employed", equals: "yes" }, help: "Or your last one. We never apply here." }),
   q("fields.current_title", "Current job title", G_WORK, { min: 2, max: 80, suggest: "titles", pattern: ORG_RE, patternMsg: ORG_MSG, requiredIf: { key: "facts.currently_employed", equals: "yes" }, help: "Or your last one. Any title is fine." }),
   num("facts.notice_period_days", "Notice period", G_WORK, DAYS_NUM, { gate: true, chips: [0, 15, 30, 60, 90], help: "In days. 0 = immediate joiner." }),
+  yn("facts.serving_notice", "Serving notice period?", G_WORK, { required: false, default: "no", showIf: { key: "facts.currently_employed", equals: "yes" }, help: "Yes if you have already resigned." }),
+  q("facts.last_working_day", "Last working day", G_WORK, { type: "date", widget: "calendar", requiredIf: { key: "facts.serving_notice", equals: "yes" }, requiredMsg: "Pick your last working day, or choose No above.", lwd: true, showIf: { key: "facts.serving_notice", equals: "yes" }, help: "Your LWD at the current job." }),
   num("facts.earliest_start_days", "Earliest start", G_WORK, DAYS_NUM, { chips: [0, 7, 15, 30, 60], help: "Days after an offer." }),
   num("facts.current_ctc_lpa", "Current CTC", G_WORK, LPA_NUM, { help: "Per year, in lakhs (LPA). 0 if you are a fresher." }),
   num("facts.expected_ctc_lpa", "Expected CTC", G_WORK, LPA_NUM, { help: "Per year, in lakhs (LPA)." }),
@@ -208,7 +251,7 @@ export const QUESTIONS = [
 
   sel("facts.highest_degree", "Highest education", G_EDU, HIGHEST_DEGREE),
   q("fields.degree", "Degree", G_EDU, { min: 2, max: 80, suggest: "degrees", pattern: ORG_RE, patternMsg: ORG_MSG, help: "Pick one or type your own." }),
-  sel("facts.education_branch", "Branch", G_EDU, BRANCHES.map((d) => o(d)), { required: false }),
+  sel("facts.education_branch", "Branch", G_EDU, BRANCHES.map((d) => o(d)), { required: false, allowOther: true, otherPattern: ORG_RE, help: "Pick one or type your own." }),
   q("fields.school", "College", G_EDU, { min: 2, max: 120, suggest: "schools", pattern: ORG_RE, patternMsg: ORG_MSG }),
   q("facts.graduation_year", "Graduation year", G_EDU, { type: "select", options: "GRAD_YEARS" }),
 
@@ -228,6 +271,11 @@ export const QUESTIONS = [
   sel("facts.ethnicity", "Ethnicity", G_EEO, ETHNICITIES, { default: "decline" }),
 ];
 export const GROUPS = [G_ID, G_CONTACT, G_WORK, G_EDU, G_AUTH, G_FORM, G_EEO];
+// Setup pages (SetupPage.jsx): each page shows whole groups, so a page's save always carries every required answer
+// of the groups it touches (missingRequired checks per group).
+export const PAGE_GROUPS = { about: [G_ID, G_CONTACT], work: [G_WORK, G_EDU, G_AUTH], finish: [G_FORM, G_EEO] };
+export const pageOfQuestion = (question) => (question && question.step === "role" ? "role"
+  : Object.entries(PAGE_GROUPS).find(([, gs]) => gs.includes(question && question.group))?.[0] || "about");
 
 /** options can be a lazy list name (graduation years depend on today's date). */
 export const optionsOf = (question) => (question.options === "GRAD_YEARS" ? GRAD_YEARS() : question.options || []);
@@ -388,6 +436,13 @@ export function checkAnswer(question, raw, { today = new Date(), answers = null 
       const [y, m, d] = v.split("-").map(Number);
       const dt = new Date(Date.UTC(y, m - 1, d));
       if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== m - 1 || dt.getUTCDate() !== d) return { ok: false, message: "That date does not exist." };
+      if (qq.lwd) {
+        // a last working day: from 6 months ago to a year ahead
+        const t0 = Date.UTC(today.getFullYear(), today.getMonth(), today.getDate());
+        const days = Math.round((dt.getTime() - t0) / 86400000);
+        if (days < -183) return { ok: false, message: "That date is too far in the past." };
+        if (days > 366) return { ok: false, message: "Pick a date within the next year." };
+      }
       if (qq.minAge != null || qq.maxAge != null) {
         const age = ageOn(v, today);
         if (qq.minAge != null && age < qq.minAge) return { ok: false, message: `You must be at least ${qq.minAge}.` };
@@ -528,6 +583,12 @@ export function normaliseUrl(v, key = "") {
   return stripTracking(u);
 }
 
+/** Is this question shown given the other answers? (showIf: { key, equals }) */
+export function isShown(question, answers = {}) {
+  if (!question || !question.showIf) return true;
+  return String(answers[question.showIf.key] ?? "").toLowerCase() === String(question.showIf.equals).toLowerCase();
+}
+
 /** Is this question required given the other answers? */
 export function isRequired(question, answers = {}) {
   if (question.requiredIf) {
@@ -656,7 +717,7 @@ export function normaliseMonth(v, { today = new Date() } = {}) {
   else if ((hit = /^([A-Za-z]{3,9})\.?,?\s+(\d{4})$/.exec(t))) { y = +hit[2]; m = MONTH_ABBR.indexOf(hit[1].slice(0, 3).toLowerCase()) + 1; }
   else if ((hit = /^(\d{1,2})[/-](\d{4})$/.exec(t))) { m = +hit[1]; y = +hit[2]; }
   else return null;
-  if (!(m >= 1 && m <= 12) || y < 1960 || y > today.getFullYear() + 1) return null;
+  if (!(m >= 1 && m <= 12) || y < 1900 || y > today.getFullYear() + 6) return null;
   return `${y}-${String(m).padStart(2, "0")}`;
 }
 
@@ -764,7 +825,7 @@ export function sanitizeProfileDraft(p = {}, { strict = false, today = new Date(
         for (const f of ["year", "end_year", "start_year"]) {
           if (o2[f] === undefined || o2[f] === "" || o2[f] === null) continue;
           const y = Number(o2[f]);
-          if (!/^\d{4}$/.test(String(o2[f]).trim()) || y < 1960 || y > maxYear) errors[`education.${i}.${f}`] = `Pick a year between 1960 and ${maxYear}.`;
+          if (!/^\d{4}$/.test(String(o2[f]).trim()) || y < 1900 || y > maxYear) errors[`education.${i}.${f}`] = `Pick a year between 1900 and ${maxYear}.`;
           else o2[f] = String(y);
         }
         const s0 = dateField(e, i, "education", "start");
