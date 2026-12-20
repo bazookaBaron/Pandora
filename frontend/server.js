@@ -91,6 +91,8 @@ import {
 } from "./routes/autoapply.js";
 import { makeLimiter, tokenOrIpKey, ipKey } from "./lib/rateKeys.js";
 import { registerProfileCompanyRoutes, getVerifiedCompany } from "./routes/profileCompany.js";
+import { normalizeCompany } from "./lib/companyNormalize.js";
+import { createReferralCompanies } from "./lib/referralCompanies.js";
 import { createWorkerBroker } from "./routes/workerBroker.js";
 import { createAuthEmailRouter } from "./routes/authEmail.js";
 import { cleanupOldProofs } from "./lib/autoapply/proofRetention.js";
@@ -3458,6 +3460,31 @@ app.get(
   },
 );
 
+// Referral company picker: full crawler.company list (~17k) + profiles.company,
+// each with how many opted-in Vloombox members there can refer.
+const referralCompanies = createReferralCompanies({ supabaseAdmin, jobsDb, cached, invalidate });
+// Own bucket: it is typed into (debounced), so the 15/min /api/referrals cap
+// would 429 on normal typing — hence it lives outside the /api/referrals prefix.
+const referralCompaniesLimiter = makeLimiter({ windowMs: 60 * 1000, max: 120 });
+
+// GET /api/referral-companies?q=
+// → { query, key, exact: {key, referrers, verified_referrers} | null,
+//     companies: [{ key, name, logo_url, referrers, verified_referrers, source }] }
+// `exact` is the referrer count for the typed text itself (free-text entries).
+app.get(
+  "/api/referral-companies",
+  requireAuth,
+  referralCompaniesLimiter,
+  async (req, res) => {
+    try {
+      const out = await referralCompanies.searchCompanies(req.query.q);
+      res.json(out);
+    } catch (err) {
+      fail(res, err, "referral-companies", "Failed to load companies.");
+    }
+  },
+);
+
 // POST /api/referrals  (multipart) — create an open referral request.
 // fields: target_company (req, 1..200), job_id (opt, ≤200), job_title (opt, ≤300)
 // file:   resume  (PDF ≤10MB, %PDF- magic bytes, ≥100 bytes)
@@ -3498,18 +3525,42 @@ app.post(
         "That file is not a valid PDF.",
       );
 
-      // 1. Quota gate — MUST run before any storage/DB write.
-      const gate = await reserveUsage(req.user.id, "referral_request");
-      if (!gate.allowed) {
-        return res.status(402).json({
-          error: "usage_limit",
-          feature: "referral_request",
-          used: gate.used,
-          limit: gate.limit,
-          resetsAt: gate.resetsAt,
+      // 0. Is there anyone on Vloombox who can refer at this company? Matched
+      //    on normalizeCompany ("Google LLC" == "google"). A 0 from the 60s
+      //    cache is re-checked fresh so a just-joined referrer isn't missed.
+      const saveAnyway = ["1", "true", "yes"].includes(
+        String((req.body && req.body.save_anyway) || "").toLowerCase(),
+      );
+      let refs = await referralCompanies.referrersFor(target_company, { excludeUserId: req.user.id });
+      if (refs.count === 0) {
+        refs = await referralCompanies.referrersFor(target_company, { excludeUserId: req.user.id, fresh: true });
+      }
+      const noReferrers = refs.count === 0;
+      if (noReferrers && !saveAnyway) {
+        return res.status(409).json({
+          error: "no_referrers",
+          code: "no_referrers",
+          company: target_company.trim(),
+          message: `No one from ${target_company.trim()} on Vloombox can refer yet.`,
         });
       }
-      reservation = gate.reservation;
+
+      // 1. Quota gate — MUST run before any storage/DB write.
+      //    "Save request anyway" (0 referrers) is stored for future joiners and
+      //    does NOT consume quota.
+      if (!noReferrers) {
+        const gate = await reserveUsage(req.user.id, "referral_request");
+        if (!gate.allowed) {
+          return res.status(402).json({
+            error: "usage_limit",
+            feature: "referral_request",
+            used: gate.used,
+            limit: gate.limit,
+            resetsAt: gate.resetsAt,
+          });
+        }
+        reservation = gate.reservation;
+      }
 
       // 2. One open request per user (pre-check; the partial unique index is
       //    the real guard — step 4 handles the race).
@@ -3540,19 +3591,29 @@ app.post(
 
       // 4. Insert the row.
       const company = target_company.trim();
-      const { data: row, error: insErr } = await supabaseAdmin
-        .from("referral_requests")
-        .insert({
-          id: referralId,
-          poster_user_id: req.user.id,
-          target_company: company,
-          job_id: job_id ? String(job_id).trim() || null : null,
-          job_title: job_title ? String(job_title).trim() || null : null,
-          resume_storage_path: storagePath,
-          status: "open",
-        })
-        .select()
-        .single();
+      const baseRow = {
+        id: referralId,
+        poster_user_id: req.user.id,
+        target_company: company,
+        job_id: job_id ? String(job_id).trim() || null : null,
+        job_title: job_title ? String(job_title).trim() || null : null,
+        resume_storage_path: storagePath,
+        status: "open",
+      };
+      const insertRow = (r) =>
+        supabaseAdmin.from("referral_requests").insert(r).select().single();
+      // no_referrer_at_send comes from sql/67; until it is applied PostgREST
+      // answers PGRST204/42703 and we insert without it.
+      let { data: row, error: insErr } = noReferrers
+        ? await insertRow({ ...baseRow, no_referrer_at_send: true })
+        : await insertRow(baseRow);
+      if (
+        insErr && noReferrers &&
+        (insErr.code === "PGRST204" || insErr.code === "42703" ||
+          /no_referrer_at_send/.test(String(insErr.message || "")))
+      ) {
+        ({ data: row, error: insErr } = await insertRow(baseRow));
+      }
 
       if (insErr) {
         await supabaseAdmin.storage
@@ -3576,7 +3637,16 @@ app.post(
         target_company: row.target_company,
         created_at: row.created_at,
         expires_at: row.expires_at,
+        referrers: refs.count,
+        no_referrers: noReferrers,
+        quota_consumed: !noReferrers,
       });
+
+      // Saved for future joiners only: nobody to notify.
+      if (noReferrers) {
+        console.log("[referrals] request", referralId, "saved with 0 referrers (no quota)");
+        return;
+      }
 
       // 7. After responding: notify co-workers who opted in. Fire-and-forget.
       void (async () => {
@@ -3586,19 +3656,15 @@ app.post(
           .eq("id", req.user.id)
           .maybeSingle();
 
-        // Everyone at the company who opted in; verified first, capped at 50.
-        const { data: matchRows, error: mErr } = await supabaseAdmin
-          .from("profiles")
-          .select("id, company_verified")
-          .eq("receive_referral_notifications", true)
-          .ilike("company", escapeLike(company))
-          .neq("id", req.user.id)
-          .order("company_verified", { ascending: false })
-          .limit(200);
-        if (mErr) throw mErr;
+        // Everyone at the company (normalized match) who opted in; verified
+        // first, capped at 50 recipients.
+        const matchRows = [...refs.ids]
+          .sort((a, b) => Number(refs.verifiedIds.has(b)) - Number(refs.verifiedIds.has(a)))
+          .slice(0, 200)
+          .map((id) => ({ id, company_verified: refs.verifiedIds.has(id) }));
 
         const cands = [];
-        for (const r of matchRows || []) {
+        for (const r of matchRows) {
           const au = await referralAuthUser(r.id);
           if (au && au.email) cands.push({ email: au.email, verified: !!r.company_verified });
           if (cands.length >= 50) break; // rows are verified-first; 50 is the cap
@@ -3716,18 +3782,26 @@ app.get("/api/referrals/open", requireAuth, async (req, res) => {
     if (!mine.company) return res.json({ requests: [], no_company: true });
     const myCompany = mine.company;
 
-    // sql/33: target_company_norm = lower(btrim(target_company)), indexed.
-    const { data: rows, error } = await supabaseAdmin
+    // sql/31: target_company_norm = lower(btrim(target_company)). Match on
+    // normalizeCompany so "Google LLC" requests reach a "Google" profile:
+    // narrow by the first normalized word in SQL, then compare keys in JS.
+    const myKey = normalizeCompany(myCompany);
+    if (!myKey) return res.json({ requests: [], company: myCompany, viewerVerified: mine.verified });
+    const firstWord = myKey.split(" ")[0];
+    const { data: candRows, error } = await supabaseAdmin
       .from("referral_requests")
       .select(
         "id, target_company, job_id, job_title, created_at, expires_at, poster_user_id",
       )
       .eq("status", "open")
-      .eq("target_company_norm", myCompany.toLowerCase())
+      .or(`target_company_norm.ilike.${firstWord}*,target_company_norm.ilike.\"the ${firstWord}*\"`)
       .neq("poster_user_id", req.user.id)
       .order("created_at", { ascending: false })
-      .limit(50);
+      .limit(300);
     if (error) throw error;
+    const rows = (candRows || [])
+      .filter((r) => normalizeCompany(r.target_company) === myKey)
+      .slice(0, 50);
 
     const posterIds = [...new Set((rows || []).map((r) => r.poster_user_id))];
     const posterMap = new Map();
@@ -3800,10 +3874,26 @@ app.post(
       // supplies the friendly message / retryAt; this RPC is the enforcement.
       // Note: work-email verification is deliberately optional in this feature (it only raises
       // the cap, see lib/referralAccess.js), so no verified-only gate is added here.
+      // Company match uses normalizeCompany ("Google LLC" == "Google"); the RPC
+      // compares target_company_norm verbatim, so hand it the row's own value
+      // once the normalized check here has passed.
+      const { data: target, error: tErr } = await supabaseAdmin
+        .from("referral_requests")
+        .select("target_company, target_company_norm, status")
+        .eq("id", req.params.id)
+        .maybeSingle();
+      if (tErr) throw tErr;
+      if (!target || target.status !== "open") {
+        return res.status(409).json({ error: "already_accepted" });
+      }
+      if (normalizeCompany(target.target_company) !== normalizeCompany(myCompany)) {
+        return res.status(403).json({ error: "company_mismatch" });
+      }
       const { data: claimed, error } = await supabaseAdmin.rpc("accept_referral_request", {
         p_id: req.params.id,
         p_user: req.user.id,
-        p_company_norm: myCompany.toLowerCase(),
+        p_company_norm:
+          target.target_company_norm || String(target.target_company || "").trim().toLowerCase(),
         p_limit: lim.limit,
       });
       if (error) {

@@ -24,13 +24,26 @@ export function useOpenReferrals() {
     })
 }
 
-export function useCompanyOptions(q) {
+export function useCompanyOptions(q, { enabled = true } = {}) {
     const { user } = useAuth()
     return useQuery({
         queryKey: ['profile-companies', q],
         queryFn: () => apiFetch('/api/profiles/companies?q=' + encodeURIComponent(q || '')),
-        enabled: !!user,
+        enabled: !!user && enabled,
         staleTime: 5 * 60_000,
+    })
+}
+
+// Referral picker: full company list (crawler.company + profiles) with how many
+// members there can refer. → { query, key, exact: {referrers}|null, companies: [{name, logo_url, referrers}] }
+export function useReferralCompanies(q, { enabled = true } = {}) {
+    const { user } = useAuth()
+    return useQuery({
+        queryKey: ['referral-companies', (q || '').trim().toLowerCase()],
+        queryFn: () => apiFetch('/api/referral-companies?q=' + encodeURIComponent((q || '').trim())),
+        enabled: !!user && enabled,
+        staleTime: 60_000,
+        placeholderData: (prev) => prev,
     })
 }
 

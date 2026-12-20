@@ -444,6 +444,16 @@
 .rf-form .input-field { font-size: var(--fs-body); }
 .rf-quota { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: var(--fs-small); color: var(--muted); }
 .rf-optional { color: var(--faint); font-weight: var(--fw-regular); }
+.rf-refcount { margin: 6px 0 0; font-size: var(--fs-small); color: var(--green); }
+.rf-noref p { margin: 0 0 6px; }
+.rf-noref p:last-of-type { margin-bottom: 10px; }
+/* Referral company picker options (CompanyAutocomplete referrals) */
+.ac-ref-opt { display: flex; align-items: center; gap: 10px; }
+.ac-ref-logo { flex: none; width: 20px; height: 20px; border-radius: 4px; object-fit: contain; background: var(--surface); }
+.ac-ref-logo.is-letter { display: inline-flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 600; color: var(--muted); border: 1px solid var(--subtle); }
+.ac-ref-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ac-ref-count { flex: none; font-size: var(--fs-small); color: var(--faint); }
+.ac-ref-count.is-yes { color: var(--green); }
 .rf-sendbar {
     position: sticky; bottom: var(--bnav-h); z-index: 5; margin: 0 calc(-1 * var(--sp-4, 16px)); padding: 12px var(--sp-4, 16px) calc(12px + var(--safe-b, 0px));
     background: var(--surface); border-top: 1px solid var(--subtle);

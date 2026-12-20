@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import { useCompanyOptions } from '../../lib/useReferrals'
+import { useCompanyOptions, useReferralCompanies } from '../../lib/useReferrals'
 
 /**
  * Company name input with server suggestions (free text allowed). Shared by Profile and Referrals
@@ -7,14 +7,17 @@ import { useCompanyOptions } from '../../lib/useReferrals'
  *
  *   <CompanyAutocomplete value={company} onChange={setCompany} />
  *   <CompanyAutocomplete id="ref-company" value={c} onChange={setC} placeholder="e.g. Google" required />
+ *   <CompanyAutocomplete id="ref-company" value={c} onChange={setC} referrals />
  *
  * Props: value, onChange(string), placeholder, id (for an external <label htmlFor>), required,
- *        'aria-label' (when there is no visible label), maxHeight (list height, default 220), disabled.
+ *        'aria-label' (when there is no visible label), maxHeight (list height, default 220), disabled,
+ *        referrals (search the full company list and show logo + "N can refer" / "No one here yet").
  * a11y: role=combobox + listbox; ArrowDown/ArrowUp move, Enter picks, Escape closes.
- * Suggestions are debounced 200ms and come from useCompanyOptions (lib/useReferrals).
+ * Suggestions are debounced 200ms and come from useCompanyOptions / useReferralCompanies (lib/useReferrals).
  */
 export default function CompanyAutocomplete({
     value, onChange, placeholder = 'Start typing a company…', id, required = false, maxHeight = 220, disabled = false,
+    referrals = false,
     'aria-label': ariaLabel,
 }) {
     const [open, setOpen] = useState(false)
@@ -37,13 +40,17 @@ export default function CompanyAutocomplete({
         return () => document.removeEventListener('mousedown', onDoc)
     }, [])
 
-    const { data } = useCompanyOptions(debounced)
+    const profileOpts = useCompanyOptions(debounced, { enabled: !referrals })
+    const referralOpts = useReferralCompanies(debounced, { enabled: referrals })
     const typed = (value || '').trim().toLowerCase()
-    const options = (data?.companies || []).filter((c) => c.toLowerCase() !== typed)
+    const all = referrals
+        ? (referralOpts.data?.companies || [])
+        : (profileOpts.data?.companies || []).map((name) => ({ name }))
+    const options = all.filter((c) => c.name.toLowerCase() !== typed)
     const showList = open && options.length > 0
 
     function pick(c) {
-        onChange(c)
+        onChange(c.name)
         setOpen(false)
         setActive(-1)
     }
@@ -91,19 +98,38 @@ export default function CompanyAutocomplete({
                 <ul id={listId} role="listbox" className="sys-ac-list" style={{ maxHeight }}>
                     {options.map((c, i) => (
                         <li
-                            key={c}
+                            key={c.key || c.name}
                             id={`${listId}-${i}`}
                             role="option"
                             aria-selected={i === active}
-                            className="sys-ac-opt"
+                            className={referrals ? 'sys-ac-opt ac-ref-opt' : 'sys-ac-opt'}
                             onMouseDown={(e) => { e.preventDefault(); pick(c) }}
                             onMouseEnter={() => setActive(i)}
                         >
-                            {c}
+                            {referrals ? (
+                                <>
+                                    <CompanyMark name={c.name} logo={c.logo_url} />
+                                    <span className="ac-ref-name">{c.name}</span>
+                                    <span className={c.referrers > 0 ? 'ac-ref-count is-yes' : 'ac-ref-count'}>
+                                        {c.referrers > 0 ? `${c.referrers} can refer` : 'No one here yet'}
+                                    </span>
+                                </>
+                            ) : c.name}
                         </li>
                     ))}
                 </ul>
             )}
         </div>
     )
+}
+
+function CompanyMark({ name, logo }) {
+    const [broken, setBroken] = useState(false)
+    if (logo && !broken) {
+        return (
+            <img className="ac-ref-logo" src={logo} alt="" width={20} height={20} loading="lazy"
+                referrerPolicy="no-referrer" onError={() => setBroken(true)} />
+        )
+    }
+    return <span className="ac-ref-logo is-letter" aria-hidden="true">{(name || '?').trim().charAt(0).toUpperCase()}</span>
 }
