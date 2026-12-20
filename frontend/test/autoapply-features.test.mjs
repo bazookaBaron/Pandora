@@ -32,13 +32,13 @@ test("profileReadiness: % ready, exact missing items with fix links, same gate a
   assert.equal(resume.label, "Upload your resume");
   assert.equal(resume.fix, "/autoapply/account?step=resume");
   // current step ids (role, location, resume, answers, review) and real question keys
-  assert.equal(fixLinkFor("onboarding"), "/autoapply/account?step=review");
-  assert.equal(fixLinkFor("consent"), "/autoapply/account?step=review");
-  assert.equal(fixLinkFor("email"), "/autoapply/account?step=review");
-  assert.equal(fixLinkFor("fields.phone"), "/autoapply/account?step=answers&field=fields.phone");
-  assert.equal(fixLinkFor("phone"), "/autoapply/account?step=answers&field=fields.phone");
+  assert.equal(fixLinkFor("onboarding"), "/autoapply/account?step=finish");
+  assert.equal(fixLinkFor("consent"), "/autoapply/account?step=finish");
+  assert.equal(fixLinkFor("email"), "/autoapply/account?step=finish");
+  assert.equal(fixLinkFor("fields.phone"), "/autoapply/account?step=about&field=fields.phone");
+  assert.equal(fixLinkFor("phone"), "/autoapply/account?step=about&field=fields.phone");
   assert.equal(fixLinkFor("experience_years"), "/autoapply/account?step=role");
-  assert.equal(fixLinkFor("current_title"), "/autoapply/account?step=answers&field=fields.current_title");
+  assert.equal(fixLinkFor("current_title"), "/autoapply/account?step=work&field=fields.current_title");
 
   const full = {
     onboarding_done: true,

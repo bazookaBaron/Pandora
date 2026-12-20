@@ -22,7 +22,7 @@ test("setup: keys the worker reads are all asked (profile_build.py)", () => {
     "facts.veteran", "facts.how_did_you_hear", "facts.earliest_start_days"]) assert.ok(keys.has(k), k);
   // what a person may not have (links, address, DOB ...) is optional so setup never dead-ends; everything the gate needs stays required
   assert.deepEqual(QUESTIONS.filter((q) => !q.required && !q.requiredIf).map((q) => q.key).sort(),
-    ["facts.date_of_birth", "facts.disciplinary_action", "facts.education_branch", "facts.has_linkedin", "facts.last_bonus_lpa", "fields.address_line1", "fields.github", "fields.postal_code", "fields.preferred_name", "fields.website"]);
+    ["facts.date_of_birth", "facts.disciplinary_action", "facts.education_branch", "facts.has_linkedin", "facts.last_bonus_lpa", "facts.serving_notice", "fields.address_line1", "fields.github", "fields.postal_code", "fields.preferred_name", "fields.website"]);
   for (const q of QUESTIONS.filter((x) => x.gate)) assert.ok(q.required || q.requiredIf, q.key);
 });
 
@@ -117,8 +117,9 @@ test("setup: typed Other values are accepted for allowOther dropdowns under vali
   assert.deepEqual(checkAnswer(Q("fields.degree"), "B.Voc (Animation)"), { ok: true, value: "B.Voc (Animation)" });
   assert.deepEqual(checkAnswer(Q("fields.degree"), "other"), { ok: true, value: "Other" });
   assert.equal(checkAnswer(Q("fields.degree"), "B<x>").ok, false);
-  // branch and how-heard: dropdown only
-  assert.equal(checkAnswer(Q("facts.education_branch"), "Marine Engineering").ok, false);
+  // branch: dropdown with a typed Other; how-heard: dropdown only
+  assert.equal(checkAnswer(Q("facts.education_branch"), "Marine Engineering").ok, true);
+  assert.equal(checkAnswer(Q("facts.education_branch"), "<x>").ok, false);
   assert.equal(checkAnswer(Q("facts.how_did_you_hear"), "College placement cell").ok, false);
   assert.deepEqual(checkAnswer(Q("fields.current_title"), "Founding Engineer"), { ok: true, value: "Founding Engineer" });
   assert.equal(checkAnswer(Q("fields.current_title"), "X").ok, false);
@@ -199,7 +200,7 @@ test("setup: mobile / PIN / URL messages and clean-ups", () => {
   assert.equal(checkAnswer(Q("fields.github"), "github.com/asha?fbclid=1").value, "https://github.com/asha");
   assert.equal(checkAnswer(Q("fields.linkedin"), "linkedin.com/asha").message, "Use https://www.linkedin.com/in/your-name");
   const years = optionsOf(Q("facts.graduation_year")).map((o) => Number(o.value));
-  assert.equal(Math.min(...years), 1960);
+  assert.equal(Math.min(...years), 1900);
   assert.equal(Math.max(...years), new Date().getFullYear() + 4);
 });
 

@@ -309,6 +309,8 @@ export const fetchPushKey = () => {
     }
     return pushKeyPromise
 }
+export const searchColleges = (q) => aa(`/colleges?q=${encodeURIComponent(q || '')}`).then((d) => (d && d.colleges) || [])
+export const searchCities = (q, state) => aa(`/cities?q=${encodeURIComponent(q || '')}&state=${encodeURIComponent(state || '')}`).then((d) => (d && d.cities) || [])
 export const pushSubscribe = (sub) => aa('/push/subscribe', { method: 'POST', json: sub })
 export const pushUnsubscribe = (endpoint) => aa('/push/unsubscribe', { method: 'POST', json: { endpoint } })
 
@@ -375,7 +377,8 @@ export function useSaveProfile({ meta } = {}) {
             if (src.contact_email !== undefined) emailPatch.contact_email = src.contact_email
             if (row && row.apply_alias) emailPatch.alias = row.apply_alias
             patchMe(qc, mePatchFromRow(src), Object.keys(emailPatch).length ? emailPatch : null)
-            return qc.invalidateQueries({ queryKey: aaKeys.me })
+            // the cache is already patched from the response: refresh /me in the background so Continue is instant
+            void qc.invalidateQueries({ queryKey: aaKeys.me })
         },
     })
 }
@@ -406,11 +409,9 @@ export function useSaveAnswers({ meta } = {}) {
         meta,
         onSuccess: (d) => {
             if (d && d.answers) qc.setQueriesData({ queryKey: aaKeys.answers }, (old) => ({ ...(old || {}), ...d }))
-            // readiness / profile_check on /me depend on the answers
-            return Promise.all([
-                qc.invalidateQueries({ queryKey: aaKeys.answers }),
-                qc.invalidateQueries({ queryKey: aaKeys.me }),
-            ])
+            // the PUT returns the saved answers (cache patched above); readiness on /me refreshes in the background
+            void qc.invalidateQueries({ queryKey: aaKeys.me })
+            if (!(d && d.answers)) void qc.invalidateQueries({ queryKey: aaKeys.answers })
         },
     })
 }

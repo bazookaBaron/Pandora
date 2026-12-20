@@ -100,6 +100,25 @@ function PwStrengthBar({ password }) {
     )
 }
 
+// Supabase's built-in mailer allows only a few auth emails per hour, so keep
+// users from burning the quota with repeated clicks.
+const RESEND_COOLDOWN_S = 60
+
+const confirmRedirectUrl = () => `${window.location.origin}/auth`
+
+// Turn Supabase mailer failures into something actionable instead of a raw
+// "Error sending confirmation email" / "email rate limit exceeded".
+function signupErrorMessage(error) {
+    const msg = error?.message || 'Something went wrong. Please try again.'
+    if (error?.status === 429 || /rate limit/i.test(msg)) {
+        return 'Too many emails sent recently. Please wait a few minutes and try again, or continue with Google.'
+    }
+    if (/sending (confirmation|magic link)? ?email|smtp|not authorized/i.test(msg)) {
+        return 'We could not send the confirmation email right now. Please try again in a few minutes, or continue with Google.'
+    }
+    return msg
+}
+
 export default function AuthPage() {
     const { session } = useAuth()
     const navigate = useNavigate()
@@ -134,7 +153,13 @@ export default function AuthPage() {
         const { error } = await supabase.auth.signInWithPassword({ email: loginEmail, password: loginPw })
         setLoading(false)
         if (error) {
-            setStatus({ msg: error.message, type: 'error' })
+            // Unconfirmed email/password account — offer to resend the link.
+            if (/email not confirmed/i.test(error.message || '')) {
+                setPendingConfirmEmail(loginEmail.trim())
+                setStatus({ msg: 'Please confirm your email first. Didn\'t get the link? Resend it below.', type: 'error' })
+            } else {
+                setStatus({ msg: error.message, type: 'error' })
+            }
         } else {
             track(EVENTS.LOGIN, { method: 'password' })
             setStatus({ msg: 'Signed in! Redirecting…', type: 'ok' })
@@ -153,10 +178,15 @@ export default function AuthPage() {
             return
         }
         setLoading(true)
-        const { error } = await supabase.auth.signUp({
-            email: signupEmail,
+        const email = signupEmail.trim()
+        const { data, error } = await supabase.auth.signUp({
+            email,
             password: signupPw,
             options: {
+                // Without this the confirmation link points at the project's
+                // Site URL. Must also be in Supabase Auth → URL Configuration →
+                // Redirect URLs, otherwise Supabase falls back to the Site URL.
+                emailRedirectTo: confirmRedirectUrl(),
                 data: {
                     full_name: signupName,
                     // Referral-profile fields — the DB trigger reads these into
@@ -169,12 +199,78 @@ export default function AuthPage() {
         })
         setLoading(false)
         if (error) {
-            setStatus({ msg: error.message, type: 'error' })
-        } else {
-            track(EVENTS.SIGNUP, { method: 'password' })
-            setStatus({ msg: 'Account created! Check your email to confirm, then sign in.', type: 'ok' })
+            console.error('[auth] signUp failed:', error.status, error.message)
+            setStatus({ msg: signupErrorMessage(error), type: 'error' })
+            return
+        }
+        // Supabase answers a sign-up for an address that is already registered
+        // (e.g. via Google) with a fake success: a user with no identities and
+        // NO email sent. Say so instead of telling them to check their inbox.
+        if (data?.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+            setStatus({
+                msg: 'An account with this email already exists. Sign in instead — use "Continue with Google" if you signed up with Google, or "Forgot password?" to set a password.',
+                type: 'error',
+            })
+            return
+        }
+        track(EVENTS.SIGNUP, { method: 'password' })
+        if (data?.session) {
+            // Email confirmation is off for this project — already signed in.
+            setStatus({ msg: 'Account created! Redirecting…', type: 'ok' })
+            return
+        }
+        setPendingConfirmEmail(email)
+        setResendCooldown(RESEND_COOLDOWN_S)
+        setStatus({ msg: `Account created! We sent a confirmation link to ${email}. Check your inbox and spam folder, then sign in.`, type: 'ok' })
+    }
+
+    // ── Resend confirmation email ────────────────────────────────────
+    const [pendingConfirmEmail, setPendingConfirmEmail] = useState('')
+    const [resendCooldown, setResendCooldown] = useState(0)
+    const [resending, setResending] = useState(false)
+    const [linkError, setLinkError] = useState(false)
+    const resendTarget = pendingConfirmEmail || (linkError ? (signupEmail.trim() || loginEmail.trim()) : '')
+    useEffect(() => {
+        if (resendCooldown <= 0) return
+        const t = setTimeout(() => setResendCooldown((s) => s - 1), 1000)
+        return () => clearTimeout(t)
+    }, [resendCooldown])
+
+    const handleResendConfirmation = async () => {
+        if (linkError && !resendTarget) { setStatus({ msg: 'Enter your email above, then resend.', type: 'error' }); return }
+        if (!resendTarget || resending || resendCooldown > 0) return
+        setResending(true)
+        try {
+            const { error } = await supabase.auth.resend({
+                type: 'signup',
+                email: resendTarget,
+                options: { emailRedirectTo: confirmRedirectUrl() },
+            })
+            if (error) {
+                console.error('[auth] resend confirmation failed:', error.status, error.message)
+                setStatus({ msg: signupErrorMessage(error), type: 'error' })
+            } else {
+                setStatus({ msg: `Confirmation email re-sent to ${resendTarget}. It can take a few minutes — check spam too.`, type: 'ok' })
+            }
+        } catch (e) {
+            setStatus({ msg: e?.message || 'Could not resend the email. Try again.', type: 'error' })
+        } finally {
+            setResending(false)
+            setResendCooldown(RESEND_COOLDOWN_S)
         }
     }
+
+    // A confirmation link that failed (expired / already used) lands back
+    // here with the error in the URL hash — surface it instead of a blank page.
+    useEffect(() => {
+        const hash = new URLSearchParams(window.location.hash.replace(/^#/, ''))
+        const desc = hash.get('error_description')
+        if (desc) {
+            setLinkError(true)
+            setStatus({ msg: `${desc.replace(/\+/g, ' ')}. Request a new link below or sign in.`, type: 'error' })
+            window.history.replaceState(null, '', window.location.pathname + window.location.search)
+        }
+    }, [])
 
     const [resetSending, setResetSending] = useState(false)
     const handleForgotPassword = async () => {
@@ -347,6 +443,17 @@ export default function AuthPage() {
                     {status.msg && (
                         <div className={`auth-status auth-status--${status.type}`} role="status">
                             {status.msg}
+                        </div>
+                    )}
+
+                    {(pendingConfirmEmail || linkError) && (
+                        <div className="forgot-row">
+                            <button type="button" className="link-btn" onClick={handleResendConfirmation}
+                                disabled={resending || resendCooldown > 0} aria-busy={resending || undefined}>
+                                {resending ? 'Resending…'
+                                    : resendCooldown > 0 ? `Resend confirmation email (${resendCooldown}s)`
+                                        : 'Resend confirmation email'}
+                            </button>
                         </div>
                     )}
                 </div>

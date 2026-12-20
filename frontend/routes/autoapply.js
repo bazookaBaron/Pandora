@@ -43,7 +43,11 @@ import { BROADEN_MAX, broadenPlan, evaluate as supplyEvaluate, titleKeywords, us
 import { batchCounts, matchConfirmationMails, replyStats, STATS_WINDOW_DAYS } from "../lib/autoapply/insights.js";
 import { healthSummary, isAdminUser } from "../lib/autoapply/health.js";
 import { sendInterviewReminders } from "../lib/autoapply/reminders.js";
-import { extractText, draftFromText, maybeEnrichWithAi } from "../lib/autoapply/resumeParse.js";
+import { extractText, draftFromText, maybeEnrichWithAi, upgradeLegacyProfile } from "../lib/autoapply/resumeParse.js";
+import { searchColleges } from "../lib/autoapply/colleges.js";
+import { searchCities } from "../lib/autoapply/cities.js";
+import { CURRENT_TITLE_OPTIONS } from "../lib/autoapply/setupOptions.js";
+const SUGGEST_TITLES = CURRENT_TITLE_OPTIONS.map((o) => o.value);
 import { isVerifyItem, confirmSubmitted, notSubmitted } from "../lib/autoapply/verify.js";
 import { autoResolveVerify } from "../lib/autoapply/verifyAuto.js";
 import { readyItems, buildForm, publicForm, parseSubmission, applySubmission, notifyReadyNeedsYou, expireFinalBatchNeedsYou, metaFromItem, purgeOnceAnswers, closeWaitingTasks } from "../lib/autoapply/needsYouForm.js";
@@ -447,7 +451,7 @@ export function createAutoApplyRouter(deps = {}) {
         eligible: isEligiblePlan(plan),
         plan,
         onboarding_done: !!(prof && prof.onboarding_done),
-        profile: (prof && prof.profile) || {},
+        profile: upgradeLegacyProfile((prof && prof.profile) || {}, SUGGEST_TITLES),
         prefs: (prof && prof.prefs) || {},
         resume_path: (prof && prof.resume_path) || null,
         consent_at: (prof && prof.consent_at) || null,
@@ -590,7 +594,7 @@ export function createAutoApplyRouter(deps = {}) {
       let parsed = {};
       try {
         const text = await (deps.extractText || extractText)(file.buffer, ext);
-        parsed = draftFromText(text, now());
+        parsed = draftFromText(text, now(), { titles: SUGGEST_TITLES });
         parsed = await maybeEnrichWithAi(parsed, text);
       } catch (e) {
         console.warn("[autoapply/resume] parse failed:", (e && e.message) || String(e));
@@ -604,6 +608,26 @@ export function createAutoApplyRouter(deps = {}) {
         .single();
       if (error) throw error;
       res.json({ resume_path: resumePath, parsed, profile });
+    }),
+  );
+
+  // GET /colleges?q= : search the India colleges list (lib/autoapply/data/colleges.json, too big for the page bundle)
+  router.get(
+    "/colleges",
+    wrap("colleges", async (req, res) => {
+      const q = String(req.query.q || "").slice(0, 80);
+      res.set("Cache-Control", "private, max-age=3600");
+      res.json({ colleges: await searchColleges(q, 60) });
+    }),
+  );
+
+  router.get(
+    "/cities",
+    wrap("cities", async (req, res) => {
+      const q = String(req.query.q || "").slice(0, 60);
+      const state = String(req.query.state || "").slice(0, 60);
+      res.set("Cache-Control", "private, max-age=3600");
+      res.json({ cities: await searchCities(q, state, 60) });
     }),
   );
 

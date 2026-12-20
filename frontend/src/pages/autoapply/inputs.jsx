@@ -315,12 +315,18 @@ export function SkillChips({ id, values, onChange, options, max = 80, invalid, d
 // ── typed numbers (setup "Work and pay") ─────────────────────────────────────
 
 /** Years with −/+ (step 0.5) and a "years" suffix. Free typing allowed; the value is the typed text (checked by checkAnswer). */
-export function NumberUnitInput({ id, value, onChange, onBlur, invalid, describedBy, required, unit = 'years', step = 0.5, min = 0, max = 50 }) {
-    const n = parseNumber(value, unit)
+export function NumberUnitInput({ id, value, onChange, onBlur, invalid, describedBy, required, unit = 'years', step: step0 = 0.5, min: min0 = 0, max: max0 = 50 }) {
+    // props may arrive as undefined / strings from the server question list: never let NaN reach the box
+    const fin = (v, d) => (Number.isFinite(Number(v)) && v !== null && v !== '' ? Number(v) : d)
+    const step = fin(step0, 0.5) || 0.5
+    const min = fin(min0, 0)
+    const max = fin(max0, 50)
+    const parsed = parseNumber(value, unit)
+    const n = Number.isFinite(parsed) ? parsed : null
     const bump = (d) => {
         const base = n ?? 0
         const next = Math.min(max, Math.max(min, Math.round((base + d) / step) * step))
-        onChange(fmtNum(next, 1)); onBlur?.()
+        onChange(fmtNum(Number.isFinite(next) ? next : 0, 1)); onBlur?.()
     }
     return (
         <div className="aa-numunit">
@@ -419,6 +425,143 @@ export function DaysChips({ id, value, onChange, onBlur, invalid, describedBy, c
             </label>
         </div>
     )
+}
+
+// ── Dropdown: one collapsible, searchable picker for every list in setup ──────────────
+// Collapsed it is one line (the choice, or chips for a multi-pick). Open, it expands IN the page (never floats over
+// the sticky Continue bar) with a search box and a scrollable list of every option.
+// options: [{value,label}] or strings. multiple: value is an array. allowOther: typed text is kept as the answer.
+// loadOptions(q) -> Promise<string[]> for very long server lists (colleges).
+const toOpt = (o) => (typeof o === 'string' ? { value: o, label: o } : o)
+const RENDER_CAP = 400
+
+export function Dropdown({
+    id, value, onChange, options = [], multiple = false, max, placeholder = 'Choose…', searchPlaceholder = 'Type to search',
+    allowOther = false, check, invalid, describedBy, onBlur, loadOptions, required, emptyHint,
+}) {
+    const [open, setOpen] = useState(false)
+    const [q, setQ] = useState('')
+    const [remote, setRemote] = useState(null)
+    const [loading, setLoading] = useState(false)
+    const wrap = useRef(null)
+    const searchRef = useRef(null)
+    const listId = useId()
+    const staticOpts = useMemo(() => options.map(toOpt), [options])
+    const opts = loadOptions ? (remote || []).map(toOpt) : staticOpts
+    const vals = multiple ? (Array.isArray(value) ? value : String(value || '').split(',').map((s) => s.trim()).filter(Boolean)) : []
+    const labelOf = (v) => staticOpts.find((o) => o.value === v)?.label ?? opts.find((o) => o.value === v)?.label ?? v
+
+    useEffect(() => {
+        if (!open) return undefined
+        const onDoc = (e) => { if (wrap.current && !wrap.current.contains(e.target)) { setOpen(false); onBlur?.() } }
+        document.addEventListener('mousedown', onDoc)
+        document.addEventListener('touchstart', onDoc)
+        setTimeout(() => searchRef.current?.focus(), 0)
+        return () => { document.removeEventListener('mousedown', onDoc); document.removeEventListener('touchstart', onDoc) }
+    }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
+
+    useEffect(() => {
+        if (!loadOptions || !open) return undefined
+        let live = true
+        setLoading(true)
+        const t = setTimeout(() => {
+            Promise.resolve(loadOptions(q.trim())).then((r) => { if (live) setRemote(Array.isArray(r) ? r : []) })
+                .catch(() => { if (live) setRemote([]) }).finally(() => { if (live) setLoading(false) })
+        }, 200)
+        return () => { live = false; clearTimeout(t) }
+    }, [q, open, loadOptions])
+
+    const needle = q.trim().toLowerCase()
+    const shown = useMemo(() => {
+        if (loadOptions || !needle) return opts.slice(0, RENDER_CAP)
+        const ranked = rankMatches(opts.map((o) => o.label), needle, RENDER_CAP)
+        return ranked.map((l) => opts.find((o) => o.label === l))
+    }, [opts, needle, loadOptions])
+    const full = multiple && max && vals.length >= max
+    const typedOther = allowOther && q.trim() && !opts.some((o) => o.label.toLowerCase() === needle)
+    const otherErr = typedOther && check ? check(q.trim()) : null
+
+    function pick(v) {
+        if (multiple) {
+            const has = vals.includes(v)
+            if (!has && full) return
+            onChange(has ? vals.filter((x) => x !== v) : [...vals, v])
+            setQ('')
+            searchRef.current?.focus()
+        } else {
+            onChange(v); setOpen(false); setQ(''); onBlur?.()
+        }
+    }
+
+    const summary = multiple
+        ? null
+        : value ? labelOf(value) : null
+
+    return (
+        <div className={`aa-dd${open ? ' is-open' : ''}${invalid ? ' is-invalid' : ''}`} ref={wrap}>
+            {multiple && vals.length > 0 && (
+                <div className="aa-chips aa-dd-chips">
+                    {vals.map((v) => (
+                        <span key={v} className="aa-chip">{labelOf(v)}<button type="button" aria-label={`Remove ${labelOf(v)}`} onClick={() => { onChange(vals.filter((x) => x !== v)); onBlur?.() }}>×</button></span>
+                    ))}
+                </div>
+            )}
+            <button id={id} type="button" className="input-field aa-dd-btn" aria-haspopup="listbox" aria-expanded={open} aria-controls={listId}
+                aria-invalid={invalid || undefined} aria-required={required || undefined} aria-describedby={describedBy}
+                onClick={() => { setOpen((o) => !o); if (open) onBlur?.() }}>
+                <span className={summary || (multiple && vals.length) ? 'aa-dd-val' : 'aa-dd-ph'}>
+                    {multiple ? (vals.length ? `${vals.length} selected${max ? ` (max ${max})` : ''} · add more` : placeholder) : summary || placeholder}
+                </span>
+                <span className="aa-dd-caret" aria-hidden="true">{open ? '▴' : '▾'}</span>
+            </button>
+            {open && (
+                <div className="aa-dd-panel" onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); setOpen(false); onBlur?.() } }}>
+                    <input ref={searchRef} className="input-field aa-dd-search" type="search" value={q} placeholder={searchPlaceholder} autoComplete="off"
+                        aria-label="Search options" aria-controls={listId}
+                        onChange={(e) => setQ(e.target.value)}
+                        onKeyDown={(e) => {
+                            if (e.key !== 'Enter') return
+                            e.preventDefault(); e.stopPropagation()
+                            if (shown.length === 1) pick(shown[0].value)
+                            else if (typedOther && !otherErr) pick(q.trim())
+                        }} />
+                    <div id={listId} className="aa-dd-list" role="listbox" aria-multiselectable={multiple || undefined}>
+                        {loading && !shown.length && <div className="aa-ss-empty">Searching…</div>}
+                        {!loading && !shown.length && !typedOther && <div className="aa-ss-empty">{emptyHint || (needle ? 'No match. Try fewer letters.' : 'Type to search.')}</div>}
+                        {shown.map((o) => {
+                            const on = multiple ? vals.includes(o.value) : o.value === value
+                            return (
+                                <button key={o.value} type="button" role="option" aria-selected={on} className={`aa-dd-opt${on ? ' is-on' : ''}`}
+                                    disabled={multiple && !on && full} onMouseDown={(e) => e.preventDefault()} onClick={() => pick(o.value)}>
+                                    {multiple && <span className="aa-dd-box" aria-hidden="true">{on ? '✓' : ''}</span>}
+                                    <span>{o.label}</span>
+                                </button>
+                            )
+                        })}
+                        {typedOther && (
+                            <button type="button" role="option" aria-selected="false" className="aa-dd-opt" disabled={!!otherErr}
+                                onMouseDown={(e) => e.preventDefault()} onClick={() => pick(q.trim())}>
+                                <span>Use &ldquo;{q.trim().slice(0, 60)}&rdquo;</span>
+                            </button>
+                        )}
+                    </div>
+                    {otherErr && <div className="aa-err" role="alert">{otherErr}</div>}
+                    {multiple && (
+                        <div className="aa-dd-foot">
+                            <span className="aa-faint">{vals.length}{max ? `/${max}` : ''} selected</span>
+                            <button type="button" className="aa-btn" onClick={() => { setOpen(false); onBlur?.() }}>Done</button>
+                        </div>
+                    )}
+                </div>
+            )}
+        </div>
+    )
+}
+
+/** Calendar date picker (native), value 'YYYY-MM-DD'. */
+export function DateInput({ id, value, onChange, onBlur, min, max, invalid, describedBy, required }) {
+    return <input id={id} className="input-field aa-date" type="date" value={value || ''} min={min} max={max}
+        onChange={(e) => onChange(e.target.value)} onBlur={onBlur} aria-invalid={invalid || undefined} aria-describedby={describedBy} aria-required={required || undefined} />
 }
 
 const TITLE_SUGGESTIONS = CURRENT_TITLE_OPTIONS.map((o) => o.value)

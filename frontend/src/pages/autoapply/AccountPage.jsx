@@ -8,7 +8,7 @@ import SitesSection from './AccountsPage'
 import StatsSection from './StatsPage'
 
 // old and new setup step ids (deep links like /autoapply/account#consent open that step)
-const SETUP_STEPS = new Set(['role', 'location', 'resume', 'answers', 'review', 'prefs', 'email', 'consent'])
+const SETUP_STEPS = new Set(['role', 'resume', 'about', 'work', 'finish', 'location', 'answers', 'review', 'prefs', 'email', 'consent'])
 const SECTIONS = [
     { id: 'profile', label: 'Setup', title: 'Your setup', sub: 'Tell us the jobs you want.' },
     { id: 'sites', label: TERMS.portalLogins.plural, title: TERMS.portalLogins.plural, sub: 'Logins we made on job sites.', help: 'portalLogins' },

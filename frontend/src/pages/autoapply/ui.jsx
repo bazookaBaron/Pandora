@@ -8,6 +8,7 @@ import { AUTO_APPLY } from '../../../config/tiers.js'
 import './autoapply.css'
 import { toast } from '../../lib/toast'
 import { FieldError, ListCombo, validateOrgName } from './inputs'
+import { SCHEMA_BY_KEY, pageOfQuestion } from '../../../lib/autoapply/setupOptions.js'
 
 // ── shared bits for every AutoApply screen ──────────────────────────
 
@@ -176,8 +177,9 @@ export const ACTIVE_BATCH = ['paid', 'shortlisting', 'review', 'running', 'pause
 
 // ── profile gate (missing items from /me profile_check, aa_batches.waiting_detail or a 'profile' needs-you item) ──
 // missing key -> SetupPage step that fixes it (fields.* / facts.* / profile items are on the answers step)
-const STEP_FOR = { onboarding: 'review', consent: 'review', resume: 'resume', email: 'review', prefs: 'role', titles: 'role', locations: 'location', experience_years: 'role', 'facts.total_experience_years': 'role' }
-export const setupStepFor = (key) => STEP_FOR[key] || 'answers'
+const STEP_FOR = { onboarding: 'finish', consent: 'finish', resume: 'resume', email: 'finish', prefs: 'role', titles: 'role', locations: 'role', experience_years: 'role',
+    name: 'about', phone: 'about', location: 'about', current_company: 'work', current_title: 'work', education: 'work' }
+export const setupStepFor = (key) => STEP_FOR[key] || (SCHEMA_BY_KEY.get(key) ? pageOfQuestion(SCHEMA_BY_KEY.get(key)) : 'about')
 export function setupLinkFor(missing) {
     const first = Array.isArray(missing) && missing[0]
     const key = first && (typeof first === 'object' ? first.key : first)
@@ -439,8 +441,8 @@ export function matchShown(count, size = 50) {
 
 // Setup progress, remembered on this device (step id only, never answers).
 const SETUP_KEY = 'aa_setup_step_v1'
-export const SETUP_ORDER = ['role', 'location', 'resume', 'answers', 'review']
-export const SETUP_LABELS = { role: 'Role', location: 'Location', resume: 'Resume', answers: 'Your answers', review: 'Finish' }
+export const SETUP_ORDER = ['role', 'resume', 'about', 'work', 'finish']
+export const SETUP_LABELS = { role: 'Role', resume: 'Resume', about: 'About you', work: 'Work', finish: 'Finish' }
 export function readSetupStep() {
     try {
         const v = window.localStorage.getItem(SETUP_KEY)
