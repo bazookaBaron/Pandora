@@ -24,14 +24,15 @@ function useDebounced(value, ms) {
 
 const proMonthly = TIERS?.pro?.price_inr?.monthly
 
-/** "Includes jobs from across India, last 90 days." from GET /supply's widened_parts (the broadening ladder). */
+/** "Includes jobs from across India (the user's apply country), last 90 days." from GET /supply's widened_parts (the broadening ladder). */
 function widenedLine(d) {
     const parts = (d && d.widened_parts) || []
     if (!parts.length) return ''
     const what = parts.includes('titles') ? 'related roles' : 'jobs'
     const india = parts.includes('locations')
     const days = parts.includes('window') ? d.widened_window_days : null
-    if (india) return `Includes ${what} from across India${days ? `, last ${days} days` : ''}.`
+    const where = { US: 'the US', EU: 'Europe' }[d.apply_country] || 'India'
+    if (india) return `Includes ${what} from across ${where}${days ? `, last ${days} days` : ''}.`
     return `Includes ${what}${days ? ` from the last ${days} days` : ''}.`
 }
 

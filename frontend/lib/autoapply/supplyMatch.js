@@ -1,4 +1,5 @@
 import STATE_CITIES from "./data/state_cities.json" with { type: "json" };
+import { ANYWHERE_LABEL, COUNTRY_WIDE, DEFAULT_COUNTRY, GENERIC_ANYWHERE, US_STATES, applyCountryOf, countryPrefCode, market } from "./applyCountry.js";
 /**
  * Buy-page supply matcher: a JS port of the scheduler's hard gates so the "N jobs match your profile" count on the
  * Buy page is the number the scheduler would actually shortlist.
@@ -258,7 +259,9 @@ export const CITY_ALIASES = {
   "new delhi": "delhi", ncr: "delhi", "delhi ncr": "delhi", madras: "chennai", calcutta: "kolkata",
   trivandrum: "thiruvananthapuram", "greater noida": "noida", hyd: "hyderabad", blr: "bangalore",
 };
-export const ANYWHERE = new Set(["", "any", "anywhere", "all", "india", "pan india", "any location"]);
+// every pref that already means the whole market; a country-wide one ('pan india', 'anywhere in us', 'europe') only
+// matches jobs of that country (applyCountry.js COUNTRY_WIDE, cloud_hunter saas/matching.py)
+export const ANYWHERE = new Set([...GENERIC_ANYWHERE, ...Object.keys(COUNTRY_WIDE)]);
 const REMOTE_RE = /\bremote|work from home|\bwfh\b|anywhere/i;
 const SENIOR_RE = /\b(senior|sr\.?|staff|principal|lead|architect|sde\s*-?\s*(3|iii)|engineer\s*(iii|3)|smts)\b/i;
 const JUNIOR_RE = /\b(junior|jr\.?|associate(?=\s+(?:software|engineer|developer|sde|programmer|consultant|analyst|member|technical))|trainee|fresher|graduate|entry|new grad|engineer\s*(i|1)\b|sde\s*-?\s*(1|i)\b)\b/i;
@@ -282,18 +285,34 @@ export function expandLocations(wanted) {
   return out;
 }
 
-export function locationOk(location, _country, wanted0) {
-  if (!wanted0 || !wanted0.length || wanted0.some((w) => ANYWHERE.has(city(w)))) return true;
+/** matching.location_ok: applyCountry (US / IN / EU) gates the job's country first (remote included; a job of no
+ *  known country never passes a gate); a country-wide pref only matches its own country. */
+export function locationOk(location, country, wanted0, applyCountry) {
+  const jc = market(country);
+  const ac = applyCountry ? market(applyCountry) : null;
+  if (ac && jc !== ac) return false;
+  if (!wanted0 || !wanted0.length) return true;
   const wanted = expandLocations(wanted0);
   let loc = String(location || "").toLowerCase();
   for (const [rx, v] of ALIAS_RX) loc = loc.replace(rx, v);
   for (const w of wanted) {
     const c = city(w);
+    if (GENERIC_ANYWHERE.has(c)) return true;
+    const wide = COUNTRY_WIDE[c];
+    if (wide) {
+      if (jc === wide || (jc === null && ac === null)) return true;
+      continue;
+    }
     if (c === "remote") {
       if (REMOTE_RE.test(loc)) return true;
       continue;
     }
     if (c && new RegExp(`(?<![a-z])${escRe(c)}(?![a-z])`).test(loc)) return true;
+    const ab = US_STATES[c];
+    if (ab && (jc === null || jc === "US") && new RegExp(`,\\s*${ab.toLowerCase()}(?![a-z])`).test(loc)) return true;
+    const cc = countryPrefCode(c);
+    const jraw = String(country || "").trim().toUpperCase();
+    if (cc && (jraw === cc || (cc === "GB" && jraw === "UK"))) return true;
   }
   return false;
 }
@@ -346,7 +365,7 @@ export function seniorityOk(title, user) {
 export function evaluate(job, user) {
   const title = job.title || "";
   if (!titleOk(title, user)) return { ok: false, reason: "title" };
-  if (!locationOk(job.location, job.country, user.locations)) return { ok: false, reason: "location" };
+  if (!locationOk(job.location, job.country, user.locations, user.applyCountry)) return { ok: false, reason: "location" };
   if (companyBlocked(job, user)) return { ok: false, reason: "company_blocked" };
   if (!seniorityOk(title, user)) return { ok: false, reason: "seniority" };
   return { ok: true, reason: "" };
@@ -399,6 +418,8 @@ export function userCtx(row, answers = {}, prefsOverride) {
   return {
     titles,
     locations: strList(prefs.locations),
+    // US / IN / EU: only jobs of this market (prefs.apply_country -> fields.country -> row.profile_country -> IN)
+    applyCountry: applyCountryOf(prefs, answers, row && row.profile_country),
     blocked: strList(prefs.blocked_companies),
     currentEmployer: String(emp),
     years,
@@ -443,7 +464,9 @@ export function titleKeywords(wantedTitles) {
 //   5) min_score 0 (the skill score is not ported here, so it never changes this count)
 // Blocked companies / the current employer stay excluded at every step. Step 6 (the other company kind, opt-in only)
 // is not walked: the Buy page shows the other kind's count separately.
-export const ANYWHERE_LOCATIONS = ["Pan India", "Remote"];
+export const ANYWHERE_LOCATIONS = ["Pan India", "Remote"];          // an India user's (anywhereLocations)
+/** Step 3's locations for an apply country: ['Anywhere in US', 'Remote'] ... */
+export const anywhereLocations = (applyCountry) => [ANYWHERE_LABEL[market(applyCountry) || DEFAULT_COUNTRY], "Remote"];
 // matching.BROADEN_RELATED
 export const BROADEN_RELATED = [...SWE_RELATED, "devops engineer", "site reliability engineer", "sre", "cloud engineer",
   "data engineer", "sdet", "qa automation engineer", "test automation engineer",
@@ -465,7 +488,7 @@ export function broadenPlan(step, windowDays, prefs = {}) {
   const out = { ...prefs };
   const locs = strList(prefs.locations);
   if (step >= 3 && locs.length) {
-    const add = ANYWHERE_LOCATIONS.filter((x) => !locs.includes(x));
+    const add = anywhereLocations(prefs.apply_country).filter((x) => !locs.includes(x));
     const wasAnywhere = locs.some((w) => ANYWHERE.has(city(w)));
     if (add.length) out.locations = [...locs, ...add];
     if (!wasAnywhere) changed.push("locations");
@@ -485,10 +508,11 @@ export function broadenPlan(step, windowDays, prefs = {}) {
 }
 
 /** Short label for what a step widened, e.g. "incl. across India, last 90 days"; null when nothing changed. */
-export function widenedLabel(changed, windowDays) {
+const ACROSS = { IN: "across India", US: "across the US", EU: "across Europe" };
+export function widenedLabel(changed, windowDays, applyCountry) {
   const parts = [];
   if (changed.includes("titles")) parts.push("related roles");
-  if (changed.includes("locations")) parts.push("across India");
+  if (changed.includes("locations")) parts.push(ACROSS[market(applyCountry) || DEFAULT_COUNTRY]);
   if (changed.includes("window")) parts.push(`last ${windowDays} days`);
   return parts.length ? `incl. ${parts.join(", ")}` : null;
 }

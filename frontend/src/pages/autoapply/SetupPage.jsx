@@ -11,11 +11,12 @@ import { CopyButton, SETUP_LABELS, SETUP_ORDER, writeSetupStep } from './ui'
 import NotifyButton from './NotifyButton'
 import { toast } from '../../lib/toast'
 import {
-    ANYWHERE_IN_INDIA, BRANCHES, DEGREES, DEGREE_NAMES, EMAIL_RE, GRAD_YEARS, LOCATION_OPTIONS, LOCATION_UI_OPTIONS, MATCH_LEVELS,
+    APPLY_COUNTRY_OPTIONS, BRANCHES, DEGREES, DEGREE_NAMES, EMAIL_RE, GRAD_YEARS, LOCATION_OPTIONS, MATCH_LEVELS, anywhereFor, locationUiOptions,
     MAX_LOCATIONS, MAX_SKILLS, MAX_TITLES, PAGE_GROUPS, PHONE_CODES, PROFILE_KEYS, SCHEMA_BY_KEY, SKILLS, TITLE_OPTIONS,
     checkAnswer, closestOption, fmtNum, isRequired, isShown, maskPhoneDigits, matchLevelOf, optionsOf, pageOfQuestion, parseNumber,
     softWarnings, splitOptionalErrors, splitPhone, validateProfileDraft, validateSetupAnswers,
 } from '../../../lib/autoapply/setupOptions.js'
+import { applyCountryOf, countryNameFor, workAuthDefault } from '../../../lib/autoapply/applyCountry.js'
 import { CompanyCombo, CtcInput, DateInput, DaysChips, Dropdown, FieldError, MonthYearInput, NumberUnitInput, SkillChips, TitleCombo, validateOrgName } from './inputs'
 
 // Setup = 5 pages: Role & location -> Resume -> About you -> Work & education -> Screening & finish.
@@ -80,7 +81,7 @@ const firstOption = (q, raw) => {
 }
 
 /** Pre-fill empty answers from the resume draft, the question defaults and legacy prefs. */
-function seedAnswers(saved, draft, questions, prefs = {}) {
+function seedAnswers(saved, draft, questions, prefs = {}, geo = {}) {
     const base = { ...(saved || {}) }
     for (const [key, raw] of Object.entries(base)) {
         const q = SCHEMA_BY_KEY.get(key)
@@ -129,7 +130,13 @@ function seedAnswers(saved, draft, questions, prefs = {}) {
         setIf('facts.relevant_experience_years', y)
     }
     if (Array.isArray(d.languages) && d.languages.length && !base['facts.languages']) setIf('facts.languages', d.languages.join(', '))
+    // Country and work authorisation default to the user's own country (apply country / profile), not always India
+    if (geo.applyCountry) {
+        setIf('fields.country', countryNameFor(geo.applyCountry, geo.profileCountry))
+        setIf('facts.work_authorized_in', workAuthDefault(geo.applyCountry, geo.profileCountry))
+    }
     for (const q of questions) {
+        if (geo.applyCountry && geo.applyCountry !== 'IN' && (q.key === 'fields.country' || q.key === 'facts.work_authorized_in')) continue
         if (!base[q.key] && q.default != null) base[q.key] = firstOption(SCHEMA_BY_KEY.get(q.key) || q, q.default)
     }
     return base
@@ -276,6 +283,14 @@ const keepListed = (list, options) => (Array.isArray(list) ? list : [])
     .filter((v, i, a) => v && a.indexOf(v) === i)
 
 const YOE_KEY = 'facts.total_experience_years'
+const LOC_COPY = {
+    IN: { placeholder: 'Choose states', search: 'Search a state', hint: 'States in India. "Anywhere in India" matches every state.' },
+    US: { placeholder: 'Choose cities or states', search: 'Search a city or state', hint: 'Cities and states in the US. "Anywhere in US" matches every US job.' },
+    EU: { placeholder: 'Choose countries or cities', search: 'Search a country or city', hint: 'Countries and cities in Europe. "Anywhere in Europe" matches every European job.' },
+}
+// location values that belong to a different country's picker than `country` (dropped when the saved prefs mix them)
+const LOCATION_UI_VALUES_OTHER = (country) => new Set(['IN', 'US', 'EU'].filter((c) => c !== country)
+    .flatMap((c) => locationUiOptions(c).map((o) => o.value)).filter((v) => v !== 'Remote' && !locationUiOptions(country).some((o) => o.value === v)))
 
 function RoleStep({ me, onNext, draft }) {
     const save = useSaveProfile(INLINE)
@@ -283,7 +298,18 @@ function RoleStep({ me, onNext, draft }) {
     const saveAns = useSaveAnswers(INLINE)
     const p0 = prefsJson(me)
     const [titles, setTitles] = useState(() => keepListed(p0.titles, TITLE_OPTIONS).slice(0, MAX_TITLES))
-    const [locs, setLocs] = useState(() => { const l = keepListed(p0.locations, LOCATION_OPTIONS); return l.length ? l : [ANYWHERE_IN_INDIA] })
+    // the country Auto Apply applies in (US / IN / EU): only its jobs are matched, and the location list follows it
+    const [country, setCountry] = useState(() => me?.apply_country || applyCountryOf(p0, {}, me?.profile_country))
+    const locOptions = locationUiOptions(country)
+    const [locs, setLocs] = useState(() => {
+        const l = keepListed(p0.locations, LOCATION_OPTIONS).filter((v) => locOptions.some((o) => o.value === v) || !LOCATION_UI_VALUES_OTHER(country).has(v))
+        return l.length ? l : [anywhereFor(country)]
+    })
+    const changeCountry = (c) => {
+        if (!c || c === country) return
+        setCountry(c)
+        setLocs([anywhereFor(c)])          // locations of another country would never match
+    }
     const [level, setLevel] = useState(() => matchLevelOf(p0))
     const [yoe, setYoe] = useState(null)
     const [tried, setTried] = useState(false)
@@ -310,7 +336,7 @@ function RoleStep({ me, onNext, draft }) {
         try {
             // both saves at once: Continue waits for the slower one, not the sum
             await Promise.all([
-                save.mutateAsync({ prefs: { titles, locations: locs, match_level: level } }),
+                save.mutateAsync({ prefs: { titles, locations: locs, match_level: level, apply_country: country } }),
                 String(yoeCheck.value) === String(saved) ? null : saveAns.mutateAsync({ [YOE_KEY]: yoeCheck.value }),
             ])
             onNext()
@@ -333,11 +359,16 @@ function RoleStep({ me, onNext, draft }) {
                     <div id="pf-yoe-hint" className="field-hint">{parsed && !saved && yoe === null ? 'From your resume. Check it.' : 'In years, e.g. 4.5. 0 if you are a fresher.'}</div>
                     <FieldError id="pf-yoe-err" msg={shown('yoe')} />
                 </div>
+                <div className="aa-field">
+                    <label className="field-label" htmlFor="pf-country">Country you apply in<span className="aa-req" aria-hidden> *</span></label>
+                    <Dropdown id="pf-country" options={APPLY_COUNTRY_OPTIONS} value={country} onChange={changeCountry} placeholder="Choose a country" describedBy="pf-country-hint" />
+                    <div id="pf-country-hint" className="field-hint">Auto Apply only applies to jobs in this country.</div>
+                </div>
                 <div className={`aa-field${shown('locations') ? ' is-invalid' : ''}`}>
                     <label className="field-label" htmlFor="pf-locs">Where you want to work<span className="aa-req" aria-hidden> *</span></label>
-                    <Dropdown id="pf-locs" multiple max={MAX_LOCATIONS} options={LOCATION_UI_OPTIONS} value={locs} onChange={setLocs}
-                        placeholder="Choose states" searchPlaceholder="Search a state" invalid={!!shown('locations')} describedBy="pf-locs-hint" />
-                    <div id="pf-locs-hint" className="field-hint">States in India. &ldquo;Anywhere in India&rdquo; matches every state.</div>
+                    <Dropdown key={country} id="pf-locs" multiple max={MAX_LOCATIONS} options={locOptions} value={locs} onChange={setLocs}
+                        placeholder={LOC_COPY[country].placeholder} searchPlaceholder={LOC_COPY[country].search} invalid={!!shown('locations')} describedBy="pf-locs-hint" />
+                    <div id="pf-locs-hint" className="field-hint">{LOC_COPY[country].hint}</div>
                 </div>
                 <MatchSlider value={level} onChange={setLevel} />
             </div>
@@ -599,7 +630,7 @@ function AnswersPage({ page, me, draft, onNext, onBack, done, go }) {
 
     useEffect(() => {
         if (!answersQ.data || values !== null) return
-        setValues(seedAnswers(answersQ.data.answers, draft, all, prefsJson(me)))
+        setValues(seedAnswers(answersQ.data.answers, draft, all, prefsJson(me), { applyCountry: me?.apply_country, profileCountry: me?.profile_country }))
     }, [answersQ.data, draft, all, values, me])
     useEffect(() => {
         if (!focusField || values === null) return
