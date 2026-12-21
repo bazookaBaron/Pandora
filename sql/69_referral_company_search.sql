@@ -1,4 +1,4 @@
--- 67_referral_company_search.sql
+-- 69_referral_company_search.sql
 -- Referral "Ask" tab: full company picker + "no one here can refer" flow.
 -- Idempotent. The server works before this is applied (it falls back), but
 -- apply it for the flag column and the search indexes.
