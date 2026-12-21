@@ -17,7 +17,8 @@ import { createAutoApplyRouter } from "../routes/autoapply.js";
 import { createFakeDb } from "./fixtures/fakeSupabase.mjs";
 
 const cases = JSON.parse(fs.readFileSync(new URL("./fixtures/supply-match-cases.json", import.meta.url), "utf8"));
-const ctx = (titles, locations = [], extra = {}) => ({ ...userCtx({ prefs: { titles, locations } }), ...extra });
+// the Python cases are built with UserCtx(...) directly: no apply-country gate (applyCountry: null)
+const ctx = (titles, locations = [], extra = {}) => ({ ...userCtx({ prefs: { titles, locations } }), applyCountry: null, ...extra });
 
 test("title_ok parity with Python", () => {
   const bad = cases.title.filter((c) => titleOk(c.title, ctx(c.wanted)) !== c.ok);
@@ -91,6 +92,8 @@ test("broaden plan: scheduler.broaden_plan steps, cumulative", () => {
 // ── route ────────────────────────────────────────────────────────────────────
 const U = "bbbbbbbb-0000-4000-8000-000000000001";
 const NOPREF = "bbbbbbbb-0000-4000-8000-000000000002";
+const USU = "bbbbbbbb-0000-4000-8000-000000000003";
+const EUU = "bbbbbbbb-0000-4000-8000-000000000004";
 const day = (n) => new Date(Date.now() - n * 86400000).toISOString();
 let i = 0;
 const job = (title, location, extra = {}) => ({
@@ -113,12 +116,20 @@ const rows = [
   job("Software Engineer", "Pune", { closed_at: day(0) }),
   job("Software Engineer", "Pune", { company_kind: "service" }),
   ...Array.from({ length: 50 }, () => job("Software Engineer", "Pune", { company_kind: "service" })),
+  // other markets: never counted for an India user (apply country gate), remote included
+  job("Software Engineer", "Seattle, WA", { country: "US" }),
+  job("Software Engineer", "Austin, TX", { country: "US" }),
+  job("Software Engineer", "Remote", { country: "US" }),
+  job("Software Engineer", "Berlin, Germany", { country: "DE" }),
 ];
 const db = createFakeDb({
   aa_profiles: [
     { user_id: U, consent_at: day(1), onboarding_done: true, prefs: { titles: ["Software Engineer"], locations: ["Pune"], blocked_companies: ["Blocked Inc"] }, profile: {} },
     { user_id: NOPREF, consent_at: day(1), onboarding_done: true, prefs: {}, profile: {} },
+    { user_id: USU, consent_at: day(1), onboarding_done: true, prefs: { titles: ["Software Engineer"], locations: ["Seattle"], apply_country: "US" }, profile: {} },
+    { user_id: EUU, consent_at: day(1), onboarding_done: true, prefs: { titles: ["Software Engineer"], locations: ["Anywhere in Europe"] }, profile: {} },
   ],
+  profiles: [{ id: EUU, country: "NL" }],
   aa_jobs: rows,
 });
 let server;
@@ -186,4 +197,57 @@ test("GET /supply: no prefs falls back to the default engineering titles; only t
   assert.equal(r.json.base_count, 9); // every engineering title (titles.INCLUDE) but the intern and the sales seat
   assert.equal(r.json.count, 10); // + the 10-day-old job at 60 days
   assert.equal(r.json.widened, "incl. last 60 days");
+});
+
+test("GET /supply: a US user only counts US jobs; a European profile country -> Europe", async () => {
+  const r = await get(USU, "kind=product&window_days=3");
+  assert.equal(r.status, 200);
+  assert.equal(r.json.apply_country, "US");
+  assert.equal(r.json.base_count, 1);                          // Seattle
+  assert.equal(r.json.count, 3);                               // + Anywhere in US + Remote (US remote only)
+  assert.match(r.json.widened, /across the US/);
+  assert.ok(r.json.sample.every((j) => !/India|Pune|Bengaluru|Berlin/.test(j.location)));
+  const e = await get(EUU, "kind=product&window_days=3");
+  assert.equal(e.json.apply_country, "EU");
+  assert.equal(e.json.base_count, 1);                          // Berlin (DE)
+});
+
+test("locationOk: apply country gate and country-wide prefs", () => {
+  assert.equal(locationOk("Austin, TX", "US", [], "IN"), false);
+  assert.equal(locationOk("Remote", "US", ["Remote"], "IN"), false);
+  assert.equal(locationOk("Remote - India", "IN", ["Remote"], "IN"), true);
+  assert.equal(locationOk("Austin, TX", "US", ["Pan India"]), false);
+  assert.equal(locationOk("Pune", "IN", ["Pan India"]), true);
+  assert.equal(locationOk("Austin, TX", "US", ["Texas"], "US"), true);
+  assert.equal(locationOk("Munich", "DE", ["Germany"], "EU"), true);
+  assert.equal(locationOk("London", "GB", ["Anywhere in Europe"], "EU"), true);
+  assert.equal(locationOk("Pune", null, [], "IN"), false);
+  assert.equal(userCtx({ prefs: {}, profile_country: "US" }).applyCountry, "US");
+  assert.equal(userCtx({ prefs: { apply_country: "EU" } }, { "fields.country": "India" }).applyCountry, "EU");
+  assert.equal(userCtx({ prefs: {} }, { "fields.country": "United States" }).applyCountry, "US");
+  assert.equal(userCtx({ prefs: {} }).applyCountry, "IN");
+});
+
+test("applyCountry helpers and the per-country location pickers", async () => {
+  const a = await import("../lib/autoapply/applyCountry.js");
+  const so = await import("../lib/autoapply/setupOptions.js");
+  assert.equal(a.market("Germany"), "EU");
+  assert.equal(a.market("GB"), "EU");
+  assert.equal(a.market("BR"), null);
+  assert.equal(a.applyCountryOf({}, {}, "NL"), "EU");
+  assert.equal(a.applyCountryOf({ apply_country: "US" }, { "fields.country": "India" }, "IN"), "US");
+  assert.deepEqual(a.jobCodes("US"), ["US"]);
+  assert.ok(a.jobCodes("EU").includes("DE") && !a.jobCodes("EU").includes("IN"));
+  assert.equal(a.countryNameFor("US", null), "United States");
+  assert.equal(a.countryNameFor("EU", "DE"), "Germany");
+  assert.equal(a.workAuthDefault("IN", null), "IN");
+  assert.ok(so.locationUiOptions("US").some((o) => o.value === "Anywhere in US"));
+  assert.ok(so.locationUiOptions("EU").some((o) => o.value === "Berlin"));
+  assert.ok(so.locationUiOptions("IN").some((o) => o.value === "Pan India"));
+  const ok = so.validatePrefsInput({ titles: ["Software Engineer"], locations: ["Seattle", "Texas"], apply_country: "US" });
+  assert.deepEqual(ok.errors, {});
+  assert.equal(ok.prefs.apply_country, "US");
+  assert.ok(so.validatePrefsInput({ titles: ["Software Engineer"], locations: ["Karnataka"], apply_country: "US" }).errors.locations);
+  assert.ok(so.validatePrefsInput({ titles: ["Software Engineer"], locations: ["Pan India"], apply_country: "BR" }).errors.apply_country);
+  assert.deepEqual(so.validatePrefsInput({ titles: ["Software Engineer"], locations: ["Pan India"] }).errors, {});
 });

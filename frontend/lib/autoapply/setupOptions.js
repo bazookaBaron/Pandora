@@ -17,6 +17,7 @@ import { ROLE_SUGGESTIONS } from "../../src/lib/roleSuggestions.js";
 import { BRANCHES_ALL, COMPANIES_ALL, DEGREES_ALL, INDIAN_CITIES_ALL, SCHOOLS_ALL, SKILLS_ALL } from "./setupData.js";
 import BRANCHES_DATA from "./data/branches.json" with { type: "json" };
 import LANGUAGES_DATA from "./data/languages.json" with { type: "json" };
+import { ANYWHERE_LABEL, APPLY_COUNTRIES, APPLY_COUNTRY_LABELS, DEFAULT_COUNTRY, EU_CITIES, EU_COUNTRY_OPTIONS, US_METROS, US_STATE_OPTIONS, market } from "./applyCountry.js";
 // union keeping first spelling (case-insensitive)
 const mergeNames = (...lists) => { const seen = new Set(); return lists.flat().filter((x) => { if (typeof x !== "string" || !x.trim()) return false; const k = x.trim().toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; }); };
 
@@ -54,10 +55,33 @@ export const LOCATION_UI_OPTIONS = [
   o("Remote", "Remote"),
   ...INDIAN_STATES.map((st) => o(st)),
 ];
-export const LOCATION_OPTIONS = [
+// The picker per apply country (US / IN / EU, lib/autoapply/applyCountry.js): a US user picks US metros / states,
+// a Europe user European countries / cities. The engine only applies to jobs of the user's own country.
+export const US_LOCATION_UI_OPTIONS = [
+  o(ANYWHERE_LABEL.US, "Anywhere in US"),
+  o("Remote", "Remote"),
+  ...US_METROS.map((c) => o(c)),
+  ...US_STATE_OPTIONS.map((st) => o(st)),
+];
+export const EU_LOCATION_UI_OPTIONS = [
+  o(ANYWHERE_LABEL.EU, "Anywhere in Europe"),
+  o("Remote", "Remote"),
+  ...EU_COUNTRY_OPTIONS.map((c) => o(c)),
+  ...EU_CITIES.map((c) => o(c)),
+];
+const LOCATION_UI_BY_COUNTRY = { IN: LOCATION_UI_OPTIONS, US: US_LOCATION_UI_OPTIONS, EU: EU_LOCATION_UI_OPTIONS };
+/** The Location picker's options for an apply country (unknown -> India's). */
+export const locationUiOptions = (country) => LOCATION_UI_BY_COUNTRY[market(country) || DEFAULT_COUNTRY];
+/** The 'Anywhere in <country>' value for an apply country. */
+export const anywhereFor = (country) => ANYWHERE_LABEL[market(country) || DEFAULT_COUNTRY];
+export const APPLY_COUNTRY_OPTIONS = APPLY_COUNTRIES.map((c) => o(c, APPLY_COUNTRY_LABELS[c]));
+const uniqueOptions = (list) => { const seen = new Set(); return list.filter((x) => { const k = x.value.toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; }); };
+export const LOCATION_OPTIONS = uniqueOptions([
   ...LOCATION_UI_OPTIONS,
   ...INDIAN_CITIES.filter((c) => !INDIAN_STATES.some((st) => st.toLowerCase() === String(c).toLowerCase())).map((c) => o(c)),
-];
+  ...US_LOCATION_UI_OPTIONS,
+  ...EU_LOCATION_UI_OPTIONS,
+]);
 export const COUNTRIES = ["India", "Afghanistan", "Albania", "Algeria", "Andorra", "Angola", "Argentina", "Armenia", "Australia", "Austria",
   "Azerbaijan", "Bahamas", "Bahrain", "Bangladesh", "Barbados", "Belarus", "Belgium", "Belize", "Benin", "Bhutan", "Bolivia",
   "Bosnia and Herzegovina", "Botswana", "Brazil", "Brunei", "Bulgaria", "Burkina Faso", "Burundi", "Cambodia", "Cameroon", "Canada",
@@ -293,7 +317,7 @@ export const SUGGEST_LISTS = {
 const CONTROL_RE = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f\u200b-\u200f\u2028\u2029\u202a-\u202e\u2066-\u2069\ufeff]/g;
 const ANGLE_RE = /[<>]/;
 export const MAX_FREE_LEN = 2000;
-export const PREFS_KEYS = new Set(["titles", "locations", "min_score", "match_level", "blocked_companies", "current_employer"]);
+export const PREFS_KEYS = new Set(["titles", "locations", "min_score", "match_level", "blocked_companies", "current_employer", "apply_country"]);
 
 /** Strip invisible / control characters, collapse spaces. */
 export function cleanText(v) {
@@ -685,6 +709,19 @@ export function validatePrefsInput(prefs = {}, { saved } = {}) {
   else if (prefs.match_level === undefined) out.match_level = MATCH_LEVEL_DEFAULT;   // an unreadable saved value
   else errors.match_level = "Choose Low, Medium or High.";
   pick("locations", LOCATION_OPTIONS, MAX_LOCATIONS, "location");
+  // apply country (US / IN / EU): optional here (the API fills it from the profile when missing)
+  if (prefs.apply_country !== undefined && prefs.apply_country !== null && prefs.apply_country !== "") {
+    const m = APPLY_COUNTRIES.includes(String(prefs.apply_country).toUpperCase()) ? String(prefs.apply_country).toUpperCase() : null;
+    if (!m) errors.apply_country = "Choose India, United States or Europe.";
+    else {
+      out.apply_country = m;
+      // a location of another market (picked before switching the country) would never match: rejected
+      const allowed = locationUiOptions(m).map((x) => x.value.toLowerCase());
+      const extra = m === "IN" ? LOCATION_OPTIONS.filter((x) => !US_LOCATION_UI_OPTIONS.includes(x) && !EU_LOCATION_UI_OPTIONS.includes(x)).map((x) => x.value.toLowerCase()) : [];
+      const bad = (out.locations || []).find((l) => l !== "Remote" && !allowed.includes(l.toLowerCase()) && !extra.includes(l.toLowerCase()));
+      if (bad && !errors.locations) errors.locations = `"${bad}" is not in ${APPLY_COUNTRY_LABELS[m]}.`;
+    }
+  } else delete out.apply_country;
   const legacy = saved && saved.min_score !== undefined && saved.min_score !== null && Number(out.min_score) === Number(saved.min_score);
   // missing (older saved prefs never had one) -> Balanced; an old slider value sent back unchanged -> nearest level
   if (out.min_score === undefined || out.min_score === null || out.min_score === "") out.min_score = MIN_SCORE_DEFAULT;

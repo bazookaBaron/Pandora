@@ -39,6 +39,7 @@ import { NOTIFY_CATEGORIES } from "../lib/autoapply/classify.js";
 import { processRefunds } from "../lib/autoapply/refunds.js";
 import { profileCheck, profileReadiness } from "../lib/autoapply/profileGate.js";
 import { normMustCompanies } from "../lib/autoapply/companies.js";
+import { applyCountryOf, jobCodes, market as countryMarket, COUNTRY_WIDE, GENERIC_ANYWHERE } from "../lib/autoapply/applyCountry.js";
 import { BROADEN_MAX, broadenPlan, evaluate as supplyEvaluate, titleKeywords, userCtx as supplyUserCtx, widenedLabel } from "../lib/autoapply/supplyMatch.js";
 import { batchCounts, matchConfirmationMails, replyStats, STATS_WINDOW_DAYS } from "../lib/autoapply/insights.js";
 import { healthSummary, isAdminUser } from "../lib/autoapply/health.js";
@@ -304,7 +305,9 @@ function normPrefs(prefs, saved) {
 }
 
 // ── supply matching ─────────────────────────────────────────────────────────
-const ANYWHERE_LOC = new Set(["any", "anywhere", "all", "india", "pan india", "any location", "anywhere in india"]);
+// prefs.apply_country (US / IN / EU): only jobs of that market match, remote included. A country-wide location
+// ('Pan India', 'Anywhere in US', 'Europe') only matches jobs of its own country; 'Anywhere' matches every job.
+// Same rules as cloud_hunter/saas/matching.py location_ok.
 export function matchesPrefs(job, prefs) {
   const t = String(job.title || "").toLowerCase();
   const loc = String(job.location || "").toLowerCase();
@@ -312,6 +315,9 @@ export function matchesPrefs(job, prefs) {
   const titles = (prefs && prefs.titles) || [];
   const locations = (prefs && prefs.locations) || [];
   const blocked = (prefs && prefs.blocked_companies) || [];
+  const jc = countryMarket(job.country);
+  const ac = prefs && prefs.apply_country ? countryMarket(prefs.apply_country) : null;
+  if (ac && jc !== ac) return false;
   if (blocked.some((b) => b && company.includes(String(b).toLowerCase()))) return false;
   if (titles.length) {
     const ok = titles.some((want) => {
@@ -323,10 +329,12 @@ export function matchesPrefs(job, prefs) {
     });
     if (!ok) return false;
   }
-  // 'Pan India' (Anywhere in India) and friends match every job, as in cloud_hunter/saas/matching.py ANYWHERE
-  if (locations.length && !locations.some((w) => ANYWHERE_LOC.has(String(w).toLowerCase().trim()))) {
+  if (locations.length) {
     const ok = locations.some((want) => {
-      const w = String(want).toLowerCase().trim();
+      const w = String(want).toLowerCase().trim().replace(/\s+/g, " ");
+      if (GENERIC_ANYWHERE.has(w)) return true;
+      const wide = COUNTRY_WIDE[w];
+      if (wide) return jc === wide || (jc === null && ac === null);
       return w && (loc.includes(w) || (w === "remote" && /remote|anywhere/.test(loc)));
     });
     if (!ok) return false;
@@ -390,6 +398,16 @@ export function createAutoApplyRouter(deps = {}) {
     return data || null;
   };
 
+  // public.profiles.country (IP-derived, server-written): the apply country's last fallback. Never fails a request.
+  const getProfileCountry = async (userId) => {
+    try {
+      const { data, error } = await db.from("profiles").select("country").eq("id", userId).maybeSingle();
+      return error || !data ? null : data.country || null;
+    } catch {
+      return null;
+    }
+  };
+
   // learned answers (q.<sha1>) with the kind / options / label they were asked as (aa_answers.meta, sql/59)
   const getLearned = async (userId) => {
     let r = await db.from("aa_answers").select("question_key, answer, meta, updated_at").eq("user_id", userId);
@@ -445,7 +463,7 @@ export function createAutoApplyRouter(deps = {}) {
     "/me",
     wrap("me", async (req, res) => {
       const uid = req.user.id;
-      const [plan, prof, usage, answers] = await Promise.all([getUserPlan(uid), getProfile(uid), usageFor(db, uid, now()), getAnswers(uid)]);
+      const [plan, prof, usage, answers, profileCountry] = await Promise.all([getUserPlan(uid), getProfile(uid), usageFor(db, uid, now()), getAnswers(uid), getProfileCountry(uid)]);
       const alias = prof && prof.apply_alias;
       res.json({
         eligible: isEligiblePlan(plan),
@@ -453,6 +471,9 @@ export function createAutoApplyRouter(deps = {}) {
         onboarding_done: !!(prof && prof.onboarding_done),
         profile: upgradeLegacyProfile((prof && prof.profile) || {}, SUGGEST_TITLES),
         prefs: (prof && prof.prefs) || {},
+        // US / IN / EU: Auto Apply only applies to jobs of this country (lib/autoapply/applyCountry.js)
+        apply_country: applyCountryOf((prof && prof.prefs) || {}, answers, profileCountry),
+        profile_country: profileCountry,
         resume_path: (prof && prof.resume_path) || null,
         consent_at: (prof && prof.consent_at) || null,
         email: {
@@ -491,6 +512,11 @@ export function createAutoApplyRouter(deps = {}) {
       }
       if (b.prefs !== undefined) {
         const p = normPrefs(b.prefs, existing && existing.prefs);
+        // the apply country is always stored: the one sent, else the saved one, else derived (answer / profile)
+        if (!p.apply_country) {
+          const [answers, profileCountry] = await Promise.all([getAnswers(uid), getProfileCountry(uid)]);
+          p.apply_country = applyCountryOf(existing && existing.prefs, answers, profileCountry);
+        }
         if (!jsonSizeOk(p)) throw bad("prefs is too large.");
         patch.prefs = p;
       }
@@ -767,13 +793,16 @@ export function createAutoApplyRouter(deps = {}) {
       const sizes = [...new Set([...((AUTO_APPLY.wallet && AUTO_APPLY.wallet.batch_sizes) || []), ...Object.keys(AUTO_APPLY.packs[kind] || {}).map(Number)])];
       const pack = req.query.pack === undefined ? (sizes.includes(50) ? 50 : Math.min(...sizes)) : Number(req.query.pack);
       if (!sizes.includes(pack)) throw bad(`pack must be one of ${sizes.join(", ")}.`);
-      const [prof, answers] = await Promise.all([getProfile(req.user.id), getAnswers(req.user.id)]);
-      const prefs = (prof && prof.prefs) || {};
+      const [prof0, answers, profileCountry] = await Promise.all([getProfile(req.user.id), getAnswers(req.user.id), getProfileCountry(req.user.id)]);
+      const prof = prof0 ? { ...prof0, profile_country: profileCountry } : { profile_country: profileCountry };
+      // only jobs of the user's apply country (US / IN / EU), as the scheduler reads them
+      const applyCountry = applyCountryOf((prof0 && prof0.prefs) || {}, answers, profileCountry);
+      const prefs = { ...((prof0 && prof0.prefs) || {}), apply_country: applyCountry };
       // the scans below read up to SUPPLY_MAX_ROWS rows each: cached per (user, kind, window, pack, prefs)
       const cacheKey = `${req.user.id}|${kind}|${wd}|${pack}|${JSON.stringify(prefs)}`;
       const hit = supplyCache.get(cacheKey, now().getTime());
       if (hit) return res.json(hit);
-      const ctxFor = (p) => supplyUserCtx(prof || {}, answers, p);
+      const ctxFor = (p) => supplyUserCtx(prof, answers, p);
       // prefilter titles in SQL (keywords every matching title contains) so the scan stays small; none when the
       // user has no titles (the default engineering pattern) or a title has no safe keyword
       const scan = async (days, users) => {
@@ -783,6 +812,7 @@ export function createAutoApplyRouter(deps = {}) {
           .select("company, company_key, title, location, country, posted_at, ats")
           .is("closed_at", null)
           .eq("company_kind", kind)
+          .in("country", jobCodes(applyCountry))
           .gte("posted_at", new Date(now().getTime() - days * 86400000).toISOString());
         if (kws && kws.length && kws.length <= 120) qb = qb.or(kws.map((k) => `title.ilike.%${k}%`).join(","));
         const { data, error } = await qb.order("posted_at", { ascending: false }).limit(SUPPLY_MAX_ROWS);
@@ -825,12 +855,13 @@ export function createAutoApplyRouter(deps = {}) {
       for (const j of jobs) by_ats[j.ats] = (by_ats[j.ats] || 0) + 1;
       const out = {
         kind,
+        apply_country: applyCountry,
         window_days: wd,
         pack,
         count: jobs.length,
         base_count: baseCount,
         step,
-        widened: step ? widenedLabel(reached.changed, reached.windowDays) : null,
+        widened: step ? widenedLabel(reached.changed, reached.windowDays, applyCountry) : null,
         widened_parts: step ? reached.changed.filter((c) => c !== "score") : [],
         widened_window_days: reached.windowDays,
         capped: rows.length >= SUPPLY_MAX_ROWS,
