@@ -30,13 +30,18 @@ const COMPANY_TYPES = [
     { value: '', label: 'All' }, { value: 'product', label: 'Product' },
     { value: 'startup', label: 'Startup' }, { value: 'service', label: 'Service' },
 ]
+// Markets the board serves (server.js COUNTRIES); '' = all of them, mixed.
+const COUNTRY_CHIPS = [
+    { value: '', label: 'All' }, { value: 'US', label: 'US' },
+    { value: 'IN', label: 'India' }, { value: 'EU', label: 'Europe' },
+]
 const BRIDGE_AFTER = 10 // rows before the Auto Apply bridge card
 
 // ── Listings tab ───────────────────────────────────────────────────
 // Filters live in the URL (?q=&company=&loc=…&page=) so a reload, back
 // button or shared link keeps them. Every setter resets the page in the same
 // update, so changing a filter never fetches the stale page first.
-const FILTER_PARAMS = { search: 'q', company: 'company', locations: 'loc', locationType: 'type', companyType: 'ctype', source: 'source', seniority: 'level', postedWithin: 'posted', sort: 'sort' }
+const FILTER_PARAMS = { search: 'q', company: 'company', locations: 'loc', locationType: 'type', companyType: 'ctype', source: 'source', seniority: 'level', postedWithin: 'posted', country: 'country', sort: 'sort' }
 
 function Field({ label, children }) {
     return (
@@ -58,6 +63,8 @@ function ListingsView() {
     const source = params.get('source') || ''
     const seniority = params.get('level') || ''
     const postedWithin = params.get('posted') || ''
+    const countryRaw = (params.get('country') || '').toUpperCase()
+    const country = COUNTRY_CHIPS.some((c) => c.value && c.value === countryRaw) ? countryRaw : ''
     const sort = params.get('sort') || 'newest'
     const page = Math.max(1, Number.parseInt(params.get('page') || '1', 10) || 1)
     const desktop = useMediaQuery('(min-width: 768px)')
@@ -85,6 +92,7 @@ function ListingsView() {
     const setSource = setFilter('source')
     const setSeniority = setFilter('seniority')
     const setPostedWithin = setFilter('postedWithin')
+    const setCountry = setFilter('country')
     const setSort = setFilter('sort')
     const setPage = (fn) => {
         setParams((prev) => {
@@ -106,7 +114,7 @@ function ListingsView() {
     }
 
     const { data, isLoading, isFetching, error, refetch } =
-        useJobs({ search, company, location: locationParam, locationType, companyType, source, seniority, postedWithin, sort, page })
+        useJobs({ search, company, location: locationParam, locationType, companyType, source, seniority, postedWithin, country, sort, page })
 
     const { user } = useAuth()
     const searchReq = useSearchRequest(!!user)
@@ -114,8 +122,8 @@ function ListingsView() {
     const requestMore = async () => {
         setReqState('sending')
         try {
-            const country = /united states|usa|\bus\b/i.test(locationParam) ? 'US' : 'IN'
-            await apiFetch('/api/jobs/request-search', { json: { titles: [search], country, seniority: seniority || undefined } })
+            const reqCountry = country === 'US' || /united states|usa|\bus\b/i.test(locationParam) ? 'US' : 'IN'
+            await apiFetch('/api/jobs/request-search', { json: { titles: [search], country: reqCountry, seniority: seniority || undefined } })
             setReqState('queued')
         } catch (e) {
             setReqState(e && e.status === 429 ? 'limited' : 'error')
@@ -127,7 +135,7 @@ function ListingsView() {
         () => [{ value: '', label: 'All sources' }, ...(data.facets?.sources || []).map((s) => ({ value: s, label: s }))],
         [data.facets],
     )
-    const anyFilter = search || company || locations.length || locationType || companyType || source || seniority || postedWithin
+    const anyFilter = search || company || locations.length || locationType || companyType || source || seniority || postedWithin || country
     // Filters inside the sheet (company + locations sit inline from 768px).
     const sheetCount = [!desktop && company, !desktop && locations.length, locationType, companyType, source, seniority, postedWithin, sort !== 'newest' && sort]
         .filter(Boolean).length
@@ -167,6 +175,14 @@ function ListingsView() {
             </div>
 
             <div className="jobs-chips" role="group" aria-label="Quick filters">
+                <div role="radiogroup" aria-label="Country" style={{ display: 'flex', gap: 'inherit', flex: '0 0 auto' }}>
+                    {COUNTRY_CHIPS.map((c) => (
+                        <button key={c.value || 'all'} type="button" role="radio" aria-checked={country === c.value}
+                            className={`jobs-chip${country === c.value ? ' is-on' : ''}`} onClick={() => setCountry(c.value)}>
+                            {c.label}
+                        </button>
+                    ))}
+                </div>
                 <button type="button" className={`jobs-chip is-filters${sheetCount ? ' is-on' : ''}`} aria-haspopup="dialog"
                     onClick={() => setFiltersOpen(true)}>
                     <SlidersHorizontal size={16} aria-hidden="true" />

@@ -9,7 +9,8 @@ import { num } from '../../lib/format'
 // Jobs -> Market tab: 3 tiles + the top hiring companies as rows; every other
 // chart sits in a "More numbers" sheet. Every number comes from our own crawler pool
 // (server: /api/market/analytics). Plain CSS/SVG, theme tokens only.
-const COUNTRIES = [{ value: 'IN', label: 'India' }, { value: 'US', label: 'USA' }]
+const COUNTRIES = [{ value: 'IN', label: 'India' }, { value: 'US', label: 'USA' }, { value: 'EU', label: 'Europe' }]
+const SPLIT_TONES = ['active', 'plan', 'success']
 const SEN_LABEL = { intern: 'Intern', junior: 'Junior', mid: 'Mid', senior: 'Senior', staff: 'Staff', principal: 'Principal', unknown: 'Not stated' }
 const SEN_ORDER = ['intern', 'junior', 'mid', 'senior', 'staff', 'principal', 'unknown']
 const TYPE_LABEL = { product: 'Product', service: 'Service', startup: 'Startup', unknown: 'Other' }
@@ -44,17 +45,17 @@ function Bars({ icon, title, rows, tone }) {
     )
 }
 
-// Two-part split bar (tech vs product, India vs USA).
+// Split bar (tech vs product, India vs USA vs Europe).
 function Split({ icon, title, parts, note }) {
     const total = parts.reduce((a, p) => a + p.value, 0)
     if (!total) return null
     return (
         <Card icon={icon} title={title} tone="active">
-            <StackBar total={total} segments={parts.map((p, i) => ({ key: p.label, label: p.label, value: p.value, tone: i === 0 ? 'active' : 'plan' }))}
+            <StackBar total={total} segments={parts.map((p, i) => ({ key: p.label, label: p.label, value: p.value, tone: SPLIT_TONES[i] || 'plan' }))}
                 label={parts.map((p) => `${p.label} ${Math.round((p.value / total) * 100)}%`).join(', ')} />
             <div className="mkt-split-legend">
                 {parts.map((p, i) => (
-                    <span key={p.label} className={`tone-${i === 0 ? 'active' : 'plan'}`}>
+                    <span key={p.label} className={`tone-${SPLIT_TONES[i] || 'plan'}`}>
                         <b className="tone-text">{Math.round((p.value / total) * 100)}%</b> {p.label} · {fmt(p.value)}
                     </span>
                 ))}
@@ -108,7 +109,8 @@ export default function MarketAnalytics({ onCompany }) {
     const rs = Object.fromEntries((data.roleSplit || []).map((r) => [r.label, r.count]))
     const roleParts = [{ label: 'Tech', value: rs.tech || 0 }, { label: 'Product-associated', value: rs.product || 0 }]
     const cs = Object.fromEntries((data.countrySplit || []).map((r) => [r.label, r.count]))
-    const countryParts = [{ label: 'India', value: cs.IN || 0 }, { label: 'USA', value: cs.US || 0 }]
+    const countryParts = [{ label: 'India', value: cs.IN || 0 }, { label: 'USA', value: cs.US || 0 }, { label: 'Europe', value: cs.EU || 0 }]
+        .filter((p, i) => i < 2 || p.value > 0)
     const days = data.windowDays || 15
     const sen = [...(data.seniority || [])]
         .sort((a, b) => SEN_ORDER.indexOf(a.label) - SEN_ORDER.indexOf(b.label))
@@ -148,7 +150,7 @@ export default function MarketAnalytics({ onCompany }) {
                 <div className="mkt">
                     {trend.length >= 2 && <Trend points={trend} />}
                     <Split icon={Layers} title={`Tech vs product (${countryLabel})`} parts={roleParts} />
-                    <Split icon={Users} title="India vs USA (whole pool)" parts={countryParts} />
+                    <Split icon={Users} title={countryParts.length > 2 ? "India vs USA vs Europe (whole pool)" : "India vs USA (whole pool)"} parts={countryParts} />
                     <Bars icon={BarChart3} title="Role categories" rows={fam} tone="active" />
                     <Bars icon={Users} title="Experience level" rows={sen} tone="plan" />
                     {typeTotal > 0 && (

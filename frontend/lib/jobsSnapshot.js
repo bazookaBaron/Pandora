@@ -99,13 +99,20 @@ export function sortRows(rows, sort) {
 //  newest/oldest: [spaced pool of the first `pool` rows] + [rest, spaced in chunks]
 //    (newest also runs the weighted strata merge over the pool first)
 //  company: plain sorted order, no spacing.
+//  mergeAll: run the weighted merge over the WHOLE filtered set (not just the
+//    pool) so the mix holds on every page — otherwise, if one stratum (e.g. a
+//    country) crawled most recently, the newest `pool` rows can be all one
+//    stratum and the merge has nothing to mix. The rows past the pool then
+//    come from the merged order too.
 // Returns { spaced, rest, count, spread }.
-export function buildFeed(filtered, { sort, pool, gap, weightFn, mergeFn }) {
-  const ordered = sortRows(filtered, sort);
+export function buildFeed(filtered, { sort, pool, gap, weightFn, mergeFn, mergeAll = false }) {
+  let ordered = sortRows(filtered, sort);
   const spread = sort === "newest" || sort === "oldest";
   if (!spread) return { spaced: ordered, rest: [], count: ordered.length, spread };
+  const weighted = sort === "newest" && weightFn && mergeFn;
+  if (weighted && mergeAll) ordered = mergeFn(ordered, weightFn);
   const head = ordered.slice(0, pool);
-  const merged = sort === "newest" && weightFn && mergeFn ? mergeFn(head, weightFn) : head;
+  const merged = weighted && !mergeAll ? mergeFn(head, weightFn) : head;
   const full = ordered.length >= pool;
   return {
     spaced: spaceByCompany(merged, gap, full),
