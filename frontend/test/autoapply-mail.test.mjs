@@ -116,7 +116,7 @@ function alertFixture(extraProfiles = []) {
   });
   const mailDb = createFakeDb({
     aa_mail_events: [
-      row({ id: 1, user_id: U(1), category: "important", sender: "recruit@ibm.com", subject: "Online assessment for Backend Engineer", received_at: iso(-3600000) }),
+      row({ id: 1, user_id: U(1), category: "important", kind: "assessment", sender: "recruit@ibm.com", subject: "Online assessment for Backend Engineer", received_at: iso(-3600000) }),
       row({ id: 2, user_id: U(1), category: "important", sender: "hr@ibm.com", subject: "Interview schedule", received_at: iso(-7200000) }),
       row({ id: 3, user_id: U(1), category: "other", subject: "newsletter" }),                                    // not important
       row({ id: 4, user_id: U(1), category: "important", alerted_at: iso(-5000), received_at: iso(-3600000) }),   // already alerted
@@ -197,7 +197,8 @@ test("daily alerts: send cap per run, leftovers wait; failures stay unalerted", 
 
 test("alert wording", () => {
   assert.equal(buildAlertEmail({ events: [{ sender: "a@acme.com", subject: "Hello" }], baseUrl: "https://x.test" }).subject, "You have 1 new message in Vloombox");
-  assert.equal(describeAlert([{ sender: "no-reply@myworkday.com", subject: "Interview" }]).example, "1 interview");
+  assert.equal(describeAlert([{ sender: "no-reply@myworkday.com", subject: "x", kind: "interview" }]).example, "1 interview");
+  assert.equal(describeAlert([{ sender: "no-reply@myworkday.com", subject: "Interview" }]).example, "1 message", "a word in the subject is not an interview");
   assert.match(describeAlert([{ sender: "Jane <jane@globex.com>", subject: "Hi" }]).example, /1 message from Globex/);
 });
 

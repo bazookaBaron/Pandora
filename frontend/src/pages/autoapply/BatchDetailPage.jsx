@@ -8,6 +8,7 @@ import { CTA, TERMS } from '../../lib/copy'
 import { fetchTaskProof, useAutoApplyRealtime, useBatch, useBatchAction, useWallet } from '../../lib/useAutoApply'
 import WalletTopUp from './WalletTopUp'
 import { BatchStateLine } from './RestartBatch'
+import NotifyButton from './NotifyButton'
 import {
     AALayout, BatchStatusPill, EmptyArt, InlineConfirm, fmtDate, num, packTitle, reasonText, rupees, setupLinkFor,
 } from './ui'
@@ -235,6 +236,12 @@ export default function BatchDetailPage() {
                         aside={<BatchStatusPill status={batch.status} />}
                     />
                     {banner && <div className="aa-gap">{banner}</div>}
+                    {params.get('new') && (
+                        <div className="aa-gap aa-stack" style={{ gap: 6 }}>
+                            <p className="aa-faint" style={{ margin: 0 }}>You can close this page. We email you the moment a test, interview or offer arrives. For a phone alert too:</p>
+                            <NotifyButton hideWhenOn />
+                        </div>
+                    )}
 
                     <section className="aa-gap" aria-label="Progress">
                         <Progress value={batch.credits_used} max={batch.credits_total} label="Applications sent" showText={false} />

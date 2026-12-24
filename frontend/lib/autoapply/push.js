@@ -47,7 +47,8 @@ export function senderLabel(event) {
 
 const PUSH_TITLE = {
   interview: "Interview invite",
-  assessment: "Assessment to complete",
+  assessment: "Test to complete",
+  action: "Action needed",
   offer: "Offer received",
   rejection: "Application update",
   recruiter: "Message from a recruiter",

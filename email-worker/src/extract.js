@@ -337,6 +337,27 @@ ${html || ''}`.matchAll(TEST_LINK_RE)) {
   return out;
 }
 
+const ACTION_LINK_SKIP = /unsubscribe|opt-?out|privacy|preferences|cookie|\.(?:png|jpe?g|gif|svg|css|js|ico|woff2?)(?:[?#]|$)|\/\/(?:www\.)?(?:facebook|twitter|x|instagram|youtube|linkedin)\.com|w3\.org|schemas\.|\/(?:open|pixel)\b/i;
+
+/** Every other link the reader of the mail could open (a form, a questionnaire): the API's mail reader needs them. Up to
+ *  15, in document order; home pages, footers, images and social links are left out. */
+export function extractActionLinks({ text = '', html = '' } = {}) {
+  const out = [];
+  const seen = new Set();
+  for (const m of `${text || ''}\n${html || ''}`.matchAll(LINK_RE)) {
+    const link = cleanLink(m[0]);
+    const k = link.toLowerCase();
+    if (seen.has(k) || link.length > 2000 || ACTION_LINK_SKIP.test(k)) continue;
+    seen.add(k);
+    let u;
+    try { u = new URL(link); } catch { continue; }
+    if (u.pathname.length <= 1 && !u.search) continue;
+    out.push(link);
+    if (out.length >= 15) break;
+  }
+  return out;
+}
+
 /** Contract body (docs/autoapply-contract.md, "Inbound mail") from a postal-mime result. */
 
 // ------------------------------------------------------------------------------------------- authentication
@@ -401,6 +422,8 @@ export function buildPayload(parsed, { envelopeTo = '', envelopeFrom = '', recei
     is_human: isHuman,
     has_attachments: hasRealAttachments(p.attachments),
     text_excerpt: plain.trim().slice(0, 2000),
+    text: plain.trim().slice(0, 8000),          // read once for the label, never stored
+    action_links: extractActionLinks({ text: p.text || '', html }),
     raw_key: rawKey,
     reply_to: replyTo ? replyTo.toLowerCase() : null,
     message_id: p.messageId || headers['message-id'] || null,

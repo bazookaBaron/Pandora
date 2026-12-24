@@ -17,6 +17,7 @@ const VIEWS = [
     { id: 'interview', label: 'Interview', f: { kind: 'interview' } },
     { id: 'assessment', label: 'Test', f: { kind: 'assessment' } },
     { id: 'offer', label: 'Offer', f: { kind: 'offer' } },
+    { id: 'action', label: 'Action needed', f: { kind: 'action' } },
     { id: 'rejected', label: 'Rejected', f: { category: 'rejected' } },
     { id: 'received', label: 'Applied', f: { category: 'received' } },
     { id: 'other', label: 'Other', f: { category: 'other' } },
@@ -28,7 +29,7 @@ const BOARD_KINDS = { interview: 'interview', assessment: 'assessment', offer: '
 const LEGACY_VIEWS = { important: { tab: 'important' }, codes: { tab: 'codes' } }
 
 const CATEGORY_LABEL = { important: 'Important', code: 'Code', received: 'Applied', rejected: 'Rejected', other: 'Other' }
-const KIND_LABEL = { interview: 'Interview', assessment: 'Test', offer: 'Offer', recruiter: 'Recruiter', rejection: 'Rejected' }
+const KIND_LABEL = { interview: 'Interview', assessment: 'Test', offer: 'Offer', action: 'Action needed', recruiter: 'Recruiter', rejection: 'Rejected' }
 const NOTIFY = new Set(['important', 'rejected'])
 
 function label(m) {
@@ -36,7 +37,7 @@ function label(m) {
 }
 
 // Interview / Assessment / Offer (and anything flagged urgent) are the mails that need you.
-const URGENT_KINDS = new Set(['interview', 'assessment', 'offer'])
+const URGENT_KINDS = new Set(['interview', 'assessment', 'offer', 'action'])
 const isUrgent = (m) => URGENT_KINDS.has(m.kind) || !!(m.urgent || m.action_needed || m.action_required)
 
 function tone(m) {
@@ -69,6 +70,8 @@ const isUnread = (m) => NOTIFY.has(m.category) && !m.read_at
 /** Test / Offer fields pulled from the mail (aa_mail_events.details). */
 function DetailsBlock({ m }) {
     const d = m.details
+    const todo = m.kind === 'action' && d ? safeHref(d.url) : null
+    if (todo) return <a className="aa-btn is-primary aa-sheet-btn" href={todo} target="_blank" rel="noopener noreferrer nofollow" title={todo}>Open {linkLabel(todo)} ↗</a>
     if (!d || (m.kind !== 'assessment' && m.kind !== 'offer')) return null
     const rows = m.kind === 'assessment'
         ? [

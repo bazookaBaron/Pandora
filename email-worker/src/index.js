@@ -79,7 +79,7 @@ export async function scrubParked(env, now = Date.now) {
   if (!env.AA_PENDING) return;
   try {
     await env.AA_PENDING.prepare(
-      "UPDATE pending_mail SET payload = json_set(payload, '$.codes', json('[]'), '$.links', json('[]')) " +
+      "UPDATE pending_mail SET payload = json_set(payload, '$.codes', json('[]'), '$.links', json('[]'), '$.action_links', json('[]')) " +
       "WHERE created_at < ?1 AND (json_array_length(payload, '$.codes') > 0 OR json_array_length(payload, '$.links') > 0)",
     ).bind(now() - SCRUB_AFTER_MS).run();
   } catch (e) {

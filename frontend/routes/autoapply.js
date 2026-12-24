@@ -31,10 +31,11 @@ import { batchState, restartBatch } from "../lib/autoapply/batchStates.js";
 import { isEligiblePlan, usageFor } from "../lib/autoapply/limits.js";
 import { AAError, createAutoApplyOrder, quoteAutoApplyCoupon, verifyAutoApplyPayment, handleAutoApplyWebhook, expirePendingOrders } from "../lib/autoapply/orders.js";
 import { assertActivePlan, createTopupOrder, handleWalletWebhook, notifyWaitingFunds, remindWaitingFunds, retriggerFor, startBatch, verifyTopup, walletSummary } from "../lib/autoapply/wallet.js";
-import { verifyInbound, storeInbound } from "../lib/autoapply/inbound.js";
+import { verifyInbound, storeInbound, settleMail, settlePendingMail } from "../lib/autoapply/inbound.js";
+import { INSTANT_KINDS, mailReader } from "../lib/autoapply/mailAi.js";
 import { mailDb as realMailDb } from "../lib/autoapply/mailDb.js";
 import { sendPushForMail, sendPushToUser, vapidConfig, isAllowedPushEndpoint } from "../lib/autoapply/push.js";
-import { cleanupExpiredMail, sendDailyAlerts } from "../lib/autoapply/mailJobs.js";
+import { cleanupExpiredMail, sendDailyAlerts, sendInstantEmail } from "../lib/autoapply/mailJobs.js";
 import { NOTIFY_CATEGORIES } from "../lib/autoapply/classify.js";
 import { processRefunds } from "../lib/autoapply/refunds.js";
 import { profileCheck, profileReadiness } from "../lib/autoapply/profileGate.js";
@@ -260,7 +261,7 @@ const INBOX_DETAIL_FIELDS = `${INBOX_LIST_FIELDS}, links`;
 const withDetails = (fields) => `${fields}, details`;
 const missingDetails = (err) => !!err && /\bdetails\b/i.test(String(err.message || ""));
 const INBOX_CATEGORIES = ["code", "received", "rejected", "important", "other"];
-const INBOX_KINDS = ["interview", "assessment", "offer", "recruiter", "rejection"];
+const INBOX_KINDS = ["interview", "assessment", "offer", "action", "recruiter", "rejection"];
 const INTERVIEW_FIELDS = "id, mail_event_id, company, role, starts_at, ends_at, timezone, tz_assumed, time_text, duration_min, meeting_url, meeting_provider, schedule_url, location, mode, round, interview_type, source, created_at";
 
 /** PostgREST-safe ilike term: drop the characters that are syntax in .or() filters. */
@@ -284,7 +285,7 @@ function cleanCompany(v, field, errors) {
 function normPrefs(prefs, saved) {
   if (!isPlainObject(prefs)) throw bad("prefs must be an object.");
   // No user knobs for match strictness or company lists: the matcher always uses its default (open-ended).
-  const { min_score: _ms, blocked_companies: _bc, ...input } = prefs;
+  const { min_score: _ms, match_level: _ml, blocked_companies: _bc, ...input } = prefs;
   const { prefs: out, errors } = validatePrefsInput({ ...input, min_score: MIN_SCORE_DEFAULT }, { saved: isPlainObject(saved) ? saved : undefined });
   out.min_score = MIN_SCORE_DEFAULT;
   out.blocked_companies = [];
@@ -780,7 +781,7 @@ export function createAutoApplyRouter(deps = {}) {
   // GET /supply: the jobs the scheduler would shortlist for this user right now (same hard gates as
   // saas/matching.py, ported in lib/autoapply/supplyMatch.js). When fewer than the pack size (?pack=50|100, default
   // 50) match, it walks the scheduler's broadening ladder (scheduler.broaden_plan: 60 / 90 days, + Pan India +
-  // Remote, + related titles) and stops at the first step that reaches the pack size, or after the last step. The
+  // Remote; never another role) and stops at the first step that reaches the pack size, or after the last step. The
   // scheduler applies the same ladder after purchase, so the count is what the pack really draws from.
   router.get(
     "/supply",
@@ -827,11 +828,10 @@ export function createAutoApplyRouter(deps = {}) {
       let reached = { windowDays: wd, changed: [] };
       if (jobs.length < pack) {
         const plans = [];
-        const seen = (plan) => `${plan.windowDays}|${plan.changed.filter((c) => c !== "score").join(",")}`;
+        const seen = (plan) => `${plan.windowDays}|${plan.changed.join(",")}`;
         for (let s = 1, prev = seen({ windowDays: wd, changed: [] }); s <= BROADEN_MAX; s++) {
           const plan = broadenPlan(s, wd, prefs);
-          // a step that changes nothing the count can see (already 90 days, already anywhere, the min_score step)
-          // is skipped
+          // a step that changes nothing the count can see (already 90 days, already anywhere) is skipped
           if (seen(plan) === prev) continue;
           prev = seen(plan);
           plans.push({ step: s, plan, user: ctxFor(plan.prefs) });
@@ -862,7 +862,7 @@ export function createAutoApplyRouter(deps = {}) {
         base_count: baseCount,
         step,
         widened: step ? widenedLabel(reached.changed, reached.windowDays, applyCountry) : null,
-        widened_parts: step ? reached.changed.filter((c) => c !== "score") : [],
+        widened_parts: step ? reached.changed : [],
         widened_window_days: reached.windowDays,
         capped: rows.length >= SUPPLY_MAX_ROWS,
         by_ats,
@@ -1592,7 +1592,7 @@ export function createAutoApplyRouter(deps = {}) {
         for (const m of ms || []) mails.set(m.id, m);
       }
       // an interview row whose mail is no longer filed as an interview (re-classified) is not shown
-      const keep = rows.filter((r) => { const m = mails.get(r.mail_event_id); return !m || m.kind == null || m.kind === "interview"; });
+      const keep = rows.filter((r) => { const m = mails.get(r.mail_event_id); return !m || m.kind === "interview"; });
       res.json({ interviews: keep.map((r) => ({ ...r, mail: mails.get(r.mail_event_id) || null })), now: now().toISOString() });
     }),
   );
@@ -1750,12 +1750,44 @@ export function createAutoApplyRouter(deps = {}) {
 }
 
 // ── inbound mail ────────────────────────────────────────────────────────────
+const authEmailOf = async (uid) => {
+  const { data } = await supabaseAdmin.auth.admin.getUserById(uid);
+  return (data && data.user && data.user.email) || null;
+};
+
+/** A confirmed interview / test / offer / request: phone push and (not for a request) an email, at once. */
+export async function announceMail({ db, mailDb, event, prefs = {}, sendPush = sendPushForMail, resend = realResend, getAuthEmail = authEmailOf, baseUrl }) {
+  if (!event || !event.user_id || !INSTANT_KINDS.includes(event.kind)) return { push: null, email: null };
+  const [push, email] = await Promise.all([
+    sendPush({ db, event, userId: event.user_id, prefs: normAlertPrefs(prefs) }),
+    sendInstantEmail({ db, mailDb, resend, event, getAuthEmail, baseUrl }).catch((e) => { console.error("[autoapply/instant]", (e && e.message) || String(e)); return null; }),
+  ]);
+  console.log("[autoapply] mail announced", JSON.stringify({ mail: event.id, kind: event.kind, push: push && (push.skipped || push.sent), email: email && (email.skipped || email.sent) }));
+  return { push, email };
+}
+
+/** Every 5 min: read the mail that could not be read on arrival, then announce it. */
+export async function runMailReader(deps = {}) {
+  const db = deps.db || supabaseAdmin;
+  const mailDb = deps.mailDb || (deps.db ? deps.db : realMailDb);
+  return settlePendingMail({
+    mailDb, reader: deps.reader || mailReader(), now: deps.now,
+    onSettled: async (event) => {
+      if (Date.now() - Date.parse(event.received_at) > 2 * 86_400_000) return;    // old mail read again: no late alert
+      const { data } = await db.from("aa_profiles").select("alert_prefs").eq("user_id", event.user_id).maybeSingle();
+      await announceMail({ ...deps, db, mailDb, event, prefs: (data && data.alert_prefs) || {} });
+    },
+  });
+}
+
 export function createInboundHandler(deps = {}) {
   const db = deps.db || supabaseAdmin;
   const mailDb = deps.mailDb || (deps.db ? deps.db : realMailDb);
   const getSecret = deps.getSecret || (() => process.env.AA_INBOUND_SECRET);
   const nowS = deps.nowS || (() => Math.floor(Date.now() / 1000));
   const sendPush = deps.sendPush || sendPushForMail;
+  // tests inject their own db and get the keyword rules unless they pass a reader
+  const reader = deps.reader !== undefined ? deps.reader : deps.db ? null : mailReader();
 
   return async function inboundEmail(req, res) {
     const raw = Buffer.isBuffer(req.body) ? req.body : req.rawBody;
@@ -1777,13 +1809,19 @@ export function createInboundHandler(deps = {}) {
       return res.status(400).json({ error: { code: "invalid_json", message: "Body must be JSON." } });
     }
     try {
-      const { event, profile, category, duplicate } = await storeInbound({ db, mailDb, payload });
+      const { event, profile, category, duplicate, pending } = await storeInbound({ db, mailDb, payload, reader });
       // A retried delivery of a mail already stored: 200 so the worker stops retrying, and no second push.
       if (duplicate) return res.status(200).json({ ok: true, duplicate: true });
       res.status(200).json({ ok: true });
-      // After the response: push an alert for interview / assessment / offer / rejection / important mail.
-      // Mail is never forwarded anywhere.
-      if (NOTIFY_CATEGORIES.includes(category) && profile) {
+      // After the response. With the AI reader: read the mail, label it, and announce only a confirmed interview / test /
+      // offer / request (the rest is in the daily summary). Mail is never forwarded anywhere.
+      if (reader) {
+        if (!pending) return;
+        const p = settleMail({ mailDb, event, mail: pending, reader })
+          .then((saved) => announceMail({ ...deps, db, mailDb, event: saved, prefs: profile.alert_prefs, sendPush }))
+          .catch((e) => console.warn("[autoapply/inbox] mail reader (will retry):", (e && e.message) || String(e)));
+        if (deps.onAfter) deps.onAfter(p);
+      } else if (NOTIFY_CATEGORIES.includes(category) && profile) {
         const p = sendPush({ db, event, userId: profile.user_id, prefs: normAlertPrefs(profile.alert_prefs) });
         if (deps.onAfter) deps.onAfter(p);
       }
@@ -1800,18 +1838,6 @@ export function runAutoApplyRefunds(deps = {}) {
 /** Every 15 min: needs-you hygiene for final batches, then at most ONE "a few details needed" push per batch. */
 export async function runWalletFundsNotices(deps = {}) {
   const db = deps.db || supabaseAdmin;
-  try {
-    // jobs waiting on the user are not retried: close them (not charged) so the batch moves on
-    out.closed = await closeWaitingTasks({ db, now });
-  } catch (e) {
-    console.error("[autoapply/needs-you] close:", (e && e.message) || String(e));
-  }
-  try {
-    // "did it go through?" is never asked: settled from the user's inbox, else not charged and not retried
-    out.verified = await autoResolveVerify({ db, mailDb: deps.mailDb || (deps.db ? deps.db : realMailDb), now });
-  } catch (e) {
-    console.error("[autoapply/needs-you] verify:", (e && e.message) || String(e));
-  }
   try {
     const send = deps.send || ((a) => sendPushToUser({ ...a, env: deps.env, webpush: deps.webpush }));
     const first = await notifyWaitingFunds({ db, send, now: deps.now });
@@ -1832,6 +1858,18 @@ export async function runNeedsYouJobs(deps = {}) {
   const db = deps.db || supabaseAdmin;
   const now = deps.now || new Date();
   const out = {};
+  try {
+    // jobs waiting on the user are not retried: close them (not charged) so the batch moves on
+    out.closed = await closeWaitingTasks({ db, now });
+  } catch (e) {
+    console.error("[autoapply/needs-you] close:", (e && e.message) || String(e));
+  }
+  try {
+    // "did it go through?" is never asked: settled from the user's inbox, else not charged and not retried
+    out.verified = await autoResolveVerify({ db, mailDb: deps.mailDb || (deps.db ? deps.db : realMailDb), now });
+  } catch (e) {
+    console.error("[autoapply/needs-you] verify:", (e && e.message) || String(e));
+  }
   try {
     out.expired = await expireFinalBatchNeedsYou({ db, now });
   } catch (e) {
@@ -1869,12 +1907,7 @@ export function runDailyMailAlerts(deps = {}) {
     db,
     mailDb: deps.mailDb || realMailDb,
     resend: deps.resend || realResend,
-    getAuthEmail:
-      deps.getAuthEmail ||
-      (async (uid) => {
-        const { data } = await supabaseAdmin.auth.admin.getUserById(uid);
-        return (data && data.user && data.user.email) || null;
-      }),
+    getAuthEmail: deps.getAuthEmail || authEmailOf,
     baseUrl: deps.baseUrl,
     now: deps.now,
     maxSends: deps.maxSends,

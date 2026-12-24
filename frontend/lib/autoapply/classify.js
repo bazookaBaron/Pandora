@@ -25,7 +25,7 @@ export const RETENTION_DAYS = { code: 7, received: 30, rejected: 30, important: 
 export const CATEGORIES = Object.keys(RETENTION_DAYS);
 /** Mail to an alias no user owns (user_id NULL) is kept this long, whatever its category. */
 export const UNKNOWN_ALIAS_DAYS = 3;
-export const KINDS = ["interview", "assessment", "offer", "recruiter", "rejection"];
+export const KINDS = ["interview", "assessment", "offer", "action", "recruiter", "rejection"];   // 'action': mailAi.js only
 /** Categories that alert the user (push + daily digest + unread badge). */
 export const NOTIFY_CATEGORIES = ["important", "rejected"];
 

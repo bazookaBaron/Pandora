@@ -48,19 +48,11 @@ function companyFromSender(ev) {
   return ev.company || companyFromMail({ sender: ev.sender, from_name: ev.from_name, subject: ev.subject });
 }
 
-const KIND_WORDS = { interview: ["interview", "interviews"], assessment: ["assessment", "assessments"], offer: ["offer", "offers"], rejection: ["application update", "application updates"] };
-const KINDS = [
-  [/\bassessments?\b|\btest\b|\bcoding (challenge|round)\b|hackerrank|codility|codesignal|mettl|hirevue/i, "assessment"],
-  [/\binterview|schedule (a|your) (call|meeting)|video (call|screen)/i, "interview"],
-  [/\boffer\b/i, "offer"],
-];
+const KIND_WORDS = { interview: ["interview", "interviews"], assessment: ["assessment", "assessments"], offer: ["offer", "offers"], action: ["request", "requests"], rejection: ["application update", "application updates"] };
 
 function kindOf(ev) {
   if (ev.kind && KIND_WORDS[ev.kind]) return ev.kind;
-  if (ev.category === "rejected") return "rejection";
-  const text = `${ev.subject || ""} ${String(ev.text_excerpt || "").slice(0, 300)}`;
-  const k = KINDS.find(([re]) => re.test(text));
-  return k ? k[1] : "message";
+  return ev.category === "rejected" ? "rejection" : "message";     // never guessed from words in the mail
 }
 
 /** Short human summary, e.g. { n: 3, example: '1 assessment from Ibm' }. Never includes the mail body. */
@@ -89,6 +81,50 @@ export function buildAlertEmail({ events, baseUrl }) {
     html: `<p>You have <strong>${n}</strong> new ${noun} in Vloombox (e.g. ${safe}).</p><p><a href="${link}">Open your Vloombox inbox</a></p>`,
     tag: "autoapply-alert",
   };
+}
+
+const INSTANT = {
+  interview: ["Interview invite", "invited you to an interview"],
+  assessment: ["Test to complete", "sent you a test"],
+  offer: ["Job offer", "sent you an offer"],
+};
+
+/** The email for one confirmed interview / test / offer. Never carries the mail's own text or links. */
+export function buildInstantEmail({ event, baseUrl }) {
+  const [title, did] = INSTANT[event.kind];
+  const company = String(companyFromSender(event) || "A company").replace(/[<>&"\r\n]/g, "").slice(0, 80);
+  const link = `${String(baseUrl || "https://www.vloombox.in").replace(/\/+$/, "")}/autoapply/inbox?mail=${event.id}`;
+  return {
+    subject: `${title}: ${company}`,
+    text: `${company} ${did}.\nOpen the mail: ${link}`,
+    html: `<p><strong>${company}</strong> ${did}.</p><p><a href="${link}">Open the mail</a></p>`,
+    tag: "autoapply-instant",
+  };
+}
+
+/**
+ * Email the user about one confirmed interview / test / offer now. The row is claimed (alerted_at) first, so neither
+ * another replica nor the daily summary repeats it; a failed send hands it back to the daily summary.
+ */
+export async function sendInstantEmail({ db, mailDb, resend, event, getAuthEmail = async () => null, baseUrl = process.env.APP_BASE_URL, now = new Date() }) {
+  if (!INSTANT[event.kind] || !event.user_id) return { sent: false, skipped: "kind" };
+  const { data: prof } = await db.from("aa_profiles").select("contact_email, alert_prefs").eq("user_id", event.user_id).maybeSingle();
+  if (((prof && prof.alert_prefs) || {}).email === false) return { sent: false, skipped: "opted_out" };
+  const to = (prof && prof.contact_email) || (await getAuthEmail(event.user_id));
+  if (!to) return { sent: false, skipped: "no_address" };
+  const stamp = now.toISOString();
+  const { data: mine, error } = await mailDb.from("aa_mail_events").update({ alerted_at: stamp }).eq("id", event.id).is("alerted_at", null).select("id");
+  if (error) throw error;
+  if (!mine || !mine.length) return { sent: false, skipped: "already_sent" };
+  let r = null;
+  try {
+    r = await resend.sendEmail({ to, ...buildInstantEmail({ event, baseUrl }) });
+  } catch (e) {
+    console.error("[autoapply/instant]", (e && e.message) || String(e));
+  }
+  if (r && r.id) return { sent: true };
+  await mailDb.from("aa_mail_events").update({ alerted_at: null }).eq("id", event.id).eq("alerted_at", stamp);
+  return { sent: false, skipped: r && r.skipped ? "disabled" : "failed" };
 }
 
 /**

@@ -71,7 +71,7 @@ export function mergeAnswers(rows, tasks = [], saved = {}) {
   }
   return [...byKey.values()]
     .map(({ _tasks, ...q }) => ({ ...q, control: controlType(q.type, q.options), saved: saved[q.key] ?? null }))
-    .sort((a, b) => b.jobs.length - a.jobs.length || a.label.localeCompare(b.label));
+    .sort((a, b) => (b.source === "guess" && b.saved === null) - (a.source === "guess" && a.saved === null) || b.jobs.length - a.jobs.length || a.label.localeCompare(b.label));
 }
 
 /** Check a new answer against what the site accepts: one of its options when it had any (matched without case /

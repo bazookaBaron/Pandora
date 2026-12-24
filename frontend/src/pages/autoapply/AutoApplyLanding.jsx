@@ -21,7 +21,7 @@ import {
 const HOW = ['Tell us the job you want', 'Add money to your wallet', 'We apply to matching jobs', 'Replies land in your inbox']
 const FAQ = [
     ['Do you apply with my resume?', 'Yes. We fill each form with your resume and your saved answers.'],
-    ['What if a form asks something new?', 'We ask you once under Answers needed. Then we keep applying.'],
+    ['What if a form asks something new?', 'We answer from your profile, or with our best guess. Every answer is under Your answers, and you can change it.'],
     ['What does it cost?', 'You only pay for applications we actually submit. Nothing is taken for jobs we skip.'],
     ['Can I stop a batch?', 'Yes. Pause or stop it any time. Money for applications we did not send stays in your wallet.'],
 ]

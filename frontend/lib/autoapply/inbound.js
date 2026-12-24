@@ -3,6 +3,7 @@
  *   X-AA-Timestamp: unix seconds
  *   X-AA-Signature: hex(HMAC_SHA256(AA_INBOUND_SECRET, `${ts}.${rawBody}`))
  */
+import { checkVerdict, INSTANT_KINDS, MAX_TEXT, needsAiLook } from "./mailAi.js";
 import crypto from "node:crypto";
 import { classifyMail, mailExpiresAt, companyFromMail } from "./classify.js";
 import { extractInterview } from "./interview.js";
@@ -104,7 +105,7 @@ const strArr = (v, max, len) =>
  * (profile null for an unknown alias; duplicate true + event null when this mail was already stored, see
  * mailDedupeKey). Mail is never forwarded anywhere; alerts are the caller's job and must skip duplicates.
  */
-export async function storeInbound({ db, mailDb = db, payload }) {
+export async function storeInbound({ db, mailDb = db, payload, reader = null }) {
   const p = payload || {};
   const { local, alias } = parseAlias(p.to);
   if (!local) {
@@ -147,8 +148,14 @@ export async function storeInbound({ db, mailDb = db, payload }) {
   const lowTrust = cls.low_trust;
   row.dedupe_key = mailDedupeKey(p);
   // classifyMail already validated interview / assessment / offer candidates against corroborating evidence
-  const { category, kind } = cls;
-  row.kind_source = cls.kind_source;
+  const { category } = cls;
+  let { kind } = cls;
+  // With a mail reader (AI) the keywords decide nothing: a mail worth reading waits for the reader (settleMail), any
+  // other gets no interview / test / offer label.
+  const mail = { ...row, text: typeof p.text === "string" ? p.text.slice(0, MAX_TEXT) : null, action_links: strArr(p.action_links, 15, 2000), from_name: fromName, ics, meeting_links: meetingLinks, test_links: testLinks };
+  const pending = !!reader && !!profile && needsAiLook(mail, cls);
+  if (reader && ["interview", "assessment", "offer"].includes(kind)) kind = row.is_human ? "recruiter" : null;
+  row.kind_source = pending ? "ai_pending" : reader ? null : cls.kind_source;
   row.category = category;
   row.kind = kind;
   row.from_name = fromName;
@@ -167,6 +174,11 @@ export async function storeInbound({ db, mailDb = db, payload }) {
     .from("aa_mail_events")
     .upsert(row, { onConflict: "dedupe_key", ignoreDuplicates: true })
     .select("*");
+  if (error && error.code === "23514" && pending) {
+    console.warn("[autoapply/inbound] ai_pending not allowed yet (apply sql/mail/09)");
+    row.kind_source = "rule_weak";
+    ({ data: inserted, error } = await mailDb.from("aa_mail_events").upsert(row, { onConflict: "dedupe_key", ignoreDuplicates: true }).select("*"));
+  }
   if (error && isMissingAuthOk(error)) {
     console.warn("[autoapply/inbound] auth_ok column missing (apply sql/mail/05), storing without it");
     delete row.auth_ok;
@@ -210,5 +222,64 @@ export async function storeInbound({ db, mailDb = db, payload }) {
     const { error: nErr } = await mailDb.rpc("aa_notify_mail", { p_user: profile.user_id, p_event: event.id });
     if (nErr) console.warn("[autoapply/inbound] aa_notify_mail failed:", nErr.message || nErr);
   }
-  return { event, profile: profile || null, category, kind, interview, duplicate: false, auth_ok: authOk, low_trust: lowTrust };
+  return { event, profile: profile || null, category, kind, interview, duplicate: false, auth_ok: authOk, low_trust: lowTrust, pending: pending ? mail : null };
+}
+
+/**
+ * Read one stored mail with the AI reader and write the final label. Throws when the reader fails: the row stays
+ * 'ai_pending' and settlePendingMail reads it again. Returns the updated event, or null when another replica was first.
+ * `mail` is the full mail as received; on a retry only the stored row (2,000 characters) is left.
+ */
+export async function settleMail({ mailDb, event, mail = event, reader }) {
+  const { kind: found, url } = checkVerdict(await reader(mail), mail);
+  const row = { ...event };
+  row.kind = found || (event.is_human ? "recruiter" : null);
+  row.category = found || event.is_human ? "important" : event.category === "important" ? "other" : event.category;
+  row.kind_source = "ai";
+  row.expires_at = mailExpiresAt(row, new Date());
+  const safeUrl = event.auth_ok === false ? null : url;      // an unauthenticated mail never gets a button
+  row.details = found === "action" ? { type: "action", url: safeUrl } : extractDetails({ ...row, text_excerpt: mail.text || row.text_excerpt, test_links: event.auth_ok === false ? [] : mail.test_links }, row.kind);
+  if (found === "assessment" && row.details && !row.details.test_url && safeUrl) row.details.test_url = safeUrl;
+  const patch = ({ kind, category, kind_source, expires_at, details }) => ({ kind, category, kind_source, expires_at, details });
+  const save = (p) => mailDb.from("aa_mail_events").update(p).eq("id", event.id).eq("kind_source", event.kind_source).select("*");
+  let { data, error } = await save(patch(row));
+  if (error && error.code === "23514") ({ data, error } = await save({ ...patch(row), kind: row.kind === "action" ? "recruiter" : row.kind, kind_source: "rule_confirmed" }));
+  if (error) throw error;
+  const saved = data && data[0];
+  if (!saved) return null;
+  if (saved.kind !== "interview") {
+    // a mail filed as an interview by the old keyword rules: its interview (and reminder) goes with the label
+    const { error: dErr } = await mailDb.from("aa_interviews").delete().eq("mail_event_id", saved.id);
+    if (dErr) console.warn("[autoapply/inbound] aa_interviews delete failed:", dErr.message || dErr);
+  } else if (saved.user_id) {
+    const x = extractInterview({ ...saved, text_excerpt: mail.text || saved.text_excerpt, ics: mail.ics, meeting_links: mail.meeting_links });
+    if (x) {
+      const { error: iErr } = await mailDb.from("aa_interviews").insert({ mail_event_id: saved.id, user_id: saved.user_id, ...x });
+      if (iErr) console.warn("[autoapply/inbound] aa_interviews insert failed:", iErr.message || iErr);
+    }
+  }
+  return saved;
+}
+
+/** Every 5 min: mail the reader could not read on arrival (service down, restart), newest first. */
+export async function settlePendingMail({ mailDb, reader, onSettled = async () => {}, now = new Date(), limit = 40 }) {
+  const out = { read: 0, labelled: 0, failed: 0 };
+  if (!reader) return out;
+  const { data, error } = await mailDb.from("aa_mail_events").select("*").eq("kind_source", "ai_pending")
+    .lt("received_at", new Date(now.getTime() - 3 * 60_000).toISOString())
+    .order("id", { ascending: false }).limit(limit);
+  if (error) throw error;
+  for (const event of data || []) {
+    try {
+      const saved = await settleMail({ mailDb, event, reader });
+      if (!saved) continue;
+      out.read++;
+      if (INSTANT_KINDS.includes(saved.kind)) out.labelled++;
+      await onSettled(saved);
+    } catch (e) {
+      console.warn("[autoapply/inbox] mail reader:", (e && e.message) || String(e));
+      if (++out.failed >= 3) break;                 // the service is down: the next run tries again
+    }
+  }
+  return out;
 }

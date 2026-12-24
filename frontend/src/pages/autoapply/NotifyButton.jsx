@@ -2,9 +2,9 @@ import { usePush } from '../../lib/usePush'
 import { errorText } from '../../lib/errorText'
 
 /** "Turn on notifications" for the AutoApply inbox (web push). Hidden when push cannot work here. */
-export default function NotifyButton() {
+export default function NotifyButton({ hideWhenOn = false }) {
     const { status, error, enable, disable } = usePush()
-    if (status === 'unsupported' || status === 'unavailable') return null
+    if (status === 'unsupported' || status === 'unavailable' || (hideWhenOn && status === 'on')) return null
     return (
         <div className="aa-notify">
             {status === 'on' ? (

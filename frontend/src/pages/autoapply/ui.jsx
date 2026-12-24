@@ -317,6 +317,7 @@ const REASONS = {
     verify_unconfirmed: 'Submitted, no confirmation seen',
     already_applied_on_site: 'Already applied on the site',
     presubmit_failed: 'A required question could not be answered',
+    unanswered_required: 'Needed a detail missing from your profile. Not charged',
 }
 export const reasonText = (code) => (code ? REASONS[code] || code.replace(/_/g, ' ') : '')
 

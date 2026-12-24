@@ -66,14 +66,14 @@ export default function AnswersReviewPage() {
                             action={<Link to={`/autoapply/batches/${id}`} className="aa-btn">Back to batch</Link>} />
                     ) : (
                         <>
-                            <p className="aa-muted aa-gap" style={{ marginTop: 0 }}>We&apos;ll use your choice from the next batch.</p>
+                            <p className="aa-muted aa-gap" style={{ marginTop: 0 }}>Check our guesses first. We&apos;ll use your choice from the next batch.</p>
                             <ul className="sys-rows" aria-label="Questions and the answers we used" style={{ padding: 0, margin: 0 }}>
                                 {list.map((a) => {
                                     const shown = a.saved ?? a.answer
                                     return (
                                         <li key={a.key}>
-                                            <Row title={a.label} sub={shown} meta={a.saved != null && a.saved !== a.answer ? 'Changed' : a.jobs.length > 1 ? `${num(a.jobs.length)} jobs` : undefined}
-                                                metaTone={a.saved != null && a.saved !== a.answer ? 'success' : undefined}
+                                            <Row title={a.label} sub={shown} meta={a.saved != null && a.saved !== a.answer ? 'Changed' : a.source === 'guess' && a.saved == null ? 'Our guess' : a.jobs.length > 1 ? `${num(a.jobs.length)} jobs` : undefined}
+                                                metaTone={a.saved != null && a.saved !== a.answer ? 'success' : a.source === 'guess' && a.saved == null ? 'warn' : undefined}
                                                 onClick={() => setOpen(a)} aria-label={`${a.label}: ${shown}. Change`} />
                                         </li>
                                     )

@@ -215,14 +215,14 @@
 "wanted": [
 "Software Engineer"
 ],
-"ok": true
+"ok": false
 },
 {
 "title": "Android Developer",
 "wanted": [
 "Software Engineer"
 ],
-"ok": true
+"ok": false
 },
 {
 "title": "Junior Software Developer",
@@ -243,7 +243,7 @@
 "wanted": [
 "Software Engineer"
 ],
-"ok": true
+"ok": false
 },
 {
 "title": "Mobile Engineer",
@@ -264,7 +264,7 @@
 "wanted": [
 "Software Engineer"
 ],
-"ok": true
+"ok": false
 },
 {
 "title": "Technical Program Manager",
@@ -278,7 +278,7 @@
 "wanted": [
 "Software Engineer"
 ],
-"ok": true
+"ok": false
 },
 {
 "title": "Software Engineer",
@@ -1375,14 +1375,14 @@
 "wanted": [
 "Java Developer"
 ],
-"ok": true
+"ok": false
 },
 {
 "title": "Android Developer",
 "wanted": [
 "Java Developer"
 ],
-"ok": true
+"ok": false
 },
 {
 "title": "Junior Software Developer",
@@ -1403,7 +1403,7 @@
 "wanted": [
 "Java Developer"
 ],
-"ok": true
+"ok": false
 },
 {
 "title": "Mobile Engineer",
@@ -1424,7 +1424,7 @@
 "wanted": [
 "Java Developer"
 ],
-"ok": true
+"ok": false
 },
 {
 "title": "Technical Program Manager",
@@ -1438,7 +1438,7 @@
 "wanted": [
 "Java Developer"
 ],
-"ok": true
+"ok": false
 },
 {
 "title": "Software Engineer",
@@ -3039,6 +3039,465 @@
 "title": "Machine Learning Engineer",
 "wanted": [],
 "ok": true
+},
+{
+"title": "Automation Engineer, MCS SW Engineering",
+"wanted": [
+"Software Engineer",
+"Full Stack Developer",
+"Backend Engineer"
+],
+"ok": false
+},
+{
+"title": "Automation Engineer, MCS SW Engineering",
+"wanted": [
+"Software Engineer",
+"Data Engineer"
+],
+"ok": false
+},
+{
+"title": "Client Solutions Engineer - Networks",
+"wanted": [
+"Software Engineer",
+"Full Stack Developer",
+"Backend Engineer"
+],
+"ok": false
+},
+{
+"title": "Client Solutions Engineer - Networks",
+"wanted": [
+"Software Engineer",
+"Data Engineer"
+],
+"ok": false
+},
+{
+"title": "Cloud Engineer I",
+"wanted": [
+"Software Engineer",
+"Full Stack Developer",
+"Backend Engineer"
+],
+"ok": false
+},
+{
+"title": "Cloud Engineer I",
+"wanted": [
+"Software Engineer",
+"Data Engineer"
+],
+"ok": false
+},
+{
+"title": "Data Engineer",
+"wanted": [
+"Software Engineer",
+"Full Stack Developer",
+"Backend Engineer"
+],
+"ok": false
+},
+{
+"title": "Data Engineer",
+"wanted": [
+"Software Engineer",
+"Data Engineer"
+],
+"ok": true
+},
+{
+"title": "Firmware Engineer",
+"wanted": [
+"Software Engineer",
+"Full Stack Developer",
+"Backend Engineer"
+],
+"ok": false
+},
+{
+"title": "Firmware Engineer",
+"wanted": [
+"Software Engineer",
+"Data Engineer"
+],
+"ok": false
+},
+{
+"title": "Manager, Software Engineer",
+"wanted": [
+"Software Engineer",
+"Full Stack Developer",
+"Backend Engineer"
+],
+"ok": false
+},
+{
+"title": "Manager, Software Engineer",
+"wanted": [
+"Software Engineer",
+"Data Engineer"
+],
+"ok": false
+},
+{
+"title": "Master Data Management Engineer",
+"wanted": [
+"Software Engineer",
+"Full Stack Developer",
+"Backend Engineer"
+],
+"ok": false
+},
+{
+"title": "Master Data Management Engineer",
+"wanted": [
+"Software Engineer",
+"Data Engineer"
+],
+"ok": true
+},
+{
+"title": "QA Automation Engineer",
+"wanted": [
+"Software Engineer",
+"Full Stack Developer",
+"Backend Engineer"
+],
+"ok": false
+},
+{
+"title": "QA Automation Engineer",
+"wanted": [
+"Software Engineer",
+"Data Engineer"
+],
+"ok": false
+},
+{
+"title": "Senior Data Engineer (India)",
+"wanted": [
+"Software Engineer",
+"Full Stack Developer",
+"Backend Engineer"
+],
+"ok": false
+},
+{
+"title": "Senior Data Engineer (India)",
+"wanted": [
+"Software Engineer",
+"Data Engineer"
+],
+"ok": true
+},
+{
+"title": "Senior Power Systems Engineer - Renewable & Data Center Integration",
+"wanted": [
+"Software Engineer",
+"Full Stack Developer",
+"Backend Engineer"
+],
+"ok": false
+},
+{
+"title": "Senior Power Systems Engineer - Renewable & Data Center Integration",
+"wanted": [
+"Software Engineer",
+"Data Engineer"
+],
+"ok": false
+},
+{
+"title": "Senior software engineer",
+"wanted": [
+"Software Engineer",
+"Full Stack Developer",
+"Backend Engineer"
+],
+"ok": true
+},
+{
+"title": "Senior software engineer",
+"wanted": [
+"Software Engineer",
+"Data Engineer"
+],
+"ok": true
+},
+{
+"title": "Software Dev Engr II",
+"wanted": [
+"Software Engineer",
+"Full Stack Developer",
+"Backend Engineer"
+],
+"ok": true
+},
+{
+"title": "Software Dev Engr II",
+"wanted": [
+"Software Engineer",
+"Data Engineer"
+],
+"ok": true
+},
+{
+"title": "Software Development Engineer I-2",
+"wanted": [
+"Software Engineer",
+"Full Stack Developer",
+"Backend Engineer"
+],
+"ok": true
+},
+{
+"title": "Software Development Engineer I-2",
+"wanted": [
+"Software Engineer",
+"Data Engineer"
+],
+"ok": true
+},
+{
+"title": "Systems Engineer",
+"wanted": [
+"Software Engineer",
+"Full Stack Developer",
+"Backend Engineer"
+],
+"ok": false
+},
+{
+"title": "Systems Engineer",
+"wanted": [
+"Software Engineer",
+"Data Engineer"
+],
+"ok": false
+},
+{
+"title": "Data Developer",
+"wanted": [
+"Software Engineer",
+"Full Stack Developer",
+"Backend Engineer"
+],
+"ok": false
+},
+{
+"title": "Data Developer",
+"wanted": [
+"Software Engineer",
+"Data Engineer"
+],
+"ok": false
+},
+{
+"title": "Software Engineer - SDET",
+"wanted": [
+"Software Engineer",
+"Full Stack Developer",
+"Backend Engineer"
+],
+"ok": false
+},
+{
+"title": "Software Engineer - SDET",
+"wanted": [
+"Software Engineer",
+"Data Engineer"
+],
+"ok": false
+},
+{
+"title": "Applications Development Sr Programmer Analyst",
+"wanted": [
+"Software Engineer",
+"Full Stack Developer",
+"Backend Engineer"
+],
+"ok": false
+},
+{
+"title": "Applications Development Sr Programmer Analyst",
+"wanted": [
+"Software Engineer",
+"Data Engineer"
+],
+"ok": false
+},
+{
+"title": "C++ Software Engineer",
+"wanted": [
+"Software Engineer",
+"Full Stack Developer",
+"Backend Engineer"
+],
+"ok": true
+},
+{
+"title": "C++ Software Engineer",
+"wanted": [
+"Software Engineer",
+"Data Engineer"
+],
+"ok": true
+},
+{
+"title": "Full-Stack Developer, AVP",
+"wanted": [
+"Software Engineer",
+"Full Stack Developer",
+"Backend Engineer"
+],
+"ok": true
+},
+{
+"title": "Full-Stack Developer, AVP",
+"wanted": [
+"Software Engineer",
+"Data Engineer"
+],
+"ok": true
+},
+{
+"title": "Python Developer, AVP",
+"wanted": [
+"Software Engineer",
+"Full Stack Developer",
+"Backend Engineer"
+],
+"ok": true
+},
+{
+"title": "Python Developer, AVP",
+"wanted": [
+"Software Engineer",
+"Data Engineer"
+],
+"ok": true
+},
+{
+"title": "Salesforce Developer",
+"wanted": [
+"Software Engineer",
+"Full Stack Developer",
+"Backend Engineer"
+],
+"ok": false
+},
+{
+"title": "Salesforce Developer",
+"wanted": [
+"Software Engineer",
+"Data Engineer"
+],
+"ok": false
+},
+{
+"title": "Senior Product Software Engineer",
+"wanted": [
+"Software Engineer",
+"Full Stack Developer",
+"Backend Engineer"
+],
+"ok": true
+},
+{
+"title": "Senior Product Software Engineer",
+"wanted": [
+"Software Engineer",
+"Data Engineer"
+],
+"ok": true
+},
+{
+"title": "Senior Software Engineer (Finance)",
+"wanted": [
+"Software Engineer",
+"Full Stack Developer",
+"Backend Engineer"
+],
+"ok": true
+},
+{
+"title": "Senior Software Engineer (Finance)",
+"wanted": [
+"Software Engineer",
+"Data Engineer"
+],
+"ok": true
+},
+{
+"title": "Senior Support SRE Engineer",
+"wanted": [
+"Software Engineer",
+"Full Stack Developer",
+"Backend Engineer"
+],
+"ok": false
+},
+{
+"title": "Senior Support SRE Engineer",
+"wanted": [
+"Software Engineer",
+"Data Engineer"
+],
+"ok": false
+},
+{
+"title": "Sr. Software Developer - Observability Tracing (Hybrid)",
+"wanted": [
+"Software Engineer",
+"Full Stack Developer",
+"Backend Engineer"
+],
+"ok": true
+},
+{
+"title": "Sr. Software Developer - Observability Tracing (Hybrid)",
+"wanted": [
+"Software Engineer",
+"Data Engineer"
+],
+"ok": true
+},
+{
+"title": "Software Engineer - Data Platform",
+"wanted": [
+"Software Engineer",
+"Full Stack Developer",
+"Backend Engineer"
+],
+"ok": true
+},
+{
+"title": "Software Engineer - Data Platform",
+"wanted": [
+"Software Engineer",
+"Data Engineer"
+],
+"ok": true
+},
+{
+"title": "Embedded Software Engineer",
+"wanted": [
+"Software Engineer",
+"Full Stack Developer",
+"Backend Engineer"
+],
+"ok": false
+},
+{
+"title": "Embedded Software Engineer",
+"wanted": [
+"Software Engineer",
+"Data Engineer"
+],
+"ok": false
 }
 ],
 "location": [
@@ -5303,8 +5762,8 @@
 "company": "Acme",
 "company_key": "acme"
 },
-"ok": true,
-"reason": ""
+"ok": false,
+"reason": "experience"
 },
 {
 "user": {
@@ -5366,8 +5825,8 @@
 "company": "Beta",
 "company_key": "beta"
 },
-"ok": true,
-"reason": ""
+"ok": false,
+"reason": "experience"
 },
 {
 "user": {
@@ -5397,64 +5856,86 @@
 "software engineer",
 "software developer",
 "software development engineer",
+"software programmer",
 "sde",
-"developer",
 "backend engineer",
 "backend developer",
 "back end engineer",
+"back end developer",
 "frontend engineer",
 "frontend developer",
+"front end engineer",
 "front end developer",
 "full stack engineer",
 "full stack developer",
+"fullstack engineer",
 "fullstack developer",
-"platform engineer",
 "application developer",
 "web developer",
+"ui developer",
+"api developer",
 "java developer",
+"java engineer",
 "python developer",
+"python engineer",
 "node developer",
 "golang developer",
-"mobile developer",
-"android developer",
-"ios developer",
+"golang engineer",
+"javascript developer",
 "react developer",
+"angular developer",
+".net developer",
+"c# developer",
+"c++ developer",
+"php developer",
+"ruby developer",
+"scala developer",
 "member of technical staff",
-"mts",
-"ai engineer",
-"ml engineer"
+"member technical staff",
+"mts"
 ],
 "Java Developer": [
 "Java Developer",
 "software engineer",
 "software developer",
 "software development engineer",
+"software programmer",
 "sde",
-"developer",
 "backend engineer",
 "backend developer",
 "back end engineer",
+"back end developer",
 "frontend engineer",
 "frontend developer",
+"front end engineer",
 "front end developer",
 "full stack engineer",
 "full stack developer",
+"fullstack engineer",
 "fullstack developer",
-"platform engineer",
 "application developer",
 "web developer",
+"ui developer",
+"api developer",
 "java developer",
+"java engineer",
 "python developer",
+"python engineer",
 "node developer",
 "golang developer",
-"mobile developer",
-"android developer",
-"ios developer",
+"golang engineer",
+"javascript developer",
 "react developer",
+"angular developer",
+".net developer",
+"c# developer",
+"c++ developer",
+"php developer",
+"ruby developer",
+"scala developer",
 "member of technical staff",
-"mts",
-"ai engineer",
-"ml engineer"
+"member technical staff",
+"mts"
 ],
 "BI Developer": [
 "BI Developer"
@@ -5470,32 +5951,43 @@
 "software engineer",
 "software developer",
 "software development engineer",
+"software programmer",
 "sde",
-"developer",
 "backend engineer",
 "backend developer",
 "back end engineer",
+"back end developer",
 "frontend engineer",
 "frontend developer",
+"front end engineer",
 "front end developer",
 "full stack engineer",
 "full stack developer",
+"fullstack engineer",
 "fullstack developer",
-"platform engineer",
 "application developer",
 "web developer",
+"ui developer",
+"api developer",
 "java developer",
+"java engineer",
 "python developer",
+"python engineer",
 "node developer",
 "golang developer",
-"mobile developer",
-"android developer",
-"ios developer",
+"golang engineer",
+"javascript developer",
 "react developer",
+"angular developer",
+".net developer",
+"c# developer",
+"c++ developer",
+"php developer",
+"ruby developer",
+"scala developer",
 "member of technical staff",
-"mts",
-"ai engineer",
-"ml engineer"
+"member technical staff",
+"mts"
 ]
 }
 }

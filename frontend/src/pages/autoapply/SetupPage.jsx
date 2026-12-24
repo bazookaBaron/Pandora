@@ -11,9 +11,9 @@ import { CopyButton, SETUP_LABELS, SETUP_ORDER, writeSetupStep } from './ui'
 import NotifyButton from './NotifyButton'
 import { toast } from '../../lib/toast'
 import {
-    APPLY_COUNTRY_OPTIONS, BRANCHES, DEGREES, DEGREE_NAMES, EMAIL_RE, GRAD_YEARS, LOCATION_OPTIONS, MATCH_LEVELS, anywhereFor, locationUiOptions,
+    APPLY_COUNTRY_OPTIONS, BRANCHES, DEGREES, DEGREE_NAMES, EMAIL_RE, GRAD_YEARS, LOCATION_OPTIONS, anywhereFor, locationUiOptions,
     MAX_LOCATIONS, MAX_SKILLS, MAX_TITLES, PAGE_GROUPS, PHONE_CODES, PROFILE_KEYS, SCHEMA_BY_KEY, SKILLS, TITLE_OPTIONS,
-    checkAnswer, closestOption, fmtNum, isRequired, isShown, maskPhoneDigits, matchLevelOf, optionsOf, pageOfQuestion, parseNumber,
+    checkAnswer, closestOption, fmtNum, isRequired, isShown, maskPhoneDigits, optionsOf, pageOfQuestion, parseNumber,
     softWarnings, splitOptionalErrors, splitPhone, validateProfileDraft, validateSetupAnswers,
 } from '../../../lib/autoapply/setupOptions.js'
 import { applyCountryOf, countryNameFor, workAuthDefault } from '../../../lib/autoapply/applyCountry.js'
@@ -257,26 +257,6 @@ function AnswerInput({ q, value, values, onChange, onBlur, error, warning }) {
 }
 
 // ── Step 1: role and location ─────────────────────────────────────
-const LEVEL_INDEX = Object.fromEntries(MATCH_LEVELS.map((l, i) => [l.value, i]))
-function MatchSlider({ value, onChange }) {
-    const i = LEVEL_INDEX[value] ?? 0
-    const level = MATCH_LEVELS[i]
-    return (
-        <div className="aa-field is-wide">
-            <label className="field-label" htmlFor="pf-match">Match</label>
-            <input id="pf-match" type="range" className="aa-range" min={0} max={MATCH_LEVELS.length - 1} step={1} value={i}
-                aria-valuetext={`${level.label}: ${level.help}`} aria-describedby="pf-match-hint"
-                onChange={(e) => onChange(MATCH_LEVELS[Number(e.target.value)].value)} />
-            <div className="aa-range-stops" aria-hidden="true">
-                {MATCH_LEVELS.map((l) => (
-                    <button key={l.value} type="button" tabIndex={-1} className={l.value === level.value ? 'is-on' : ''} onClick={() => onChange(l.value)}>{l.label}</button>
-                ))}
-            </div>
-            <div id="pf-match-hint" className="field-hint">{level.help} Broader matching finds more jobs and fills your pack faster.</div>
-        </div>
-    )
-}
-
 // saved prefs may hold values from older inputs: keep only list values (canonical casing)
 const keepListed = (list, options) => (Array.isArray(list) ? list : [])
     .map((v) => options.find((o) => o.value.toLowerCase() === String(v).toLowerCase() || o.label.toLowerCase() === String(v).toLowerCase())?.value)
@@ -310,7 +290,6 @@ function RoleStep({ me, onNext, draft }) {
         setCountry(c)
         setLocs([anywhereFor(c)])          // locations of another country would never match
     }
-    const [level, setLevel] = useState(() => matchLevelOf(p0))
     const [yoe, setYoe] = useState(null)
     const [tried, setTried] = useState(false)
     const [note, setNote] = useState(null)
@@ -336,7 +315,7 @@ function RoleStep({ me, onNext, draft }) {
         try {
             // both saves at once: Continue waits for the slower one, not the sum
             await Promise.all([
-                save.mutateAsync({ prefs: { titles, locations: locs, match_level: level, apply_country: country } }),
+                save.mutateAsync({ prefs: { titles, locations: locs, apply_country: country } }),
                 String(yoeCheck.value) === String(saved) ? null : saveAns.mutateAsync({ [YOE_KEY]: yoeCheck.value }),
             ])
             onNext()
@@ -350,7 +329,7 @@ function RoleStep({ me, onNext, draft }) {
                     <label className="field-label" htmlFor="pf-titles">Job titles<span className="aa-req" aria-hidden> *</span></label>
                     <Dropdown id="pf-titles" multiple max={MAX_TITLES} options={TITLE_OPTIONS} value={titles} onChange={setTitles}
                         placeholder="Choose job titles" searchPlaceholder="Search roles, e.g. backend, analyst, product" invalid={!!shown('titles')} describedBy="pf-titles-hint" />
-                    <div id="pf-titles-hint" className="field-hint">Up to {MAX_TITLES}. Variants (SDE, Developer) are included.</div>
+                    <div id="pf-titles-hint" className="field-hint">Up to {MAX_TITLES}. We only apply to these roles and other names for them (SDE, Developer).</div>
                 </div>
                 <div className={`aa-field${shown('yoe') ? ' is-invalid' : ''}`}>
                     <label className="field-label" htmlFor="pf-yoe">Total experience<span className="aa-req" aria-hidden> *</span></label>
@@ -370,7 +349,6 @@ function RoleStep({ me, onNext, draft }) {
                         placeholder={LOC_COPY[country].placeholder} searchPlaceholder={LOC_COPY[country].search} invalid={!!shown('locations')} describedBy="pf-locs-hint" />
                     <div id="pf-locs-hint" className="field-hint">{LOC_COPY[country].hint}</div>
                 </div>
-                <MatchSlider value={level} onChange={setLevel} />
             </div>
         </Stepper>
     )

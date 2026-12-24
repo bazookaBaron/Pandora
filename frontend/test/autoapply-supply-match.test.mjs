@@ -11,7 +11,7 @@ import fs from "node:fs";
 import express from "express";
 
 import {
-  evaluate, expandTitles, locationOk, titleOk, userCtx, titleKeywords, titleMatch, broadenPlan, widenedLabel, BROADEN_RELATED,
+  evaluate, expandTitles, locationOk, titleOk, userCtx, titleKeywords, titleMatch, broadenPlan, widenedLabel, BROADEN_MAX,
 } from "../lib/autoapply/supplyMatch.js";
 import { createAutoApplyRouter } from "../routes/autoapply.js";
 import { createFakeDb } from "./fixtures/fakeSupabase.mjs";
@@ -74,17 +74,14 @@ test("broaden plan: scheduler.broaden_plan steps, cumulative", () => {
   const s3 = broadenPlan(3, 30, prefs);
   assert.deepEqual(s3.prefs.locations, ["Pune", "Pan India", "Remote"]);
   assert.deepEqual(s3.changed, ["window", "locations"]);
-  const s4 = broadenPlan(4, 30, prefs);
-  assert.ok(s4.prefs.titles[0] === "Software Engineer" && s4.prefs.titles.includes("devops engineer"));
-  assert.equal(s4.prefs.titles.length, new Set(["Software Engineer", ...BROADEN_RELATED]).size);
-  const s5 = broadenPlan(5, 30, prefs);
-  assert.equal(s5.prefs.min_score, 0);
-  assert.deepEqual(s5.prefs.blocked_companies, ["X"]);
-  // no locations / titles: those steps change nothing (as in the scheduler)
-  assert.deepEqual(broadenPlan(4, 30, {}).changed, ["window"]);
+  assert.deepEqual(s3.prefs.titles, ["Software Engineer"], "the role never widens");
+  assert.deepEqual(s3.prefs.blocked_companies, ["X"]);
+  assert.equal(BROADEN_MAX, 3);
+  // no locations: that step changes nothing (as in the scheduler)
+  assert.deepEqual(broadenPlan(3, 30, {}).changed, ["window"]);
   // already anywhere: adding Pan India + Remote widens nothing
   assert.deepEqual(broadenPlan(3, 90, { locations: ["Pan India"] }).changed, []);
-  assert.equal(widenedLabel(s4.changed, 90), "incl. related roles, across India, last 90 days");
+  assert.equal(widenedLabel(s3.changed, 90), "incl. across India, last 90 days");
   assert.equal(widenedLabel(["window"], 90), "incl. last 90 days");
   assert.equal(widenedLabel([], 30), null);
 });
@@ -166,13 +163,13 @@ test("GET /supply: walks the broadening ladder until the pack size", async () =>
   assert.equal(r.status, 200);
   // own prefs: SWE II, SDE-2, Backend Developer in Pune (not the data engineer, intern, sales, blocked, old, closed or
   // service job); short of 50, so the ladder runs to the end: 60 days (+ the 10-day-old Pune job), Pan India + Remote
-  // (+ Bengaluru, Hyderabad, Remote, Gurugram), related titles (+ Data Engineer)
+  // (+ Bengaluru, Hyderabad, Remote, Gurugram); never the data engineer
   assert.equal(r.json.base_count, 3);
-  assert.equal(r.json.count, 9);
+  assert.equal(r.json.count, 8);
   assert.equal(r.json.pack, 50);
-  assert.equal(r.json.step, 4);
-  assert.equal(r.json.widened, "incl. related roles, across India, last 90 days");
-  assert.deepEqual(r.json.widened_parts, ["window", "locations", "titles"]);
+  assert.equal(r.json.step, 3);
+  assert.equal(r.json.widened, "incl. across India, last 90 days");
+  assert.deepEqual(r.json.widened_parts, ["window", "locations"]);
   assert.equal(r.json.by_ats.lever, 1);
   assert.ok(r.json.sample.length <= 25);
   assert.deepEqual(Object.keys(r.json.sample[0]).sort(), ["company", "location", "posted_at", "title"]);

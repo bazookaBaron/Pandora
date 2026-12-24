@@ -81,12 +81,19 @@ test('newsletter with prices, phones, dates, promo code yields no codes', async 
 
 test('payload has exactly the contract keys', async () => {
   const p = await load('workday_code.eml');
-  assert.deepEqual(Object.keys(p).sort(), ['auth', 'codes', 'from', 'from_name', 'has_attachments', 'ics', 'is_human', 'links', 'meeting_links', 'message_id', 'raw_key',
-    'received_at', 'reply_to', 'subject', 'test_links', 'text_excerpt', 'to']);
+  assert.deepEqual(Object.keys(p).sort(), ['action_links', 'auth', 'codes', 'from', 'from_name', 'has_attachments', 'ics', 'is_human', 'links', 'meeting_links', 'message_id', 'raw_key',
+    'received_at', 'reply_to', 'subject', 'test_links', 'text', 'text_excerpt', 'to']);
   assert.ok(p.text_excerpt.length <= 2000);
   assert.equal(p.ics, null);
   assert.deepEqual(p.meeting_links, []);
   assert.deepEqual(p.test_links, []);
+});
+
+test('the whole text and the links worth opening reach the payload', () => {
+  const text = `${'word '.repeat(900)}\nAnswer here: https://jobs.acme.com/q/55?a=1.\nhttps://acme.com/ https://acme.com/unsubscribe/9 https://www.linkedin.com/company/acme`;
+  const p = buildPayload({ subject: 'Tasks await you', text, headers: [], from: { address: 'no-reply@acme.com' } }, { envelopeTo: 'a.b@apply.vloombox.in' });
+  assert.ok(p.text.includes('Answer here') && !p.text_excerpt.includes('Answer here'));
+  assert.deepEqual(p.action_links, ['https://jobs.acme.com/q/55?a=1']);
 });
 
 test('interview invite: .ics text and meeting links reach the payload; the invite is not an attachment', async () => {

@@ -28,12 +28,11 @@ const proMonthly = TIERS?.pro?.price_inr?.monthly
 function widenedLine(d) {
     const parts = (d && d.widened_parts) || []
     if (!parts.length) return ''
-    const what = parts.includes('titles') ? 'related roles' : 'jobs'
     const india = parts.includes('locations')
     const days = parts.includes('window') ? d.widened_window_days : null
     const where = { US: 'the US', EU: 'Europe' }[d.apply_country] || 'India'
-    if (india) return `Includes ${what} from across ${where}${days ? `, last ${days} days` : ''}.`
-    return `Includes ${what}${days ? ` from the last ${days} days` : ''}.`
+    if (india) return `Includes jobs from across ${where}${days ? `, last ${days} days` : ''}.`
+    return `Includes jobs${days ? ` from the last ${days} days` : ''}.`
 }
 
 function MatchesSheet({ open, onClose, supply, size, loading, failed }) {

@@ -5,7 +5,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   QUESTIONS, checkAnswer, validateSetupAnswers, validatePrefsInput, validateProfileDraft, normalisePhone, scoreLevel, SCHEMA_BY_KEY,
-  splitPhone, matchLevelOf, missingRequired, closestOption, DEGREES, CURRENT_TITLE_OPTIONS, splitOptionalErrors,
+  splitPhone, missingRequired, closestOption, DEGREES, CURRENT_TITLE_OPTIONS, splitOptionalErrors,
 } from "../lib/autoapply/setupOptions.js";
 import { validateAnswer } from "../lib/autoapply/questions.js";
 
@@ -220,16 +220,12 @@ test("styles: a setup / wallet class is defined in one stylesheet only (Vite CSS
   assert.ok(!files.some((f) => /\.aa-compact\s*\{/.test(readFileSync(f, "utf8"))), ".aa-compact is retired");
 });
 
-test("prefs: match_level low|medium|high, default Low, kept when not sent, legacy words mapped", () => {
+test("prefs: the retired match slider is accepted from old clients / saves and never kept", () => {
   const base = { titles: ["Software Engineer"], locations: ["Pune"] };
-  assert.equal(validatePrefsInput(base).prefs.match_level, "low");
-  assert.equal(validatePrefsInput({ ...base, match_level: "High" }).prefs.match_level, "high");
-  assert.equal(validatePrefsInput(base, { saved: { match_level: "medium" } }).prefs.match_level, "medium");
-  assert.equal(validatePrefsInput({ ...base, match_level: "broad" }).prefs.match_level, "high");
-  assert.equal(validatePrefsInput({ ...base, match_level: "strict" }).prefs.match_level, "low");
-  assert.equal(validatePrefsInput(base, { saved: { match_level: "???" } }).prefs.match_level, "low");
-  assert.ok(validatePrefsInput({ ...base, match_level: "max" }).errors.match_level);
-  assert.equal(matchLevelOf({}), "low");
+  for (const r of [validatePrefsInput({ ...base, match_level: "high" }), validatePrefsInput(base, { saved: { match_level: "???" } })]) {
+    assert.deepEqual(r.errors, {});
+    assert.equal("match_level" in r.prefs, false);
+  }
 });
 
 test("setup: required answers of the groups a save touches", () => {
@@ -254,7 +250,7 @@ test("prefs: unknown keys rejected unless already saved; whitelist output", () =
   const saved = validatePrefsInput({ ...base, legacy_key: 1 }, { saved: { legacy_key: 2 } });
   assert.equal(saved.errors.legacy_key, undefined);
   assert.equal("legacy_key" in saved.prefs, false, "dropped quietly");
-  assert.deepEqual(Object.keys(validatePrefsInput({ ...base, blocked_companies: ["X"], current_employer: "Y" }).prefs).sort(), ["blocked_companies", "current_employer", "locations", "match_level", "min_score", "titles"]);
+  assert.deepEqual(Object.keys(validatePrefsInput({ ...base, blocked_companies: ["X"], current_employer: "Y" }).prefs).sort(), ["blocked_companies", "current_employer", "locations", "min_score", "titles"]);
 });
 
 test("resume draft: month/year dates, end >= start, Present, degree, year, skills, languages, unknown keys, < > stripped", () => {

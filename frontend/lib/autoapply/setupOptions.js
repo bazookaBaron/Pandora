@@ -150,6 +150,7 @@ export const GENDERS = opts([["male", "Male"], ["female", "Female"], ["non_binar
 export const ETHNICITIES = opts([["asian", "Asian"], ["south_asian", "South Asian"], ["white", "White"],
   ["black", "Black or African"], ["hispanic", "Hispanic or Latino"], ["middle_eastern", "Middle Eastern"],
   ["mixed", "Two or more"], ["other", "Other"], ["decline", "Prefer not to say"]]);
+export const MARITAL = opts([["single", "Single"], ["married", "Married"], ["divorced", "Divorced"], ["widowed", "Widowed"], ["decline", "Prefer not to say"]]);
 export const DISABILITY = opts([["no", "No"], ["yes", "Yes"], ["decline", "Prefer not to say"]]);
 export const VETERAN = opts([["no", "No, not a veteran"], ["yes", "Yes"], ["decline", "Prefer not to say"]]);
 
@@ -158,24 +159,6 @@ export const SKILLS = SKILLS_ALL;
 export const SCHOOLS = SCHOOLS_ALL;
 export const COMPANIES_COMMON = COMPANIES_ALL;
 export const MAX_SKILLS = 80;
-
-// Match level (prefs.match_level): how widely the matcher looks. Low = exact (the default), High = broad.
-export const MATCH_LEVELS = [
-  { value: "low", label: "Low", help: "Your roles, your locations, your experience band." },
-  { value: "medium", label: "Medium", help: "Related roles, nearby or remote, ±2 years." },
-  { value: "high", label: "High", help: "Related roles, anywhere in India or remote." },
-];
-export const MATCH_LEVEL_DEFAULT = "low";
-// older saves and clients: the Broad / Balanced / Strict words map to the nearest level
-const MATCH_LEGACY = { broad: "high", balanced: "medium", strict: "low", exact: "low" };
-/** A stored or sent match level -> 'low' | 'medium' | 'high', or null when it is not one. */
-export function matchLevel(v) {
-  const t = String(v ?? "").trim().toLowerCase();
-  if (MATCH_LEVELS.some((l) => l.value === t)) return t;
-  return MATCH_LEGACY[t] || null;
-}
-/** The level to show for saved prefs (missing / unknown -> the default, Low). */
-export const matchLevelOf = (prefs) => matchLevel(prefs && prefs.match_level) || MATCH_LEVEL_DEFAULT;
 
 export const MIN_SCORE_LEVELS = [
   { value: 0, label: "Broad (more jobs)", help: "Every job that matches your titles and locations." },
@@ -240,7 +223,7 @@ export const QUESTIONS = [
   q("fields.first_name", "First name", G_ID, { gate: true, min: 1, max: 50, pattern: NAME_RE, patternMsg: NAME_MSG, help: "As on your ID." }),
   q("fields.last_name", "Last name", G_ID, { gate: true, min: 1, max: 50, pattern: NAME_RE, patternMsg: NAME_MSG }),
   q("fields.preferred_name", "Preferred name", G_ID, { required: false, min: 1, max: 40, pattern: NAME_RE, patternMsg: NAME_MSG }),
-  q("facts.date_of_birth", "Date of birth", G_ID, { type: "date", widget: "calendar", minAge: 16, maxAge: 80, required: false }),
+  q("facts.date_of_birth", "Date of birth", G_ID, { type: "date", widget: "calendar", minAge: 16, maxAge: 80, required: false, help: "Some forms need it. Without it we skip those jobs, free of charge." }),
   sel("facts.gender", "Gender", G_ID, GENDERS, { default: "decline" }),
   sel("facts.nationality", "Nationality", G_ID, NATIONALITIES, { default: "indian" }),
   q("facts.languages", "Languages", G_ID, { type: "multiselect", options: opts(LANGUAGES), maxItems: 10, default: "English", help: "Languages you can work in." }),
@@ -290,6 +273,7 @@ export const QUESTIONS = [
   yn("facts.non_compete", "Bound by a non-compete?", G_FORM, { default: "no" }),
   yn("facts.disciplinary_action", "Ever faced disciplinary action or criminal charges?", G_FORM, { required: false, default: "no", help: "Investigations by an employer or regulator count too." }),
 
+  sel("facts.marital_status", "Marital status", G_EEO, MARITAL, { default: "decline" }),
   sel("facts.disability", "Disability", G_EEO, DISABILITY, { default: "decline" }),
   sel("facts.veteran", "Veteran status", G_EEO, VETERAN, { default: "decline" }),
   sel("facts.ethnicity", "Ethnicity", G_EEO, ETHNICITIES, { default: "decline" }),
@@ -317,7 +301,7 @@ export const SUGGEST_LISTS = {
 const CONTROL_RE = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f\u200b-\u200f\u2028\u2029\u202a-\u202e\u2066-\u2069\ufeff]/g;
 const ANGLE_RE = /[<>]/;
 export const MAX_FREE_LEN = 2000;
-export const PREFS_KEYS = new Set(["titles", "locations", "min_score", "match_level", "blocked_companies", "current_employer", "apply_country"]);
+export const PREFS_KEYS = new Set(["titles", "locations", "min_score", "match_level" /* retired slider: accepted, never kept */, "blocked_companies", "current_employer", "apply_country"]);
 
 /** Strip invisible / control characters, collapse spaces. */
 export function cleanText(v) {
@@ -683,6 +667,7 @@ export function validatePrefsInput(prefs = {}, { saved } = {}) {
   const out = {};
   // whitelist: unknown keys are rejected (keys an older save already holds are dropped quietly)
   for (const [k, v] of Object.entries(prefs)) {
+    if (k === "match_level") continue;
     if (PREFS_KEYS.has(k)) out[k] = v;
     else if (!(saved && typeof saved === "object" && k in saved)) errors[k] = "Unknown setting.";
   }
@@ -702,12 +687,6 @@ export function validatePrefsInput(prefs = {}, { saved } = {}) {
     out[field] = vals;
   };
   pick("titles", TITLE_OPTIONS, MAX_TITLES, "job title");
-  // match level: missing -> the saved one (a save that does not send it keeps it), else Low
-  const rawLevel = prefs.match_level !== undefined ? prefs.match_level : saved && typeof saved === "object" ? saved.match_level : undefined;
-  if (rawLevel === undefined || rawLevel === null || rawLevel === "") out.match_level = MATCH_LEVEL_DEFAULT;
-  else if (matchLevel(rawLevel)) out.match_level = matchLevel(rawLevel);
-  else if (prefs.match_level === undefined) out.match_level = MATCH_LEVEL_DEFAULT;   // an unreadable saved value
-  else errors.match_level = "Choose Low, Medium or High.";
   pick("locations", LOCATION_OPTIONS, MAX_LOCATIONS, "location");
   // apply country (US / IN / EU): optional here (the API fills it from the profile when missing)
   if (prefs.apply_country !== undefined && prefs.apply_country !== null && prefs.apply_country !== "") {

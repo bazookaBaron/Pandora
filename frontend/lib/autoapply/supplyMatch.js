@@ -329,24 +329,43 @@ export function companyBlocked(job, user) {
 }
 
 const SWE_TITLE_RE = /\b(software (engineer|developer|development engineer)|sde|swe|developer|programmer|application (engineer|developer)|full ?stack|back ?end|front ?end)\b/i;
-export const SWE_RELATED = ["software engineer", "software developer", "software development engineer", "sde", "developer",
-  "backend engineer", "backend developer", "back end engineer", "frontend engineer", "frontend developer",
-  "front end developer", "full stack engineer", "full stack developer", "fullstack developer",
-  "platform engineer", "application developer", "web developer", "java developer", "python developer",
-  "node developer", "golang developer", "mobile developer", "android developer", "ios developer",
-  "react developer", "member of technical staff", "mts", "ai engineer", "ml engineer"];
+// Mirrors matching.SWE_RELATED / OTHER_ROLES: the same job under another name, and the words that make a
+// software-looking title a different job (kept only when one of the user's own titles carries the same kind).
+export const SWE_RELATED = ["software engineer", "software developer", "software development engineer", "software programmer", "sde", "backend engineer", "backend developer",
+  "back end engineer", "back end developer", "frontend engineer", "frontend developer", "front end engineer", "front end developer", "full stack engineer",
+  "full stack developer", "fullstack engineer", "fullstack developer", "application developer", "web developer", "ui developer", "api developer",
+  "java developer", "java engineer", "python developer", "python engineer", "node developer", "golang developer", "golang engineer",
+  "javascript developer", "react developer", "angular developer", ".net developer", "c# developer", "c++ developer", "php developer",
+  "ruby developer", "scala developer", "member of technical staff", "member technical staff", "mts"];
+const OTHER_ROLES = {
+  manager: /\b(managers?|mgr)\b/i,
+  qa: /\b(qa|qe|sdet|test|tests|tester|testing|quality)\b/i,
+  data: /\b(data (engineer\w*|scien\w+|analy\w+|architect\w*|warehous\w*)|big data|etl|elt|dba|database (engineer|developer|admin\w*)|bi|business intelligence|power ?bi|tableau)\b/i,
+  devops: /\b(dev ?ops|dev ?sec ?ops|sre|site reliability)\b/i,
+  hardware: /\b(embedded|firmware|fpga|asic|vlsi|rtl|hardware|electrical|mechanical|plc|scada|autosar|power systems?)\b/i,
+  enterprise_app: /\b(sap|abap|salesforce|sfdc|service ?now|oracle (fusion|ebs|erp|apps)|peoplesoft|workday (integration|hcm|studio|developer)|dynamics|d365|netsuite|sharepoint|rpa|uipath)\b/i,
+  support: /\b(support|helpdesk|network (engineer|admin\w*)|consultants?|analysts?|trainer|instructor|writer|evangelist|advocate|(solutions?|field|integration|systems?) (engineer|developer|architect))\b/i,
+};
+export const roleKinds = (title) => Object.keys(OTHER_ROLES).filter((k) => OTHER_ROLES[k].test(title || ""));
+const isSweTitle = (t) => SWE_TITLE_RE.test(t || "") && isEngineeringUser([t]) && !familiesOf(t).length && !roleKinds(t).length;
 
 export function expandTitles(titles) {
   const out = [...(titles || [])];
-  if (out.some((t) => SWE_TITLE_RE.test(t || "") && isEngineeringUser([t]) && !familiesOf(t).length)) {
-    for (const t of SWE_RELATED) if (!out.includes(t)) out.push(t);
-  }
+  if (out.some(isSweTitle)) for (const t of SWE_RELATED) if (!out.includes(t)) out.push(t);
   return out;
+}
+
+/** A software user's posting that is really another job none of their own titles asks for. */
+export function otherRole(title, titles) {
+  if (!(titles || []).some(isSweTitle)) return false;
+  const own = new Set(titles.flatMap(roleKinds));
+  return roleKinds(title).some((k) => !own.has(k));
 }
 
 export function titleOk(title, user) {
   if (user.titles && user.titles.length) {
     if (hardExcluded(title, user.hard || effectiveHard(PREF_HARD, user.titles))) return false;
+    if (otherRole(title, user.titles)) return false;
     return (user.expanded || expandTitles(user.titles)).some((w) => titleMatch(title, w));
   }
   return defaultTitleOk(title, DEFAULT_TITLE_EXCLUDE);
@@ -361,6 +380,23 @@ export function seniorityOk(title, user) {
   return true;
 }
 
+// experience.py on the title alone (the Buy page reads no descriptions): the years or the level word it names may be
+// at most one year above the user's own.
+const LEVEL_YEARS = [
+  [/\b(distinguished|fellow|principal|vp|vice president|director|head of)\b/i, 10],
+  [/\bstaff\b/i, 8],
+  [/\b(architect|engineering manager)\b/i, 8],
+  [/\b(lead|sde\s*-?\s*(?:3|iii)|engineer\s*(?:iii|3)|smts)\b/i, 6],
+  [/\b(senior|sr\.?)\b/i, 4],
+];
+const TITLE_YEARS_RE = /(?<![\d.\w])(\d{1,2})(?:\.\d)?\s*(?:\+|plus)?\s*(?:(?:-|–|—|to)\s*\d{1,2}(?:\.\d)?\s*\+?)?\s*(?:years?|yrs?|yoe)\b/gi;
+export function tooSenior(title, years) {
+  if (years === null || years === undefined) return false;
+  const named = [...String(title || "").matchAll(TITLE_YEARS_RE)].map((m) => Number(m[1])).filter((n) => n <= 30);
+  const need = named.length ? Math.min(...named) : (LEVEL_YEARS.find(([rx]) => rx.test(title || "")) || [])[1];
+  return need !== undefined && need > years + 1;
+}
+
 /** matching.evaluate without the skill score: -> {ok, reason}. */
 export function evaluate(job, user) {
   const title = job.title || "";
@@ -368,6 +404,7 @@ export function evaluate(job, user) {
   if (!locationOk(job.location, job.country, user.locations, user.applyCountry)) return { ok: false, reason: "location" };
   if (companyBlocked(job, user)) return { ok: false, reason: "company_blocked" };
   if (!seniorityOk(title, user)) return { ok: false, reason: "seniority" };
+  if (tooSenior(title, user.years)) return { ok: false, reason: "experience" };
   return { ok: true, reason: "" };
 }
 
@@ -460,25 +497,16 @@ export function titleKeywords(wantedTitles) {
 // ── broadening ladder (scheduler.broaden_plan) ──────────────────────────────
 // A pack whose matching supply is short is widened by the scheduler step by step after purchase; GET /supply walks the
 // same ladder so the Buy page shows the number the pack will really draw from. Each step adds to the last:
-//   1) window 60 days  2) window 90 days  3) locations + Pan India + Remote  4) related titles (BROADEN_RELATED)
-//   5) min_score 0 (the skill score is not ported here, so it never changes this count)
+//   1) window 60 days  2) window 90 days  3) locations + Pan India + Remote. The role never widens.
 // Blocked companies / the current employer stay excluded at every step. Step 6 (the other company kind, opt-in only)
 // is not walked: the Buy page shows the other kind's count separately.
 export const ANYWHERE_LOCATIONS = ["Pan India", "Remote"];          // an India user's (anywhereLocations)
 /** Step 3's locations for an apply country: ['Anywhere in US', 'Remote'] ... */
 export const anywhereLocations = (applyCountry) => [ANYWHERE_LABEL[market(applyCountry) || DEFAULT_COUNTRY], "Remote"];
-// matching.BROADEN_RELATED
-export const BROADEN_RELATED = [...SWE_RELATED, "devops engineer", "site reliability engineer", "sre", "cloud engineer",
-  "data engineer", "sdet", "qa automation engineer", "test automation engineer",
-  "automation engineer", "integration engineer", "systems engineer",
-  "solutions engineer", "embedded software engineer", "firmware engineer",
-  "software engineer in test", "machine learning engineer", "analytics engineer",
-  "technical consultant", "associate consultant", "programmer analyst",
-  "member technical staff", "graduate engineer trainee"];
-export const BROADEN_MAX = 5;
+export const BROADEN_MAX = 3;
 
 /** (windowDays, prefs, changed) for a broadening step, cumulative like scheduler.broaden_plan. `changed` lists what
- *  the step widened compared with the user's own settings: 'window' | 'locations' | 'titles' | 'score'. */
+ *  the step widened compared with the user's own settings: 'window' | 'locations'. */
 export function broadenPlan(step, windowDays, prefs = {}) {
   let wd = Number(windowDays);
   const changed = [];
@@ -493,17 +521,6 @@ export function broadenPlan(step, windowDays, prefs = {}) {
     if (add.length) out.locations = [...locs, ...add];
     if (!wasAnywhere) changed.push("locations");
   }
-  const titles = strList(prefs.titles);
-  if (step >= 4 && titles.length) {
-    const add = BROADEN_RELATED.filter((t) => !titles.includes(t));
-    out.titles = [...titles, ...add];
-    const before = new Set(expandTitles(titles));
-    if (add.some((t) => !before.has(t))) changed.push("titles");
-  }
-  if (step >= 5 && prefs.min_score) {
-    out.min_score = 0;
-    changed.push("score");
-  }
   return { windowDays: wd, prefs: out, changed };
 }
 
@@ -511,7 +528,6 @@ export function broadenPlan(step, windowDays, prefs = {}) {
 const ACROSS = { IN: "across India", US: "across the US", EU: "across Europe" };
 export function widenedLabel(changed, windowDays, applyCountry) {
   const parts = [];
-  if (changed.includes("titles")) parts.push("related roles");
   if (changed.includes("locations")) parts.push(ACROSS[market(applyCountry) || DEFAULT_COUNTRY]);
   if (changed.includes("window")) parts.push(`last ${windowDays} days`);
   return parts.length ? `incl. ${parts.join(", ")}` : null;

@@ -173,6 +173,6 @@ test('redactAddr hides the local part; scrubParked issues the 15-minute json_set
   const calls = [];
   const env = { AA_PENDING: { prepare(sql) { return { bind(...a) { return { async run() { calls.push({ sql, a }); } }; } }; } } };
   await scrubParked(env, () => 10_000_000);
-  assert.match(calls[0].sql, /json_set\(payload, '\$\.codes', json\('\[\]'\), '\$\.links', json\('\[\]'\)\)/);
+  assert.match(calls[0].sql, /json_set\(payload, '\$\.codes', json\('\[\]'\), '\$\.links', json\('\[\]'\), '\$\.action_links', json\('\[\]'\)\)/);
   assert.equal(calls[0].a[0], 10_000_000 - SCRUB_AFTER_MS);
 });
