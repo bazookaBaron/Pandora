@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { BarChart3, CalendarCheck, CheckCircle2, Hand, History, Inbox, KeyRound, ListChecks, Radio, RotateCcw, UserCog, Wallet } from 'lucide-react'
+import { BarChart3, CalendarCheck, CheckCircle2, History, Inbox, KeyRound, ListChecks, MailOpen, Plus, Radio, RotateCcw, Send, UserCog } from 'lucide-react'
 import { ErrorState, LoadingState } from '../../components/shared/states'
-import { HelpChip, PageHeader, Row, Sheet, StatTile, StatTiles, StatusBanner } from '../../components/ui'
+import { HelpChip, PageHeader, Row, Sheet, StatusBanner } from '../../components/ui'
 import { CTA, TERMS } from '../../lib/copy'
 import { track, TRACK } from '../../lib/track'
 import {
@@ -48,7 +48,7 @@ function MatchCount({ config }) {
     )
 }
 
-function SalesScreen({ me }) {
+function SalesScreen({ me, guide }) {
     const data = me.data || {}
     const saved = readSetupStep()
     const k = saved ? SETUP_ORDER.indexOf(saved) + 1 : 0
@@ -60,6 +60,8 @@ function SalesScreen({ me }) {
     return (
         <>
             <MatchCount config={data.config} />
+            {guide}
+            <NotifyButton />
 
             <section aria-labelledby="aa-faq-h" className="aa-block">
                 <h2 id="aa-faq-h" className="aa-h">Questions</h2>
@@ -121,22 +123,50 @@ function ActivePack({ b, onAddMoney }) {
     )
 }
 
-/** Wallet card: balance, what is reserved for applications in flight, and the primary "Add money" button. */
-function WalletCard({ wallet, onAdd, config }) {
+/** Top card: the balance and the two main actions. With too little money, "Add money" becomes the main one. */
+function HomeHero({ wallet, onAdd, config }) {
     const bal = wallet.data?.balance_paise
     const held = wallet.data?.held_paise || 0
     const empty = bal != null && bal < (wallet.data?.min_start_paise ?? config?.wallet?.rate_paise?.product ?? 1800)
+    const start = (
+        <Link key="start" to="/autoapply/buy" className={`aa-home-btn${empty ? '' : ' is-main'}`} onClick={() => track(TRACK.CTA_CLICK, { id: 'start_batch', section: 'autoapply' })}>
+            <Send size={18} aria-hidden="true" />Start a batch
+        </Link>
+    )
+    const add = (
+        <button key="add" type="button" className={`aa-home-btn${empty ? ' is-main' : ''}`} onClick={onAdd}>
+            <Plus size={18} aria-hidden="true" />Add money
+        </button>
+    )
     return (
-        <section className={`wl-card${empty ? ' is-empty' : ''}`} aria-label="Wallet">
-            <div className="wl-top">
-                <div>
-                    <p className="wl-label"><Wallet size={14} aria-hidden="true" style={{ verticalAlign: '-2px', marginRight: 6 }} />Wallet</p>
-                    <p className="wl-bal" aria-live="polite">{bal == null ? (wallet.isError ? '—' : <span className="aa-skel" aria-label="Loading balance" />) : rupees(bal)}</p>
-                    {held > 0 && <p className="wl-sub">{rupees(held)} reserved for applications in progress</p>}
-                </div>
-                <button type="button" className="sys-tone-btn wl-add" style={{ '--tone': 'var(--pop)' }} onClick={onAdd}>Add money</button>
-            </div>
-            <p className="wl-note">{PRICE_LINE(config)}</p>
+        <section className="aa-home-hero" aria-label="Wallet">
+            <p className="aa-home-label">Wallet balance</p>
+            <p className="aa-home-bal" aria-live="polite">{bal == null ? (wallet.isError ? '—' : <span className="aa-skel" aria-label="Loading balance" />) : rupees(bal)}</p>
+            {held > 0 && <p className="aa-home-note">{rupees(held)} reserved for applications in progress</p>}
+            <div className="aa-home-acts">{empty ? [add, start] : [start, add]}</div>
+            <p className="aa-home-note">{PRICE_LINE(config)}</p>
+        </section>
+    )
+}
+
+/** One key number. The whole cell opens its page. */
+function HomeStat({ icon: Icon, label, value, to }) {
+    return (
+        <li>
+            <Link to={to} className="aa-home-stat">
+                <strong>{num(value)}</strong>
+                <span><Icon size={14} aria-hidden="true" />{label}</span>
+            </Link>
+        </li>
+    )
+}
+
+/** A titled group of rows. */
+function HomeGroup({ id, title, children }) {
+    return (
+        <section aria-labelledby={id}>
+            <h2 id={id} className="aa-home-h">{title}</h2>
+            <ul className="sys-rows">{children}</ul>
         </section>
     )
 }
@@ -183,7 +213,7 @@ function PastPacksSheet({ open, onClose, packs }) {
     )
 }
 
-function Dashboard({ batches, needCount, me, wallet, onAdd }) {
+function Dashboard({ batches, needCount, me, wallet, onAdd, guide }) {
     const ivs = useInterviews()
     const unread = useInboxUnread()
     const [pastOpen, setPastOpen] = useState(false)
@@ -211,31 +241,35 @@ function Dashboard({ batches, needCount, me, wallet, onAdd }) {
 
     return (
         <>
-            <div className="aa-gap"><WalletCard wallet={wallet} onAdd={onAdd} config={me.data?.config} /></div>
-
-            {banner && <div className="aa-gap">{banner}</div>}
-
-            <ul className="sys-rows aa-gap">
-                <li><Row className="wl-row-hl" leading={<Wallet size={20} />} title="Add money / Start a batch" sub={PRICE_LINE(me.data?.config)} to="/autoapply/buy" /></li>
-            </ul>
-
-            {active.length > 0 && <div className="aa-stack aa-gap">{active.map((b) => <ActivePack key={b.id} b={b} onAddMoney={onAdd} />)}</div>}
-            {retrigger && <div className="aa-gap"><RetriggerCard b={retrigger} /></div>}
-
-            <StatTiles cols={3} className="aa-gap" role="list" aria-label="Key numbers">
-                <div role="listitem" style={{ display: 'grid' }}><StatTile icon={CheckCircle2} tone="success" label={TERMS.applied.one} value={applied} /></div>
-                <div role="listitem" style={{ display: 'grid' }}><StatTile icon={CalendarCheck} tone="success" label="Interviews" value={upcoming.length} to="/autoapply/inbox?f=interview" /></div>
-                <div role="listitem" style={{ display: 'grid' }}><StatTile icon={Hand} tone="attention" label={TERMS.answersNeeded.one} value={needCount} to={needCount ? '/autoapply/needs-you' : undefined} /></div>
-            </StatTiles>
-
-            <ul className="sys-rows">
-                <li><Row leading={<Inbox size={20} />} title={TERMS.inbox.one} meta={unreadCount ? `${unreadCount > 99 ? '99+' : unreadCount} new` : undefined} metaTone="attention" to="/autoapply/inbox" /></li>
-                {answersBatch && <li><Row leading={<ListChecks size={20} />} title="Your answers" sub="Change what we answered, for the next batch" to={`/autoapply/batches/${answersBatch.id}/answers`} /></li>}
-                <li><Row leading={<History size={20} />} title="Past batches" meta={past.length ? num(past.length) : undefined} onClick={() => setPastOpen(true)} /></li>
-                <li><Row leading={<KeyRound size={20} />} title={TERMS.portalLogins.plural} to="/autoapply/account#sites" /></li>
-                <li><Row leading={<BarChart3 size={20} />} title={TERMS.results.one} to="/autoapply/account#stats" /></li>
-                <li><Row leading={<UserCog size={20} />} title="Your setup" to="/autoapply/account" /></li>
-            </ul>
+            <div className="aa-home">
+                <div className="aa-home-col">
+                    {banner}
+                    {active.map((b) => <ActivePack key={b.id} b={b} onAddMoney={onAdd} />)}
+                    <HomeHero wallet={wallet} onAdd={onAdd} config={me.data?.config} />
+                    {retrigger && <RetriggerCard b={retrigger} />}
+                    <ul className="aa-home-stats" aria-label="Key numbers">
+                        <HomeStat icon={CheckCircle2} label={TERMS.applied.one} value={applied} to="/autoapply/account#stats" />
+                        <HomeStat icon={MailOpen} label="New mail" value={unreadCount} to="/autoapply/inbox" />
+                        <HomeStat icon={CalendarCheck} label="Interviews" value={upcoming.length} to="/autoapply/inbox?f=interview" />
+                    </ul>
+                    {guide}
+                </div>
+                <div className="aa-home-col">
+                    <HomeGroup id="aa-g-updates" title="Updates">
+                        <li><Row leading={<Inbox size={20} />} title={TERMS.inbox.one} sub="Replies, tests and interviews" meta={unreadCount ? `${unreadCount > 99 ? '99+' : unreadCount} new` : undefined} metaTone="attention" to="/autoapply/inbox" /></li>
+                        <NotifyButton asRow />
+                    </HomeGroup>
+                    <HomeGroup id="aa-g-apps" title="Your applications">
+                        <li><Row leading={<History size={20} />} title="Past batches" meta={past.length ? num(past.length) : undefined} onClick={() => setPastOpen(true)} /></li>
+                        {answersBatch && <li><Row leading={<ListChecks size={20} />} title="Your answers" sub="See or change what we filled in" to={`/autoapply/batches/${answersBatch.id}/answers`} /></li>}
+                        <li><Row leading={<BarChart3 size={20} />} title={TERMS.results.one} to="/autoapply/account#stats" /></li>
+                    </HomeGroup>
+                    <HomeGroup id="aa-g-account" title="Account">
+                        <li><Row leading={<KeyRound size={20} />} title={TERMS.portalLogins.plural} sub="Log in to your profile on company sites" to="/autoapply/account#sites" /></li>
+                        <li><Row leading={<UserCog size={20} />} title="Your setup" sub="Resume, details and job choices" to="/autoapply/account" /></li>
+                    </HomeGroup>
+                </div>
+            </div>
             <PastPacksSheet open={pastOpen} onClose={() => setPastOpen(false)} packs={past} />
             {me.data?.is_admin && <p style={{ marginTop: 20 }}><Link to="/autoapply/admin/health" className="aa-faint">Health</Link></p>}
         </>
@@ -259,6 +293,8 @@ export default function AutoApplyLanding() {
         ? (active.length ? `${num(active.length)} ${active.length === 1 ? 'batch is' : 'batches are'} running` : 'No batch running right now')
         : undefined
 
+    const guide = <HowItWorks startOpen={!bought} answersTo={answersBatch ? `/autoapply/batches/${answersBatch.id}/answers` : null} linked={bought} />
+
     return (
         <AALayout>
             <PageHeader
@@ -268,8 +304,6 @@ export default function AutoApplyLanding() {
                 aside={<HelpChip term="pack" />}
             />
             <TechOnlyBar />
-            {!loading && <HowItWorks startOpen={!bought} answersTo={answersBatch ? `/autoapply/batches/${answersBatch.id}/answers` : null} linked={bought} />}
-            <NotifyButton />
             {loading ? (
                 <LoadingState label="Loading…" />
             ) : me.isError ? (
@@ -277,9 +311,9 @@ export default function AutoApplyLanding() {
             ) : batchesQ.isError ? (
                 <ErrorState compact err={batchesQ.error} onRetry={() => batchesQ.refetch()} />
             ) : bought ? (
-                <Dashboard batches={batches} needCount={needCount} me={me} wallet={wallet} onAdd={() => setTopup(true)} />
+                <Dashboard batches={batches} needCount={needCount} me={me} wallet={wallet} onAdd={() => setTopup(true)} guide={guide} />
             ) : (
-                <SalesScreen me={me} />
+                <SalesScreen me={me} guide={guide} />
             )}
             <WalletTopUp open={topup} onClose={() => setTopup(false)} wallet={wallet.data} />
         </AALayout>

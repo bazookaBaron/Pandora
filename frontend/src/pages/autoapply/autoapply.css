@@ -749,11 +749,10 @@ html[data-nav-compact] .aa-sticky-cta { padding-bottom: calc(12px + var(--safe-b
 
 /* Auto Apply home: tech-only bar, "how it works" dropdown, notifications switch */
 .aa-techbar {
-    display: flex; align-items: center; gap: 10px; margin: 0 0 12px; padding: 10px 14px;
-    border: 1px solid var(--subtle); border-radius: var(--radius-lg); background: var(--panel);
+    display: flex; align-items: flex-start; gap: 8px; margin: 0 0 16px;
     font-size: var(--fs-small); line-height: var(--lh); color: var(--muted);
 }
-.aa-techbar svg { flex: none; color: var(--pop); }
+.aa-techbar svg { flex: none; margin-top: 2px; color: var(--pop); }
 .aa-techbar strong { color: var(--bright); }
 
 .aa-guide {
@@ -795,3 +794,39 @@ html[data-nav-compact] .aa-sticky-cta { padding-bottom: calc(12px + var(--safe-b
 .aa-notify.is-on .aa-switch > span { transform: translateX(18px); }
 .aa-notify-btn:disabled .aa-switch { opacity: 0.4; }
 @media (prefers-reduced-motion: reduce) { .aa-switch, .aa-switch > span, .aa-guide .aa-guide-chev { transition: none; } }
+
+/* the switch as a row inside a .sys-rows list */
+.aa-notify.is-row { margin: 0; }
+.aa-notify.is-row .aa-notify-btn { gap: 14px; padding: 8px 14px 8px 16px; border: 0; border-radius: 0; background: none; }
+.aa-notify.is-row .aa-notify-txt { gap: 0; line-height: 1.4; }
+.aa-notify.is-row .aa-notify-ico { color: var(--muted); }
+.aa-notify.is-row .aa-notify-txt strong { font-weight: var(--fw-medium, 500); }
+.aa-notify.is-row .aa-notify-err { margin: 0; padding: 0 14px 12px; }
+
+/* Auto Apply home. Phone: one column, most important first. Wide: actions left, pages right. */
+.aa-home { display: grid; gap: 24px; }
+.aa-home-col { display: grid; gap: 16px; align-content: start; min-width: 0; }
+.aa-home-col .aa-guide, .aa-home-col .sys-banner { margin: 0; }
+.aa-home-hero { padding: 20px 16px 16px; border-radius: 16px; background: var(--pop-dim); border: 1px solid color-mix(in srgb, var(--pop) 45%, transparent); }
+.aa-home-label { margin: 0; font-size: var(--fs-small); color: var(--muted); }
+.aa-home-bal { margin: 2px 0 0; font-size: 34px; line-height: 1.15; font-weight: var(--fw-bold); letter-spacing: -0.02em; color: var(--bright); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.aa-home-note { margin: 4px 0 0; text-wrap: balance; font-size: var(--fs-small); line-height: var(--lh); color: var(--muted); }
+.aa-home-acts { display: grid; grid-template-columns: repeat(auto-fit, minmax(132px, 1fr)); gap: 10px; margin: 16px 0 12px; }
+.aa-home-btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 0 12px; cursor: pointer;
+    border-radius: 12px; border: 1px solid var(--border-strong); background: var(--panel); color: var(--bright);
+    font: inherit; font-size: var(--fs-body); font-weight: var(--fw-strong); text-decoration: none; white-space: nowrap;
+}
+.aa-home-btn.is-main { background: var(--pop); border-color: var(--pop); color: var(--surface); }
+.aa-home-btn:hover { opacity: 0.9; }
+.aa-home-btn:focus-visible { outline: 2px solid var(--pop); outline-offset: 2px; }
+.aa-home-stats { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--panel); overflow: hidden; }
+.aa-home-stats > li + li { border-left: 1px solid var(--subtle); }
+.aa-home-stat { display: grid; gap: 4px; justify-items: center; padding: 14px 4px; text-align: center; text-decoration: none; color: var(--muted); }
+.aa-home-stat strong { font-size: var(--text-xl); line-height: 1.1; font-weight: var(--fw-bold); color: var(--bright); font-variant-numeric: tabular-nums; }
+.aa-home-stat > span { display: inline-flex; align-items: center; gap: 5px; font-size: var(--fs-small); }
+.aa-home-stat:hover { background: var(--pop-dim); }
+.aa-home-stat:focus-visible { outline: 2px solid var(--pop); outline-offset: -2px; }
+.aa-home-h { margin: 0 0 8px; padding: 0 2px; font-size: var(--fs-small); font-weight: var(--fw-strong); color: var(--muted); text-transform: none; letter-spacing: 0; }
+.aa-home-col + .aa-home-col { gap: 20px; }
+@media (min-width: 900px) { .aa-home { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); } }
