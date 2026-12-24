@@ -21,7 +21,7 @@
  * Claim token (audit H3): the worker's DB login can UPDATE aa_tasks.claimed_by / lease_until, so "claimed_by matches"
  * alone does not prove the claim. The broker issues one random token per claim (only its sha256 is stored, in
  * aa_task_claim_tokens, bound to task_id + worker_id + claimed_by + claimed_at) and refuses to issue one while another
- * worker holds a live token for that task. Every per-task secret / PII endpoint requires it (constant-time compare)
+ * worker holds a live token for that task (unless aa-control already ended that worker's box). Every per-task secret / PII endpoint requires it (constant-time compare)
  * plus a live lease. AA_BROKER_LEGACY_CLAIMS=1 lets the OLD worker (no token) keep using /task-assets,
  * /portal-secret and /portal-account during the rollout; a token that IS sent is always verified.
  * Per-user data (audit H2): profile / answers / needs-you labels and OTP mail are served here, scoped to the claimed
@@ -53,6 +53,9 @@ const PORTAL_STATUSES = ["active", "pending_verify", "locked", "user_supplied"];
 // launches the bearer token is accepted for: 'stopping' too, so the worker can see stop=true on its heartbeat and
 // finish its in-flight tasks (proof upload, portal secret) during the drain.
 const AUTH_STATUSES = ["running", "stopping"];
+// aa-control writes these after it destroyed the box (the worker's DB login cannot write aa_worker_launches): its
+// bearer token no longer works, so a claim token it left behind protects nothing
+const DEAD_STATUSES = ["stopped", "failed"];
 // reasons a worker may report on /heartbeat (stored in aa_worker_launches.boot_failed_reason)
 const BOOT_REASONS = ["db_unreachable"];
 const CLAIM_TABLE = "aa_task_claim_tokens";
@@ -357,6 +360,12 @@ export function createWorkerBroker(deps = {}) {
     return host;
   };
 
+  /** aa-control ended this box. Unknown worker or a failed read -> false: the lock then stands until it is idle. */
+  async function boxIsDead(workerId) {
+    const { data, error } = await db.from("aa_worker_launches").select("status").eq("worker_id", workerId).maybeSingle();
+    return !error && !!data && DEAD_STATUSES.includes(data.status);
+  }
+
   router.post(
     "/claim-token",
     ...authed,
@@ -373,7 +382,7 @@ export function createWorkerBroker(deps = {}) {
       const workerId = String(req.launch.worker_id);
       if (prev && !prev.released_at && prev.worker_id !== workerId) {
         const lastUse = Math.max(Date.parse(prev.last_used_at || "") || 0, Date.parse(prev.issued_at || "") || 0);
-        if (t.getTime() - lastUse < CLAIM_TOKEN_IDLE_MS) {
+        if (t.getTime() - lastUse < CLAIM_TOKEN_IDLE_MS && !(await boxIsDead(prev.worker_id))) {
           // another box holds a live token for this task: a re-claim of an in-flight task through the DB login
           req._note = "claim_held";
           throw new BrokerError(409, "claim_held", "Another worker holds this task.");

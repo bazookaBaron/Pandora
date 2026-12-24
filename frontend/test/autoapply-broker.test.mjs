@@ -244,6 +244,23 @@ test("claim token: re-claimed row (claimed_by / claimed_at changed in the DB) in
   assert.equal((await post("/portal-secret", { task_id: t.id, claim_token: ct }, A.auth)).status, 403, "claimed_at changed");
 });
 
+test("claim token: a box aa-control ended no longer holds its tasks; running / stopping / unknown boxes still do", async () => {
+  for (const [status, want] of [["running", 409], ["stopping", 409], ["stopped", 200], ["failed", 200], [null, 409]]) {
+    const A = await bootstrapped();
+    const B = await bootstrapped();
+    const { t, ct } = await claimedWithToken(A.row, A.auth);
+    if (status) A.row.status = status;
+    else A.row.worker_id = "vast-gone";
+    Object.assign(t, { claimed_by: `${B.row.worker_id}-1`, claimed_at: new Date().toISOString(), status: "claimed" });
+    const r = await post("/claim-token", { task_id: t.id }, B.auth);
+    assert.equal(r.status, want, `previous box ${status}`);
+    if (want === 200) {
+      assert.equal((await post("/portal-secret", { task_id: t.id, claim_token: r.body.claim_token }, B.auth)).status, 200);
+      assert.notEqual((await post("/portal-secret", { task_id: t.id, claim_token: ct }, A.auth)).status, 200, "the dead box stays out");
+    }
+  }
+});
+
 test("claim token: only issued fresh (status claimed, recent claimed_at); released tokens stop working and free the task", async () => {
   const A = await bootstrapped();
   const B = await bootstrapped();
