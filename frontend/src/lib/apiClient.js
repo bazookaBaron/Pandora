@@ -133,7 +133,7 @@ export async function apiFetch(path, opts = {}) {
         let res
         let text
         try {
-            res = await fetch(path, { method, headers: finalHeaders, body, signal: ctrl.signal })
+            res = await fetch(path, { method, headers: finalHeaders, body, signal: ctrl.signal, ...(opts.keepalive ? { keepalive: true } : {}) })
             text = await res.text()
         } catch (err) {
             if (timedOut) {

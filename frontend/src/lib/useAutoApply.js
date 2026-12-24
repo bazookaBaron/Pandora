@@ -311,8 +311,9 @@ export const fetchPushKey = () => {
 }
 export const searchColleges = (q) => aa(`/colleges?q=${encodeURIComponent(q || '')}`).then((d) => (d && d.colleges) || [])
 export const searchCities = (q, state) => aa(`/cities?q=${encodeURIComponent(q || '')}&state=${encodeURIComponent(state || '')}`).then((d) => (d && d.cities) || [])
-export const pushSubscribe = (sub) => aa('/push/subscribe', { method: 'POST', json: sub })
-export const pushUnsubscribe = (endpoint) => aa('/push/unsubscribe', { method: 'POST', json: { endpoint } })
+// keepalive: the request still reaches the server when the page is closed right after the tap
+export const pushSubscribe = (sub) => aa('/push/subscribe', { method: 'POST', json: sub, keepalive: true })
+export const pushUnsubscribe = (endpoint) => aa('/push/unsubscribe', { method: 'POST', json: { endpoint }, keepalive: true })
 
 export function useAccounts() {
     const uid = useUid()

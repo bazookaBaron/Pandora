@@ -10,6 +10,8 @@ import {
 } from '../../lib/useAutoApply'
 import WalletTopUp from './WalletTopUp'
 import { RestartButton } from './RestartBatch'
+import { HowItWorks, TechOnlyBar } from './HowItWorks'
+import NotifyButton from './NotifyButton'
 import './wallet.css'
 import { splitInterviews } from './InterviewsPanel'
 import {
@@ -18,7 +20,6 @@ import {
 } from './ui'
 
 // ── Not bought yet: the sales screen ────────────────────────────────
-const HOW = ['Tell us the job you want', 'Add money to your wallet', 'We apply to matching jobs', 'Replies land in your inbox']
 const FAQ = [
     ['Do you apply with my resume?', 'Yes. We fill each form with your resume and your saved answers.'],
     ['What if a form asks something new?', 'We answer from your profile, or with our best guess. Every answer is under Your answers, and you can change it.'],
@@ -59,15 +60,6 @@ function SalesScreen({ me }) {
     return (
         <>
             <MatchCount config={data.config} />
-
-            <section aria-labelledby="aa-how-h" className="aa-block">
-                <h2 id="aa-how-h" className="aa-h">How it works</h2>
-                <ol className="aa-how">
-                    {HOW.map((t, i) => (
-                        <li key={t}><span className="aa-how-n" aria-hidden="true">{i + 1}</span><span>{t}</span></li>
-                    ))}
-                </ol>
-            </section>
 
             <section aria-labelledby="aa-faq-h" className="aa-block">
                 <h2 id="aa-faq-h" className="aa-h">Questions</h2>
@@ -261,6 +253,7 @@ export default function AutoApplyLanding() {
     const needs = useNeedsYou({ enabled: bought })
     const needCount = bought ? ((needs.data?.unique_count ?? needs.data?.items?.length) || 0) : 0
     const loading = me.isLoading || batchesQ.isLoading
+    const answersBatch = batches.find((b) => !ACTIVE_BATCH.includes(b.status) && Number(b.credits_used) > 0)
     const active = batches.filter((b) => ACTIVE_BATCH.includes(b.status))
     const subtitle = bought
         ? (active.length ? `${num(active.length)} ${active.length === 1 ? 'batch is' : 'batches are'} running` : 'No batch running right now')
@@ -274,6 +267,9 @@ export default function AutoApplyLanding() {
                 subtitle={subtitle}
                 aside={<HelpChip term="pack" />}
             />
+            <TechOnlyBar />
+            {!loading && <HowItWorks startOpen={!bought} answersTo={answersBatch ? `/autoapply/batches/${answersBatch.id}/answers` : null} linked={bought} />}
+            <NotifyButton />
             {loading ? (
                 <LoadingState label="Loading…" />
             ) : me.isError ? (
