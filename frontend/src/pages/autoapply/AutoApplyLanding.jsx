@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { BarChart3, CalendarCheck, CheckCircle2, History, Inbox, KeyRound, ListChecks, MailOpen, Plus, Radio, RotateCcw, Send, UserCog } from 'lucide-react'
+import { BarChart3, CalendarCheck, CheckCircle2, ChevronRight, History, Inbox, KeyRound, ListChecks, MailOpen, Plus, UserCog } from 'lucide-react'
 import { ErrorState, LoadingState } from '../../components/shared/states'
 import { HelpChip, PageHeader, Row, Sheet, StatusBanner } from '../../components/ui'
 import { CTA, TERMS } from '../../lib/copy'
@@ -9,13 +9,12 @@ import {
     useAutoApplyMe, useAutoApplyRealtime, useBatches, useInboxUnread, useInterviews, useNeedsYou, useSupply, useWallet,
 } from '../../lib/useAutoApply'
 import WalletTopUp from './WalletTopUp'
-import { RestartButton } from './RestartBatch'
 import { HowItWorks, TechOnlyBar } from './HowItWorks'
 import NotifyButton from './NotifyButton'
 import './wallet.css'
 import { splitInterviews } from './InterviewsPanel'
 import {
-    AALayout, ACTIVE_BATCH, BatchStatusPill, PRICE_LINE, SETUP_ORDER, batchTone, fmtDate, matchShown, num,
+    AALayout, ACTIVE_BATCH, BatchStatusPill, PRICE_LINE, SETUP_ORDER, fmtDate, matchShown, num,
     packTitle, readSetupStep, rupees, setupLinkFor,
 } from './ui'
 
@@ -85,66 +84,39 @@ function SalesScreen({ me, guide }) {
 }
 
 // ── After buying: the dashboard ─────────────────────────────────────
-function ActivePack({ b, onAddMoney }) {
+function ActivePack({ b }) {
     const used = b.credits_used ?? 0
     const total = b.credits_total ?? b.pack_size ?? 0
-    const left = Math.max(0, total - used)
-    const live = b.live
-    const busy = live && (live.phase === 'applying' || live.phase === 'starting')
-    const pct = total > 0 ? Math.min(100, Math.round((used / total) * 100)) : 0
     return (
-        <section className={`aa-pack is-compact tone-${batchTone(b.status)}`} aria-label={packTitle(b)}>
-            <div className="aa-pack-row">
-                <h2 className="aa-pack-row-title">{packTitle(b)}</h2>
-                <span className="aa-pack-row-num"><strong>{num(used)}/{num(total)}</strong></span>
-                <span className="aa-pack-row-bar" role="progressbar" aria-valuemin={0} aria-valuemax={total} aria-valuenow={used} aria-label={`${num(used)} of ${num(total)} applied`}>
-                    <span style={{ width: `${pct}%` }} />
-                </span>
-                <Link to={`/autoapply/batches/${b.id}`} className="sys-tone-btn is-sm aa-tone" aria-label={`View ${packTitle(b)}`}>View</Link>
-            </div>
-            <div className="aa-pack-row-meta">
+        <li>
+            <Link to={`/autoapply/batches/${b.id}`} className="aa-batch-line" aria-label={`Batch, ${num(used)} of ${num(total)} applied. View`}>
+                <span className="aa-batch-name">Batch</span>
+                <span className="aa-batch-num">{num(used)}/{num(total)}</span>
                 <BatchStatusPill status={b.status} />
-                <span>{num(left)} left</span>
-                {b.status === 'waiting_funds' && <button type="button" className="aa-btn" onClick={onAddMoney}>Add money</button>}
-            </div>
-            {b.state?.can_restart && (
-                <div className="aa-row" style={{ marginTop: 8 }}>
-                    <span className="aa-muted">{b.state.label}{b.state.why ? `. ${b.state.why}` : ''}</span>
-                    <RestartButton batch={b} />
-                </div>
-            )}
-            {live?.message && (
-                <p className="aa-pack-msg is-compact">
-                    {busy ? <span className="aa-flow-dot" aria-hidden="true" /> : <Radio size={13} aria-hidden="true" />}
-                    <span className="t-ellipsis">{live.message}</span>
-                </p>
-            )}
-        </section>
+                <ChevronRight size={16} aria-hidden="true" />
+            </Link>
+        </li>
     )
 }
 
 /** Top card: the balance and the two main actions. With too little money, "Add money" becomes the main one. */
 function HomeHero({ wallet, onAdd, config }) {
     const bal = wallet.data?.balance_paise
-    const held = wallet.data?.held_paise || 0
     const empty = bal != null && bal < (wallet.data?.min_start_paise ?? config?.wallet?.rate_paise?.product ?? 1800)
     const start = (
-        <Link key="start" to="/autoapply/buy" className={`aa-home-btn${empty ? '' : ' is-main'}`} onClick={() => track(TRACK.CTA_CLICK, { id: 'start_batch', section: 'autoapply' })}>
-            <Send size={18} aria-hidden="true" />Start a batch
+        <Link to="/autoapply/buy" className={`aa-home-btn${empty ? '' : ' is-main'}`} onClick={() => track(TRACK.CTA_CLICK, { id: 'start_batch', section: 'autoapply' })}>
+            Start batch
         </Link>
     )
     const add = (
-        <button key="add" type="button" className={`aa-home-btn${empty ? ' is-main' : ''}`} onClick={onAdd}>
-            <Plus size={18} aria-hidden="true" />Add money
+        <button type="button" className={`aa-home-btn${empty ? ' is-main' : ''}`} onClick={onAdd} aria-label="Add money">
+            <Plus size={16} aria-hidden="true" />Add
         </button>
     )
     return (
-        <section className="aa-home-hero" aria-label="Wallet">
-            <p className="aa-home-label">Wallet balance</p>
+        <section className="aa-home-hero" aria-label="Wallet balance">
             <p className="aa-home-bal" aria-live="polite">{bal == null ? (wallet.isError ? '—' : <span className="aa-skel" aria-label="Loading balance" />) : rupees(bal)}</p>
-            {held > 0 && <p className="aa-home-note">{rupees(held)} reserved for applications in progress</p>}
-            <div className="aa-home-acts">{empty ? [add, start] : [start, add]}</div>
-            <p className="aa-home-note">{PRICE_LINE(config)}</p>
+            <div className="aa-home-acts">{add}{start}</div>
         </section>
     )
 }
@@ -176,23 +148,12 @@ function RetriggerCard({ b }) {
     const r = b.retrigger
     const q = new URLSearchParams({ size: String(r.size), days: String(r.window_days), from: b.id })
     return (
-        <section className="aa-pack is-compact tone-success" aria-label="Finished batch">
-            <div className="aa-pack-row">
-                <h2 className="aa-pack-row-title">{packTitle(b)}</h2>
-                <span className="aa-pack-row-num"><strong>{num(b.credits_used)}/{num(b.credits_total)}</strong></span>
-                <span className="aa-pack-row-bar" aria-hidden="true"><span style={{ width: `${b.credits_total ? Math.round((b.credits_used / b.credits_total) * 100) : 0}%` }} /></span>
-                <Link to={`/autoapply/batches/${b.id}`} className="sys-tone-btn is-sm aa-tone">View</Link>
-            </div>
-            <div className="aa-pack-row-meta">
-                <BatchStatusPill status={b.status} />
-                <span>{num(r.remaining)} left unused, nothing charged for them</span>
-            </div>
-            {b.state?.why && <p className="aa-muted" style={{ margin: '6px 0' }}>{b.state.why}</p>}
-            {b.state?.can_restart && <div className="aa-row" style={{ marginBottom: 8 }}><RestartButton batch={b} /></div>}
-            <Link to={`/autoapply/buy?${q.toString()}`} className="sys-tone-btn is-block" style={{ '--tone': 'var(--pop)' }}>
-                <RotateCcw size={15} aria-hidden="true" style={{ marginRight: 6 }} />Start again with remaining
-            </Link>
-        </section>
+        <li className="aa-batch-line">
+            <Link to={`/autoapply/batches/${b.id}`} className="aa-batch-name" aria-label="View finished batch">Batch</Link>
+            <span className="aa-batch-num">{num(b.credits_used)}/{num(b.credits_total)}</span>
+            <BatchStatusPill status={b.status} />
+            <Link to={`/autoapply/buy?${q.toString()}`} className="aa-batch-again" aria-label={`Start again with the remaining ${num(r.remaining)}`}>Restart</Link>
+        </li>
     )
 }
 
@@ -244,9 +205,13 @@ function Dashboard({ batches, needCount, me, wallet, onAdd, guide }) {
             <div className="aa-home">
                 <div className="aa-home-col">
                     {banner}
-                    {active.map((b) => <ActivePack key={b.id} b={b} onAddMoney={onAdd} />)}
+                    {(active.length > 0 || retrigger) && (
+                        <ul className="sys-rows aa-batch-lines" aria-label="Batches">
+                            {active.map((b) => <ActivePack key={b.id} b={b} />)}
+                            {retrigger && <RetriggerCard b={retrigger} />}
+                        </ul>
+                    )}
                     <HomeHero wallet={wallet} onAdd={onAdd} config={me.data?.config} />
-                    {retrigger && <RetriggerCard b={retrigger} />}
                     <ul className="aa-home-stats" aria-label="Key numbers">
                         <HomeStat icon={CheckCircle2} label={TERMS.applied.one} value={applied} to="/autoapply/account#stats" />
                         <HomeStat icon={MailOpen} label="New mail" value={unreadCount} to="/autoapply/inbox" />
