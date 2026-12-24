@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { actionLinks, buildPrompt, checkVerdict, needsAiLook, readMail } from "../lib/autoapply/mailAi.js";
+import { actionLinks, buildPrompt, checkVerdict, mailReader, needsAiLook, readMail } from "../lib/autoapply/mailAi.js";
 import { classifyMail } from "../lib/autoapply/classify.js";
 import { settleMail, settlePendingMail, storeInbound } from "../lib/autoapply/inbound.js";
 import { sendInstantEmail, sendDailyAlerts } from "../lib/autoapply/mailJobs.js";
@@ -56,6 +56,11 @@ test("the model call: key in the header, mail as data, unreadable answer means n
   assert.match(buildPrompt(TEST_MAIL), /1\. https:\/\/assess\.acme\.com\/t\/987/);
   assert.equal((await readMail(TEST_MAIL, { fetchImpl: async () => ({ ok: true, json: async () => ({}) }), apiKey: "k" })).label, "none");
   await assert.rejects(readMail(TEST_MAIL, { fetchImpl: async () => ({ ok: false, status: 503, text: async () => "down" }), apiKey: "k" }), /503/);
+});
+
+test("reading mail never uses the site's own (possibly paid) key", () => {
+  assert.equal(mailReader({ GEMINI_API_KEY: "paid" }), null);
+  assert.equal(typeof mailReader({ AA_MAIL_GEMINI_KEY: "free" }), "function");
 });
 
 test("with the reader, a keyword gives no label; the reader's verdict does, and the full text is not stored", async () => {

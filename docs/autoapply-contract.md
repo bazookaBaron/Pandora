@@ -144,7 +144,7 @@ Browser live updates: Supabase Realtime `postgres_changes` on `aa_tasks` and `aa
 
 ## Environment variables
 
-Web/API (Railway): `AA_VAULT_KEY`, `AA_INBOUND_SECRET`, `AA_MAIL_DOMAIN=apply.vloombox.in`, existing `RAZORPAY_*`, `RESEND_API_KEY`, `SUPABASE_*`, `APP_BASE_URL` (links in alert emails), plus:
+Web/API (Railway): `AA_VAULT_KEY`, `AA_INBOUND_SECRET`, `AA_MAIL_DOMAIN=apply.vloombox.in`, existing `RAZORPAY_*`, `RESEND_API_KEY`, `SUPABASE_*`, `APP_BASE_URL` (links in alert emails), optional `AA_MAIL_GEMINI_KEY` (the inbox mail reader; must be a key from a Google project WITHOUT billing so reading mail is always free; unset = keyword rules with evidence only), plus:
 - `AA_MAIL_SUPABASE_URL`, `AA_MAIL_SUPABASE_SERVICE_ROLE_KEY`: the separate mail project (unset -> falls back to the main project).
 - `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT=mailto:support.vloombox@gmail.com`: web push (unset -> push off). Generate once with `npx web-push generate-vapid-keys` (in `frontend/`). Also used by the interview reminder cron (every 5 min: push 24 h and 1 h before `aa_interviews.starts_at`; needs `reminder_24h_at` / `reminder_1h_at`, sql/mail/04 + sql/26).
 - `AA_ADMIN_EMAILS`, `AA_ADMIN_USER_IDS`: comma-separated admin allowlist for `/autoapply/admin/health` (unset -> nobody).

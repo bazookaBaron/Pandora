@@ -88,7 +88,7 @@ ${bodyOf(m).slice(0, MAX_TEXT)}
 }
 
 /** One model call. Throws when the service fails (the mail is read again later); an answer nobody can read is "none". */
-export async function readMail(m, { fetchImpl = fetch, apiKey = process.env.GEMINI_API_KEY, model = process.env.AA_MAIL_AI_MODEL || MODEL, timeoutMs = 20_000 } = {}) {
+export async function readMail(m, { fetchImpl = fetch, apiKey = process.env.AA_MAIL_GEMINI_KEY, model = process.env.AA_MAIL_AI_MODEL || MODEL, timeoutMs = 20_000 } = {}) {
   const res = await fetchImpl(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
     method: "POST",
     headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
@@ -107,8 +107,12 @@ export async function readMail(m, { fetchImpl = fetch, apiKey = process.env.GEMI
   return { label: "none", sure: false, quote: "", link: 0 };
 }
 
-/** The reader used in production, or null when no key is configured (the rules in classify.js then decide alone). */
-export const mailReader = (env = process.env) => (env.GEMINI_API_KEY ? (m) => readMail(m, { apiKey: env.GEMINI_API_KEY }) : null);
+/**
+ * The reader used in production, or null without AA_MAIL_GEMINI_KEY (the rules in classify.js then decide alone).
+ * Owner policy: reading mail must cost nothing. The key must come from a Google project WITHOUT billing, so a call over
+ * the free limit is refused (429, read again later) and never charged. The site's GEMINI_API_KEY is never used here.
+ */
+export const mailReader = (env = process.env) => (env.AA_MAIL_GEMINI_KEY ? (m) => readMail(m, { apiKey: env.AA_MAIL_GEMINI_KEY }) : null);
 
 const norm = (s) => String(s || "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 

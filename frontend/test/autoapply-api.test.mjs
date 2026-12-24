@@ -652,7 +652,7 @@ test("inbox: tabs, search, pagination, detail, ownership", async () => {
   assert.equal((await call("GET", "/api/autoapply/inbox/abc")).status, 404);
 });
 
-test("inbound email: rejection pushes and expires in 30 days; receipts do not push; .ics interview is extracted", async () => {
+test("inbound email: rejection expires in 30 days; receipts do not push; .ics interview is extracted", async () => {
   const base = { to: `${alias}@apply.vloombox.in`, from: "no-reply@globex.com", from_name: "Globex Careers", received_at: new Date().toISOString(), codes: [], links: [], is_human: false, raw_key: null, reply_to: null, message_id: null };
   const before = pushes.length;
 
@@ -663,14 +663,14 @@ test("inbound email: rejection pushes and expires in 30 days; receipts do not pu
   assert.equal(rev.category, "rejected");
   assert.equal(rev.kind, "rejection");
   assert.ok(Math.abs(Date.parse(rev.expires_at) - Date.now() - 30 * 86400000) < 60000, "rejection expires 30 days after receipt");
-  assert.equal(pushes.length, before + 1, "a rejection pushes");
+  assert.equal(pushes.length, before, "a rejection waits for the daily summary");
 
   const rcv = signed({ ...base, subject: "Thank you for applying", text_excerpt: "We have received your application." });
   await call("POST", "/api/inbound/email", { user: null, raw: rcv.raw, headers: rcv.headers });
   const cev = mailDb.rows("aa_mail_events").at(-1);
   assert.equal(cev.category, "received");
   assert.ok(Math.abs(Date.parse(cev.expires_at) - Date.now() - 30 * 86400000) < 60000);
-  assert.equal(pushes.length, before + 1, "a receipt does not push");
+  assert.equal(pushes.length, before, "a receipt does not push");
 
   const ics = ["BEGIN:VCALENDAR", "BEGIN:VEVENT", "DTSTART:20991201T083000Z", "DTEND:20991201T091500Z", "SUMMARY:Interview: Data Engineer - Globex", "END:VEVENT", "END:VCALENDAR"].join("\r\n");
   const inv = signed({ ...base, subject: "Invitation: Globex interview", text_excerpt: "See invite", ics, meeting_links: ["https://meet.google.com/abc-defg-hij"] });
@@ -685,7 +685,7 @@ test("inbound email: rejection pushes and expires in 30 days; receipts do not pu
   assert.equal(iv.starts_at, "2099-12-01T08:30:00.000Z");
   assert.equal(iv.role, "Data Engineer");
   assert.equal(iv.meeting_provider, "google_meet");
-  assert.equal(pushes.length, before + 2);
+  assert.equal(pushes.length, before + 1);
   assert.equal(pushes.at(-1).event.kind, "interview");
 });
 

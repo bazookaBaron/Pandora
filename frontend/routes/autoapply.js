@@ -1809,7 +1809,7 @@ export function createInboundHandler(deps = {}) {
       return res.status(400).json({ error: { code: "invalid_json", message: "Body must be JSON." } });
     }
     try {
-      const { event, profile, category, duplicate, pending } = await storeInbound({ db, mailDb, payload, reader });
+      const { event, profile, duplicate, pending } = await storeInbound({ db, mailDb, payload, reader });
       // A retried delivery of a mail already stored: 200 so the worker stops retrying, and no second push.
       if (duplicate) return res.status(200).json({ ok: true, duplicate: true });
       res.status(200).json({ ok: true });
@@ -1821,8 +1821,9 @@ export function createInboundHandler(deps = {}) {
           .then((saved) => announceMail({ ...deps, db, mailDb, event: saved, prefs: profile.alert_prefs, sendPush }))
           .catch((e) => console.warn("[autoapply/inbox] mail reader (will retry):", (e && e.message) || String(e)));
         if (deps.onAfter) deps.onAfter(p);
-      } else if (NOTIFY_CATEGORIES.includes(category) && profile) {
-        const p = sendPush({ db, event, userId: profile.user_id, prefs: normAlertPrefs(profile.alert_prefs) });
+      } else if (profile && INSTANT_KINDS.includes(event.kind)) {
+        // no reader: the strict rules (keyword + a link, invite or explicit ask) confirmed it
+        const p = announceMail({ ...deps, db, mailDb, event, prefs: profile.alert_prefs, sendPush });
         if (deps.onAfter) deps.onAfter(p);
       }
     } catch (err) {
