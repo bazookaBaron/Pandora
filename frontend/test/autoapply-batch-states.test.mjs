@@ -196,7 +196,7 @@ test("batchState: plain label, credits left, why it stopped, restart flag", () =
 });
 
 test("closedReasonText: every reason the scheduler writes has friendly words; unknown gives null", () => {
-  for (const r of ["idle", "no_new_matches_48h", "no_new_matches_exhausted", "waiting_supply_72h", "waiting_profile_72h", "batch_expired", "batch_cancelled"]) {
+  for (const r of ["idle", "no_new_matches_48h", "no_new_matches_exhausted", "waiting_supply_72h", "no_new_matches_30d", "waiting_supply_30d", "waiting_profile_72h", "batch_expired", "batch_cancelled"]) {
     assert.ok(closedReasonText(r) && !closedReasonText(r).includes("_"), r);
   }
   assert.equal(closedReasonText("something_new"), null);

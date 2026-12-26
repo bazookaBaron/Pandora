@@ -39,6 +39,9 @@ const WHY = {
   no_new_matches_48h: "We found no new matching jobs for 2 days.",
   no_new_matches_exhausted: "We ran out of matching jobs, even after widening the search.",
   waiting_supply_72h: "We waited 3 days for new matching jobs and none came.",
+  // batches with their own titles stay open for 30 days (the applier writes these)
+  no_new_matches_30d: "We found no new matching jobs for 30 days.",
+  waiting_supply_30d: "We waited 30 days for new matching jobs and none came.",
   waiting_profile_72h: "We waited 3 days for you to finish your profile.",
   batch_expired: "The batch reached its end date.",
   batch_cancelled: "You stopped this batch.",
