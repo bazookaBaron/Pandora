@@ -31,7 +31,8 @@ export default function MePage({ state }) {
     }
     return (
         <Page title="Me" right={<span />}>
-            <div className="vr-head"><h1>{user?.user_metadata?.full_name || 'Your account'}</h1><p className="vr-sub" style={{ overflowWrap: 'anywhere' }}>{user?.email}</p></div>
+            <h1 className="vr-only-web">Me</h1>
+            <div className="vr-head"><h2 style={{ fontSize: 20 }}>{user?.user_metadata?.full_name || 'Your account'}</h2><p className="vr-sub" style={{ overflowWrap: 'anywhere' }}>{user?.email}</p></div>
             <section className="vr-sec"><h2>What we search for</h2>
                 <ul className="vr-list has-top">
                     <Row to="/welcome/3?edit=1" title="Roles" sub={row.roles.join(', ')} />

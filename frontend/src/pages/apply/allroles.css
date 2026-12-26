@@ -248,3 +248,10 @@ html.vr-full .sys-bnav, html.vr-full .app-footer { display: none; }
 .vr .aa-field button, .vr .aa-opt, .vr .ny-seg-opt { min-height: 44px; }
 .vr .aa-field .field-label { font-size: 14px; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--bright); }
 .vr .aa-field .field-hint { font-size: 13px; }
+.vr button.vr-btn, .vr a.vr-btn { font-weight: 600; }
+/* 4.5:1 on the light theme for parts shared with the rest of the site */
+.vr a.sys-bnav-tab.is-on { color: var(--vr-link); }
+.vr .sys-bnav-badge { background: color-mix(in srgb, var(--warm) 88%, var(--bright)); }
+.vr .aa-req { color: color-mix(in srgb, var(--warm) 85%, var(--bright)); }
+.vr .aa-field button[aria-pressed="true"], .vr .aa-field button[aria-checked="true"], .vr .aa-field button.is-on, .vr .aa-field button.on { color: color-mix(in srgb, var(--vr-link) 75%, var(--bright)); }
+@media (min-width: 768px) and (max-width: 1023px) { .vr-land { gap: 40px; } .vr-land .vr-sq { grid-template-columns: repeat(13, 1fr); } }
