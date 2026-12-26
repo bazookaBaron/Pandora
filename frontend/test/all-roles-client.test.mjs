@@ -96,6 +96,7 @@ test('setup asks every required question once and starts at the first open scree
     assert.equal(firstOpenGroup(v), 'finish')
     assert.equal(firstOpenGroup(v, { done: true }), 'you')
     assert.equal(firstOpenGroup({ ...v, 'fields.school': '' }), 'study')
+    assert.equal(firstOpenGroup({ ...v, 'facts.disciplinary_action': '' }), 'forms') // must be stated, never assumed
     assert.ok(!questionsOf(SETUP_GROUPS.find((g) => g.id === 'work'), { 'facts.currently_employed': 'no' }).some((q) => q.key === 'fields.current_company'))
 })
 

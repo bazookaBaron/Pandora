@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { EMAIL_RE, SCHEMA_BY_KEY, checkAnswer, isRequired, splitOptionalErrors } from '../../../lib/autoapply/setupOptions.js'
+import { EMAIL_RE, SCHEMA_BY_KEY, checkAnswer, splitOptionalErrors } from '../../../lib/autoapply/setupOptions.js'
 import { checkFieldAnswer } from '../../../lib/autoapply/fieldQuestions.js'
 import { useAuth } from '../../contexts/AuthContext'
 import { EVENTS, track } from '../../lib/analytics'
@@ -10,7 +10,7 @@ import { useAnswers, useAutoApplyMe, useSaveAnswers, useSaveProfile } from '../.
 import { AnswerInput, profileJson, seedAnswers } from '../autoapply/SetupPage'
 import { setupLinkFor } from '../autoapply/ui'
 import { Btn, Err, Failed, Heading, Segmented, Skeleton } from './kit'
-import { SETUP_GROUPS, firstOpenGroup, questionsOf } from './setupGroups'
+import { MUST_STATE, SETUP_GROUPS, firstOpenGroup, mustAnswer, questionsOf } from './setupGroups'
 import { FlowPage } from './Shell'
 
 const INLINE = { meta: { inlineError: true, success: null } }
@@ -87,7 +87,8 @@ export function SetupPage() {
 function Setup({ me, saved }) {
     const [params] = useSearchParams()
     const seeded = useMemo(() => seedAnswers(saved, profileJson(me), [...SCHEMA_BY_KEY.values()], me.prefs || {}, { applyCountry: me.apply_country, profileCountry: me.profile_country }), []) // eslint-disable-line react-hooks/exhaustive-deps
-    const [values, setValues] = useState(seeded)
+    // no pre-filled answer about disciplinary action or criminal charges: only the user can state that
+    const [values, setValues] = useState(() => ({ ...seeded, [MUST_STATE]: saved[MUST_STATE] || '' }))
     const [start] = useState(() => firstOpenGroup(saved, { done: me.onboarding_done }))
     const id = SETUP_GROUPS.some((g) => g.id === params.get('step')) ? params.get('step') : start
     const i = SETUP_GROUPS.findIndex((g) => g.id === id)
@@ -103,7 +104,7 @@ function Group({ group, n, next, back, values, setValues, saved }) {
     const [errors, setErrors] = useState({})
     const [note, setNote] = useState(null)
     const qs = questionsOf(group, values)
-    const need = qs.filter((q) => isRequired(q, values) && q.key !== 'fields.linkedin')
+    const need = qs.filter((q) => mustAnswer(q, values))
     const opt = qs.filter((q) => !need.includes(q))
     const checkOne = (q, vals = values) => { const r = checkAnswer(q, vals[q.key], { answers: vals }); return !r.ok ? r.message : !r.value && need.includes(q) ? q.requiredMsg || 'Required.' : undefined }
     const set = (k, v) => { setValues((s) => ({ ...s, [k]: v })); setErrors((e) => ({ ...e, [k]: undefined })) }
@@ -112,7 +113,7 @@ function Group({ group, n, next, back, values, setValues, saved }) {
         setNote(null)
         const found = Object.fromEntries(qs.map((q) => [q.key, checkOne(q)]).filter(([, m]) => m))
         const { blocking } = splitOptionalErrors(found, values)
-        const all = { ...blocking, ...(found['fields.linkedin'] ? { 'fields.linkedin': found['fields.linkedin'] } : {}) }
+        const all = { ...blocking, ...Object.fromEntries(['fields.linkedin', MUST_STATE].filter((k) => found[k]).map((k) => [k, found[k]])) }
         if (Object.keys(all).length) { setErrors(all); focusFirst(); return }
         const out = {}
         for (const k of group.keys) {

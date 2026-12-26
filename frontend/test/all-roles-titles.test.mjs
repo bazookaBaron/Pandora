@@ -6,6 +6,8 @@ import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import express from "express";
 import { createTitlesRouter } from "../routes/titles.js";
+import { startBatch as realStart } from "../lib/autoapply/wallet.js";
+import { AUTO_APPLY } from "../config/tiers.js";
 import { FIELDS } from "../lib/autoapply/roleCatalog.js";
 import { MAX_TITLES, aiTitles, buildPrompt, buildTitleSet, cleanSkills, confirmTitles, fallbackTitles, profileHash, titlesKey, validateTitles } from "../lib/autoapply/titleSets.js";
 import { createFakeDb } from "./fixtures/fakeSupabase.mjs";
@@ -100,7 +102,7 @@ test("confirming: added titles count as the user's own, at least one ticked", ()
 const servers = [];
 after(() => servers.forEach((s) => s.close()));
 const T0 = new Date("2026-03-01T10:00:00Z");
-async function app({ env = {}, seed = {}, build, startBatch } = {}) {
+async function app({ env = {}, seed = {}, build, startBatch, requiresActivePlan } = {}) {
   const db = createFakeDb({
     user_onboarding: [{ user_id: "u1", goal: "apply", field_id: "finance", roles: ["Accountant"], years: "3-5", country: "IN", cities: ["Mumbai"], remote: false }],
     aa_profiles: [{ user_id: "u1", consent_at: T0.toISOString(), profile: { name: "Asha Rao", skills: ["Excel", "Asha"] }, prefs: { titles: ["Accountant"], locations: ["Mumbai"], apply_country: "IN" } }],
@@ -111,11 +113,12 @@ async function app({ env = {}, seed = {}, build, startBatch } = {}) {
   const pass = (q, s, n) => n();
   const a = express();
   a.use("/api/titles", createTitlesRouter({
-    db, env: { ALL_ROLES_ENABLED: "1", AUTOAPPLY_ENABLED: "1", ...env }, limiters: { make: pass, search: pass, poll: pass, start: pass }, now: () => new Date(clock.t), sleep: async () => {},
+    db, env: { ALL_ROLES_ENABLED: "1", AUTOAPPLY_ENABLED: "1", ...env }, limiters: { make: pass, search: pass, poll: pass, start: pass }, now: () => new Date(clock.t),
     authenticate: (req, res, next) => { const id = (req.headers.authorization || "").slice(7); req.user = { id, email: `${id}@t.example` }; return id ? next() : res.status(401).json({}); },
     build: build || (async (input, o) => { seen.push({ input, o }); return buildTitleSet(input, { ...o, ai: async () => same(["General Accountant", "Accounts Officer", "Staff Accountant", "Accounting Officer"]), log: quiet }); }),
-    startBatch: startBatch || (async ({ userId, body }) => {
-      const { data } = await db.from("aa_batches").insert({ user_id: userId, status: "running", credits_total: body.size, pack_size: body.size }).select("*").single();
+    ...(requiresActivePlan ? { requiresActivePlan } : {}),
+    startBatch: startBatch || (async ({ userId, body, titles, limit }) => {
+      const { data } = await db.from("aa_batches").insert({ user_id: userId, status: "running", credits_total: limit || body.size, pack_size: body.size, titles }).select("*").single();
       return { batch: data, wallet: { balance_paise: 0 } };
     }),
   }));
@@ -192,26 +195,27 @@ test("start: only with a confirmed list; exactly the ticked titles go to the bat
   assert.equal((await call("POST", "/start", { hash: set.hash, size: 25, limit: 25 })).status, 400);
 });
 
-test("start: a batch whose titles cannot be saved is stopped, wallet errors pass through", async () => {
-  const { call, db } = await app();
-  const { set } = (await call("POST", "/", {})).body;
-  await call("PUT", "/", { hash: set.hash, titles: set.titles });
-  const real = db.from.bind(db);
-  db.from = (t) => {
-    const q = real(t);
-    if (t !== "aa_batches") return q;
-    const up = q.update.bind(q);
-    q.update = (p) => {
-      if (!p.titles) return up(p);
-      const bad = { eq: () => bad, select: () => bad, maybeSingle: async () => ({ data: null, error: { message: "db down" } }) };
-      return bad;
-    };
-    return q;
+test("start: titles and limit go to the database in the call that creates the batch; the plan gate follows its switch", async () => {
+  const calls = [];
+  const begin = async (env, { used = 0, limit } = {}) => {
+    const { call, db } = await app({ env, startBatch: realStart, requiresActivePlan: async () => ({ ok: false }) });
+    if (used) await db.from("aa_batches").insert({ user_id: "u1", status: "running", credits_total: used, purchased_at: T0.toISOString() });
+    db.rpc = async (name, args) => { calls.push({ name, args }); return { data: { ok: true, batch_id: "b1" }, error: null }; };
+    const { set } = (await call("POST", "/", {})).body;
+    await call("PUT", "/", { hash: set.hash, titles: set.titles.map((x) => ({ t: x.t, on: x.t === "Accountant" })) });
+    return call("POST", "/start", { hash: set.hash, size: 25, limit });
   };
-  const r = await call("POST", "/start", { hash: set.hash, size: 25 });
-  assert.equal(r.body.error.code, "titles_not_saved");
-  assert.equal(db.rows("aa_batches")[0].status, "cancelled");
+  assert.equal((await begin({})).body.error.code, "not_eligible");
+  assert.equal(calls.length, 0);
+  assert.equal((await begin({ AUTO_APPLY_REQUIRES_PLAN: "0" }, { limit: 7 })).status, 200);
+  assert.equal(calls[0].name, "aa_wallet_start_batch_titles");
+  assert.deepEqual([calls[0].args.p_titles, calls[0].args.p_limit, calls[0].args.p_size], [["Accountant"], 7, 25]);
+  const used = AUTO_APPLY.monthly_cap - 10;             // 10 left this month: 7 fit, a full 25 does not
+  assert.equal((await begin({ AUTO_APPLY_REQUIRES_PLAN: "0" }, { used, limit: 7 })).status, 200);
+  assert.equal((await begin({ AUTO_APPLY_REQUIRES_PLAN: "0" }, { used })).body.error.code, "monthly_cap");
+});
 
+test("start: wallet errors pass through", async () => {
   const poor = await app({ startBatch: async () => { throw Object.assign(new Error("Add money"), { status: 402, code: "insufficient_balance", extra: { shortfall_paise: 500 } }); } });
   const s2 = (await poor.call("POST", "/", {})).body.set;
   await poor.call("PUT", "/", { hash: s2.hash, titles: s2.titles });

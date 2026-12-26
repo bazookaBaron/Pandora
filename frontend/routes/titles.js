@@ -15,6 +15,7 @@ import { requireAuth } from "../lib/requireAuth.js";
 import { makeLimiter } from "../lib/rateKeys.js";
 import { getUserPlan as realGetUserPlan, requiresActivePlan as realRequiresActivePlan } from "../lib/entitlements.js";
 import { startBatch as realStartBatch } from "../lib/autoapply/wallet.js";
+import { autoApplyRequiresPlan } from "../lib/autoapply/limits.js";
 import { RouteError, missingTable, requireAllRoles, wrapRoute } from "../lib/autoapply/allRoles.js";
 import { cleanRole, cleanRoles, fieldsOfRole } from "../lib/autoapply/roleCatalog.js";
 import { YEAR_BAND } from "../lib/autoapply/onboardingData.js";
@@ -75,7 +76,7 @@ const publicProfile = (p) => ({ roles: p.roles, years: p.years, country: p.count
 const publicSet = (r) => ({ hash: r.profile_hash, titles: r.titles, source: r.source, confirmed_at: r.confirmed_at || null });
 
 export function createTitlesRouter({ db = supabaseAdmin, env = process.env, authenticate = requireAuth, limiters = {}, build = buildTitleSet, startBatch = realStartBatch,
-  getUserPlan = realGetUserPlan, requiresActivePlan = realRequiresActivePlan, now = () => new Date(), sleep = (ms) => new Promise((r) => setTimeout(r, ms)) } = {}) {
+  getUserPlan = realGetUserPlan, requiresActivePlan = realRequiresActivePlan, now = () => new Date() } = {}) {
   const router = express.Router();
   const over = { error: { code: "rate_limited", message: "Too many requests. Wait a minute and try again." } };
   const makeLimit = limiters.make || makeLimiter({ windowMs: 60_000, max: 12, message: over });
@@ -187,10 +188,6 @@ export function createTitlesRouter({ db = supabaseAdmin, env = process.env, auth
     if (!titles.length) throw bad("Tick at least one job title.");
     const limit = b.limit === undefined || b.limit === null ? null : Number(b.limit);
     if (limit !== null && (!Number.isInteger(limit) || limit < 1 || limit >= Number(b.size))) throw bad("limit must be smaller than the batch size.");
-    // the batch cannot be created without the column that keeps it to these titles
-    const probe = await db.from("aa_batches").select("titles").eq("user_id", uid).limit(1);
-    if (probe.error) throw probe.error;
-
     if (b.remote === true) {                           // "Search wider": remote jobs are added to the saved locations
       const { prefs } = await searchProfile(db, uid);
       if (Array.isArray(prefs.locations) && !prefs.locations.includes("Remote")) {
@@ -199,24 +196,9 @@ export function createTitlesRouter({ db = supabaseAdmin, env = process.env, auth
       }
     }
 
-    const out = await startBatch({ db, requiresActivePlan, getUserPlan, userId: uid, body: { size: b.size, window_days: b.window_days }, must: [], now: now() });
-    const id = out.batch && out.batch.id;
-    const patch = { titles, ...(limit ? { credits_total: limit } : {}) };
-    let saved = null;
-    let err = null;
-    for (let i = 0; i < 3 && !saved; i++) {
-      if (i) await sleep(150 * i);
-      const r = await db.from("aa_batches").update(patch).eq("id", id).eq("user_id", uid).select("*").maybeSingle();
-      saved = r.data;
-      err = r.error;
-    }
-    if (!saved) {
-      // Without its titles the scheduler would search by the old rules: stop the batch before anything is applied to.
-      console.error("[titles/start] titles not saved, batch stopped:", String((err && err.message) || "no row").slice(0, 200));
-      await db.from("aa_batches").update({ status: "cancelled" }).eq("id", id).eq("user_id", uid);
-      throw new RouteError(500, "titles_not_saved", "The batch did not start and nothing was charged. Try again.");
-    }
-    res.json({ batch: saved, wallet: out.wallet });
+    const gate = autoApplyRequiresPlan(env) ? { requiresActivePlan, getUserPlan } : { requiresActivePlan: async () => ({ ok: true }) };
+    const out = await startBatch({ db, ...gate, userId: uid, body: { size: b.size, window_days: b.window_days }, must: [], titles, limit, now: now() });
+    res.json({ batch: out.batch, wallet: out.wallet });
   }));
 
   return router;

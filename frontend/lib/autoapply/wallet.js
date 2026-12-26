@@ -190,10 +190,11 @@ export async function assertActivePlan({ requiresActivePlan, getUserPlan }, user
 
 /**
  * Start a batch from the wallet. The caller passes the plan gate (open to everyone when AUTO_APPLY_REQUIRES_PLAN is
- * off, see routes/autoapply.js planGate). -> { batch, wallet }
+ * off, see routes/autoapply.js planGate). `titles` / `limit` come from routes/titles.js. -> { batch, wallet }
  */
-export async function startBatch({ db, requiresActivePlan, getUserPlan, userId, body, must = [], now = new Date() }) {
+export async function startBatch({ db, requiresActivePlan, getUserPlan, userId, body, must = [], titles = null, limit = null, now = new Date() }) {
   const input = validateStartInput(body);
+  const wanted = limit || input.size;                  // "apply to N only": fewer applications than the batch size
   await assertActivePlan({ requiresActivePlan, getUserPlan }, userId);
 
   const { data: prof, error: pErr } = await db.from("aa_profiles").select("consent_at").eq("user_id", userId).maybeSingle();
@@ -201,12 +202,13 @@ export async function startBatch({ db, requiresActivePlan, getUserPlan, userId, 
   if (!(prof && prof.consent_at)) throw new AAError(403, "consent_required", "Accept the AutoApply terms (Setup, first step) before starting a batch.");
 
   const purchased = await monthPurchased(db, userId, now);
-  if (purchased + input.size > AUTO_APPLY.monthly_cap) {
+  if (purchased + wanted > AUTO_APPLY.monthly_cap) {
     throw new AAError(409, "monthly_cap", `Monthly limit is ${AUTO_APPLY.monthly_cap} applications; ${Math.max(0, AUTO_APPLY.monthly_cap - purchased)} left this month.`);
   }
 
   const rates = walletRates();
-  const { data, error } = await db.rpc("aa_wallet_start_batch", {
+  // With titles, sql/72 creates the batch and stores them in one transaction: the scheduler never sees it without.
+  const { data, error } = await db.rpc(titles ? "aa_wallet_start_batch_titles" : "aa_wallet_start_batch", {
     p_user: userId,
     p_size: input.size,
     p_rate_product: rates.product,
@@ -214,6 +216,7 @@ export async function startBatch({ db, requiresActivePlan, getUserPlan, userId, 
     p_window_days: input.window_days,
     p_must: must,
     p_valid_days: W().batch_valid_days,
+    ...(titles ? { p_titles: titles, p_limit: limit } : {}),
   });
   if (error) throw error;
   const r = data || {};

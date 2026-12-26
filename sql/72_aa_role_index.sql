@@ -52,6 +52,26 @@ CREATE TABLE IF NOT EXISTS public.aa_role_counts (
 ALTER TABLE public.aa_batches ADD COLUMN IF NOT EXISTS titles text[];
 ALTER TABLE public.aa_batches ADD COLUMN IF NOT EXISTS index_searched_at timestamptz;
 
+-- "Start" with a confirmed title list: sql/55 aa_wallet_start_batch does every wallet check and creates the batch; the
+-- titles (and "apply to N only") are stored in the same transaction, so nothing ever sees the batch without them.
+CREATE OR REPLACE FUNCTION public.aa_wallet_start_batch_titles(
+  p_user uuid, p_size integer, p_rate_product integer, p_rate_service integer,
+  p_window_days integer, p_must text[], p_valid_days integer, p_titles text[], p_limit integer DEFAULT NULL)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
+DECLARE r jsonb;
+BEGIN
+  IF COALESCE(cardinality(p_titles), 0) NOT BETWEEN 1 AND 25 THEN RETURN jsonb_build_object('ok', false, 'reason', 'bad_titles'); END IF;
+  IF p_limit IS NOT NULL AND (p_limit < 1 OR p_limit > p_size) THEN RETURN jsonb_build_object('ok', false, 'reason', 'bad_limit'); END IF;
+  r := public.aa_wallet_start_batch(p_user, p_size, p_rate_product, p_rate_service, p_window_days, p_must, p_valid_days);
+  IF (r->>'ok')::boolean THEN
+    UPDATE public.aa_batches SET titles = p_titles, credits_total = COALESCE(p_limit, credits_total)
+     WHERE id = (r->>'batch_id')::uuid;
+  END IF;
+  RETURN r;
+END $$;
+REVOKE ALL ON FUNCTION public.aa_wallet_start_batch_titles(uuid, integer, integer, integer, integer, text[], integer, text[], integer) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.aa_wallet_start_batch_titles(uuid, integer, integer, integer, integer, text[], integer, text[], integer) TO service_role;
+
 DO $$
 DECLARE t text; r text;
 BEGIN
