@@ -570,4 +570,20 @@ export function TitleCombo(props) {
     return <ListCombo maxLength={80} placeholder="e.g. Founding Engineer" {...props} options={TITLE_SUGGESTIONS} />
 }
 
+/** Tick boxes for a "select all that apply" question: only the listed options, never typed text. */
+export function OptionChecks({ id, labelledBy, options, value = [], onChange, describedBy }) {
+    const list = options.map((o) => (typeof o === 'string' ? { value: o, label: o } : o))
+    const toggle = (v) => onChange(list.map((o) => o.value).filter((x) => (x === v ? !value.includes(v) : value.includes(x))))
+    return (
+        <div id={id} role="group" aria-labelledby={labelledBy} aria-describedby={describedBy}>
+            {list.map((o) => (
+                <label key={o.value} className="aa-check" style={{ minHeight: 44, alignItems: 'center' }}>
+                    <input type="checkbox" style={{ marginTop: 0, width: 20, height: 20 }} checked={value.includes(o.value)} onChange={() => toggle(o.value)} />
+                    <span>{o.label}</span>
+                </label>
+            ))}
+        </div>
+    )
+}
+
 export { DEGREES, ORG_RE }

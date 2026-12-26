@@ -47,8 +47,36 @@ function textCheck(v, opts, cap) {
   return { ok: true, value: v };
 }
 
+/** Kinds answered by picking: a saved answer of one of these is only ever one of the site's own options. */
+export const CHOICE_KINDS = ["select", "yesno", "multiselect"];
+
+/**
+ * "A, B" (or an array) -> the options it names, in the site's spelling; null when any part is not an option. The
+ * longest option wins at each step, so an option that itself has a comma ("Bengaluru, India") stays whole.
+ */
+export function splitChoices(raw, options) {
+  const list = (options || []).map((o) => (o && typeof o === "object" ? { value: String(o.value), label: String(o.label ?? o.value) } : { value: String(o), label: String(o) }));
+  const names = list.flatMap((o) => [...new Set([o.value, o.label])].map((t) => ({ t: clean(t).toLowerCase(), value: o.value }))).filter((n) => n.t).sort((a, b) => b.t.length - a.t.length);
+  const out = [];
+  for (const part of Array.isArray(raw) ? raw : [raw]) {
+    let rest = clean(part);
+    while (rest) {
+      const low = rest.toLowerCase();
+      const hit = names.find((n) => low === n.t || (low.startsWith(n.t) && /^\s*,/.test(rest.slice(n.t.length))));
+      if (!hit) return null;
+      if (!out.includes(hit.value)) out.push(hit.value);
+      rest = rest.slice(hit.t.length).replace(/^\s*,\s*/, "").trim();
+    }
+  }
+  return out;
+}
+
 export function checkKind(kind, raw, opts = {}) {
   if (raw === null || raw === undefined) return { ok: true, value: "" };
+  if (kind === "multiselect" && Array.isArray(opts.options) && opts.options.length) {
+    const picked = splitChoices(raw, opts.options);
+    if (picked) return { ok: true, value: picked.join(",") };
+  }
   if (Array.isArray(raw)) raw = raw.join(", ");
   if (typeof raw !== "string" && typeof raw !== "number" && typeof raw !== "boolean") return { ok: false, message: "Must be text or a number." };
   const v = clean(raw);
@@ -125,8 +153,8 @@ export function cleanMeta(m) {
   if (KINDS.includes(m.kind)) out.kind = m.kind;
   for (const f of ["min", "max"]) if (fin(m[f]) !== null) out[f] = fin(m[f]);
   if (Array.isArray(m.options)) {
-    const opts = m.options.slice(0, 100)
-      .map((o) => (o && typeof o === "object" ? { value: clean(o.value ?? o.label).slice(0, 120), label: clean(o.label ?? o.value).slice(0, 120) } : { value: clean(o).slice(0, 120), label: clean(o).slice(0, 120) }))
+    const opts = m.options.slice(0, 300)
+      .map((o) => (o && typeof o === "object" ? { value: clean(o.value ?? o.label).slice(0, 200), label: clean(o.label ?? o.value).slice(0, 200) } : { value: clean(o).slice(0, 200), label: clean(o).slice(0, 200) }))
       .filter((o) => o.value && !/[<>]/.test(o.value + o.label));
     if (opts.length) out.options = opts;
   }

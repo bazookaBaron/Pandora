@@ -22,7 +22,8 @@ import { getUserPlan as realGetUserPlan, requiresActivePlan as realRequiresActiv
 import * as realRazorpay from "../services/razorpay.js";
 import * as realResend from "../services/resend.js";
 
-import { publicQuestions, validateAnswer, isValidKey, isRequiredKey, missingRequired, learnedKey, LEARNED_KEY_RE, QUESTION_BY_KEY } from "../lib/autoapply/questions.js";
+import { publicQuestions, metaOf, validateAnswer, isValidKey, isRequiredKey, missingRequired, learnedKey, LEARNED_KEY_RE, QUESTION_BY_KEY } from "../lib/autoapply/questions.js";
+import { CHOICE_KINDS } from "../lib/autoapply/answerTypes.js";
 import { validatePrefsInput, sanitizeProfileDraft, cleanText, MIN_SCORE_DEFAULT, parseNumber, fmtNum } from "../lib/autoapply/setupOptions.js";
 import { decryptSecret } from "../lib/autoapply/vault.js";
 import { createAutoApplyAnswersRouter } from "./autoapplyAnswers.js";
@@ -757,7 +758,12 @@ export function createAutoApplyRouter(deps = {}) {
       const rows = await getLearned(req.user.id);
       const answers = rows
         .filter((r) => !(r.meta && r.meta.once === true))
-        .map((r) => ({ key: r.question_key, answer: r.answer, label: (r.meta && r.meta.label) || null, kind: (r.meta && r.meta.kind) || "text", options: (r.meta && r.meta.options) || [], min: r.meta && r.meta.min != null ? r.meta.min : null, max: r.meta && r.meta.max != null ? r.meta.max : null, allow_other: !!(r.meta && r.meta.allowOther), updated_at: r.updated_at || null }))
+        .map((r) => {
+          const m = metaOf(r.meta) || {};
+          const options = m.options || [];
+          // a question answered by picking takes only its listed options; without a list it can only be deleted
+          return { key: r.question_key, answer: r.answer, label: m.label || null, kind: m.kind || "text", options, min: m.min ?? null, max: m.max ?? null, locked: CHOICE_KINDS.includes(m.kind) && !options.length, updated_at: r.updated_at || null };
+        })
         .sort((a, b) => String(b.updated_at || "").localeCompare(String(a.updated_at || "")));
       res.set("Cache-Control", "no-store");
       res.json({ answers });
@@ -773,7 +779,9 @@ export function createAutoApplyRouter(deps = {}) {
       if (!LEARNED_KEY_RE.test(key)) throw notFound("Answer not found.");
       const row = (await getLearned(uid)).find((r) => r.question_key === key);
       if (!row) throw notFound("Answer not found.");
-      const v = validateAnswer(key, req.body && req.body.answer, row.meta || null);
+      const m = metaOf(row.meta);
+      if (m && CHOICE_KINDS.includes(m.kind) && !(m.options || []).length) throw bad("We don't have this question's options, so it can't be changed. You can delete it.");
+      const v = validateAnswer(key, req.body && req.body.answer, m && CHOICE_KINDS.includes(m.kind) ? { ...m, allowOther: false } : m);
       if (!v.ok) throw bad(v.message);
       if (v.value === null) throw bad("answer is required. Delete it instead.");
       const { error } = await db.from("aa_answers").update({ answer: v.value, source: "user", updated_at: now().toISOString() }).eq("user_id", uid).eq("question_key", key);

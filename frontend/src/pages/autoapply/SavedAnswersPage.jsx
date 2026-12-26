@@ -3,8 +3,8 @@ import { EmptyState, ErrorState, LoadingState, errorText } from '../../component
 import { PageHeader } from '../../components/ui'
 import { useDeleteLearnedAnswer, useLearnedAnswers, useUpdateLearnedAnswer } from '../../lib/useAutoApply'
 import { AALayout } from './ui'
-import { FieldError, SelectWithOther } from './inputs'
-import { checkKind } from '../../../lib/autoapply/answerTypes.js'
+import { FieldError, OptionChecks } from './inputs'
+import { checkKind, splitChoices } from '../../../lib/autoapply/answerTypes.js'
 import './needsyou.css'
 
 // Saved answers: the answers you gave on "Answers needed" that we reuse on other applications.
@@ -13,7 +13,7 @@ import './needsyou.css'
 function check(a, value) {
     const v = String(value ?? '').trim()
     if (!v) return 'Enter an answer, or delete it.'
-    const r = checkKind(a.kind, v, { min: a.min ?? undefined, max: a.max ?? undefined, options: a.options || [], allowOther: !!a.allow_other })
+    const r = checkKind(a.kind, v, { min: a.min ?? undefined, max: a.max ?? undefined, options: a.options || [] })
     return r.ok ? null : r.message
 }
 
@@ -21,14 +21,15 @@ function Editor({ a, value, onChange, id, error }) {
     const opts = a.options || []
     const common = { id, 'aria-invalid': !!error, 'aria-describedby': error ? `${id}-e` : undefined }
     if ((a.kind === 'select' || a.kind === 'yesno') && opts.length) {
-        if (a.allow_other) return <SelectWithOther id={id} value={value} onChange={onChange} options={opts} invalid={!!error} describedBy={common['aria-describedby']} check={(t) => check(a, t)} />
+        const known = opts.some((o) => o.value === value)
         return (
-            <select {...common} className="input-field provider-select" value={value} onChange={(e) => onChange(e.target.value)}>
-                <option value="">Choose…</option>
+            <select {...common} className="input-field provider-select" value={known ? value : ''} onChange={(e) => onChange(e.target.value)}>
+                {!known && <option value="">Choose…</option>}
                 {opts.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
             </select>
         )
     }
+    if (a.kind === 'multiselect' && opts.length) return <OptionChecks id={id} labelledBy={`${id}-l`} options={opts} value={splitChoices(value, opts) || []} onChange={(v) => onChange(v.join(','))} describedBy={common['aria-describedby']} />
     if (a.kind === 'number') return <input {...common} type="number" min={a.min ?? 0} max={a.max ?? undefined} step="any" className="input-field" value={value} onChange={(e) => onChange(e.target.value)} />
     if (a.kind === 'email') return <input {...common} type="email" maxLength={254} className="input-field" value={value} onChange={(e) => onChange(e.target.value)} />
     if (a.kind === 'tel') return <input {...common} type="tel" maxLength={20} className="input-field" value={value} onChange={(e) => onChange(e.target.value)} />
@@ -55,12 +56,14 @@ function Row({ a }) {
     return (
         <li className="aa-card" style={{ padding: 12, listStyle: 'none' }}>
             <div className={`aa-field${err ? ' is-invalid' : ''}`}>
-                <label className="field-label" htmlFor={id}>{a.label || 'Saved question'}</label>
-                <Editor a={a} id={id} value={value} onChange={(v) => { setValue(v); setTouched(true) }} error={err} />
+                {a.locked || a.kind === 'multiselect'
+                    ? <span className="field-label" id={`${id}-l`}>{a.label || 'Saved question'}</span>
+                    : <label className="field-label" htmlFor={id}>{a.label || 'Saved question'}</label>}
+                {a.locked ? <p style={{ margin: 0 }}>{a.answer}</p> : <Editor a={a} id={id} value={value} onChange={(v) => { setValue(v); setTouched(true) }} error={err} />}
                 <FieldError id={`${id}-e`} msg={err || (update.isError ? errorText(update.error) : null)} />
             </div>
             <div className="aa-row" style={{ marginTop: 8, gap: 8 }}>
-                <button type="button" className="aa-btn is-primary" onClick={save} disabled={!dirty || update.isPending}>{update.isPending ? 'Saving…' : 'Save'}</button>
+                {!a.locked && <button type="button" className="aa-btn is-primary" onClick={save} disabled={!dirty || update.isPending}>{update.isPending ? 'Saving…' : 'Save'}</button>}
                 {confirm ? (
                     <>
                         <button type="button" className="aa-btn" onClick={() => del.mutate(a.key)} disabled={del.isPending}>Yes, delete</button>

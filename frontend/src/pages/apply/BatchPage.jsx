@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useParams } from 'react-router-dom'
+import { Link, useParams } from 'react-router-dom'
 import { Check } from 'lucide-react'
 import { ACTIVE_BATCH, num } from '../autoapply/ui'
 import { errorText } from '../../lib/errorText'
@@ -97,7 +97,7 @@ export default function BatchPage() {
                 {(live?.message || state?.why) && <p className="vr-sub">{live?.message || state.why}</p>}
             </div>
             <Actions batch={b} state={state} />
-            <section className="vr-sec"><h2>Applications</h2>{tasks.length ? <TaskRows tasks={tasks} /> : <p className="vr-sub">None yet.</p>}</section>
+            <section className="vr-sec"><div className="vr-sec-h"><h2>Applications</h2>{n.applied > 0 && <Link className="vr-link" to={`/autoapply/batches/${b.id}/answers`} state={{ from: 'apply' }}>Your answers</Link>}</div>{tasks.length ? <TaskRows tasks={tasks} /> : <p className="vr-sub">None yet.</p>}</section>
             <Titles b={b} />
         </FlowPage>
     )

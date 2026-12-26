@@ -12,6 +12,7 @@
 import express from "express";
 import { AAError } from "../lib/autoapply/orders.js";
 import { QUESTION_BY_KEY, LEARNED_KEY_RE, validateAnswer } from "../lib/autoapply/questions.js";
+import { splitChoices } from "../lib/autoapply/answerTypes.js";
 import { cleanText } from "../lib/autoapply/setupOptions.js";
 
 const MAX_ROWS = 3000;
@@ -41,8 +42,15 @@ const optionList = (v) => {
   return Array.isArray(a) ? a.map((o) => cleanText(o && typeof o === "object" ? o.label ?? o.value : o)).filter(Boolean) : [];
 };
 
-/** The control the page shows: the site's options as a dropdown; a number box or text box when it had none. */
-export const controlType = (type, options) => (options.length ? "select" : type === "number" ? "number" : "text");
+const CHOICE_TYPES = new Set(["select", "radio", "checkbox", "multiselect", "combobox"]);
+const MAX_OPTIONS = 300;
+
+/** The control the page shows: the site's options as a dropdown (tick boxes for a tick-box question); "locked" when
+ *  the site asked for a pick but its list was not recorded (nothing may be typed there); else a number / text box. */
+export const controlType = (type, options) => {
+  if (options.length) return type === "checkbox" || type === "multiselect" ? "multiselect" : "select";
+  return CHOICE_TYPES.has(type) ? "locked" : type === "number" ? "number" : "text";
+};
 
 /**
  * aa_task_answers rows (newest first) + the batch's tasks + the user's saved answers -> one entry per question_key:
@@ -77,6 +85,12 @@ export function mergeAnswers(rows, tasks = [], saved = {}) {
 /** Check a new answer against what the site accepts: one of its options when it had any (matched without case /
  *  extra spaces, returned in the site's own spelling); a finite number for a number field; else short text. */
 export function checkChoice(q, value) {
+  if (q.control === "locked") return { ok: false, message: "We don't have this site's options, so this answer can't be changed." };
+  if (q.control === "multiselect" && (Array.isArray(value) || typeof value === "string")) {
+    const picked = splitChoices(value, q.options);
+    if (!picked) return { ok: false, message: "Pick from the options this site offers." };
+    return picked.length ? { ok: true, value: picked.join(",") } : { ok: false, message: "Choose an answer." };
+  }
   if (value === null || value === undefined || (typeof value !== "string" && typeof value !== "number")) return { ok: false, message: "Choose an answer." };
   const v = cleanText(String(value));
   if (!v) return { ok: false, message: "Choose an answer." };
@@ -155,7 +169,7 @@ export function createAutoApplyAnswersRouter({ db, ownBatch, writeLimiter, now =
       }
       const row = { user_id: uid, question_key: key, answer: value, source: "user", updated_at: now().toISOString() };
       // learned keys carry the label / kind / options they were asked with (aa_answers.meta, sql/59)
-      const meta = LEARNED_KEY_RE.test(key) ? { label: q.label.slice(0, 300), kind: q.control, ...(q.options.length ? { options: q.options.slice(0, 100) } : {}) } : null;
+      const meta = LEARNED_KEY_RE.test(key) ? { label: q.label.slice(0, 300), kind: q.control, ...(q.options.length ? { options: q.options.slice(0, MAX_OPTIONS) } : {}) } : null;
       let { error } = await db.from("aa_answers").upsert(meta ? { ...row, meta } : row, { onConflict: "user_id,question_key" });
       if (error && meta && /meta/.test(String(error.message || ""))) ({ error } = await db.from("aa_answers").upsert(row, { onConflict: "user_id,question_key" }));
       if (error) throw error;
