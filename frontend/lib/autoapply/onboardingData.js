@@ -2,7 +2,7 @@
  * Onboarding answers: validation per step, which experience they lead to, and what they pre-fill in Auto Apply setup so
  * nothing is asked twice. Pure except prefill(), which writes through the injected service-role client.
  */
-import { FIELD_BY_ID, cleanRoles } from "./roleCatalog.js";
+import { FIELD_BY_ID, cleanRoles, isCareerChange, isTechRole } from "./roleCatalog.js";
 import { SCHEMA_BY_KEY, MIN_SCORE_DEFAULT, LOCATION_OPTIONS, MAX_LOCATIONS, anywhereFor, checkAnswer, fmtNum, locationUiOptions } from "./setupOptions.js";
 import { APPLY_COUNTRIES, countryNameFor } from "./applyCountry.js";
 
@@ -14,10 +14,18 @@ export const YEAR_BAND = { "0": { min: 0, max: 0, mid: 0 }, "1-2": { min: 1, max
 
 const CITY_RE = /^[\p{L}\p{M}][\p{L}\p{M} .,'’()/-]*$/u;
 
-/** tech = the current site; all = the Auto Apply app. Interview preparation always means tech. */
-export function experienceFor({ goal, field_id: fieldId } = {}) {
+/**
+ * tech = the current site; all = the Auto Apply app. The roles somebody wants decide, not the job they have now: a
+ * software engineer who wants HR roles gets the Auto Apply app. Only preparing for interviews always means tech.
+ */
+export function experienceFor({ goal, field_id: fieldId, roles } = {}) {
+  if (goal === "prepare") return "tech";
   const f = FIELD_BY_ID.get(fieldId);
-  if (goal === "prepare" || goal === "both") return "tech";
+  if ((roles || []).length) {
+    const now = f ? f.tech : true;
+    return roles.every((r) => isTechRole(r) ?? now) ? "tech" : "all";
+  }
+  if (goal === "both") return "tech";
   if (!f) return null;
   return f.tech ? "tech" : "all";
 }
@@ -131,6 +139,7 @@ export async function prefill(db, userId, row, { previousRoles = [] } = {}) {
     if (error) throw error;
   }
 
+  if (isCareerChange(row.roles, row.field_id)) return;    // the profile shows the current job, which we do not know
   const { data: site } = await db.from("profiles").select("position").eq("id", userId).maybeSingle();
   if (site && !String(site.position || "").trim()) await db.from("profiles").update({ position: row.roles[0] }).eq("id", userId);
 }

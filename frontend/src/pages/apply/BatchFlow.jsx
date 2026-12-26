@@ -21,14 +21,14 @@ export default function BatchFlow({ paths = ALL }) {
     const { me, ready } = useReady()
     const set = useTitleSet({ enabled: ready })
     const step = params.get('step')
-    if (me.isError && !me.data) return <FlowPage back={paths.home} mid="New batch"><Failed err={me.error} onRetry={me.refetch} /></FlowPage>
+    if (me.isError && !me.data) return <FlowPage back={paths.home} mid="New batch" n={1} of={2}><Failed err={me.error} onRetry={me.refetch} /></FlowPage>
     if (me.data && !ready) return <Navigate to={paths.setup} replace />
     if (set.isError && !set.data) {
         const noRoles = set.error?.code === 'roles_missing'
-        return <FlowPage back={paths.home} mid="New batch">{noRoles ? <Empty title="Choose your roles first" action={<Btn to={paths.roles}>Choose roles</Btn>}>We need at least one role to search for jobs.</Empty> : <Failed err={set.error} onRetry={set.refetch} />}</FlowPage>
+        return <FlowPage back={paths.home} mid="New batch" n={1} of={2}>{noRoles ? <Empty title="Choose your roles first" action={<Btn to={paths.roles}>Choose roles</Btn>}>We need at least one role to search for jobs.</Empty> : <Failed err={set.error} onRetry={set.refetch} />}</FlowPage>
     }
     if (!set.data) {
-        return <FlowPage back={paths.home} mid="New batch"><div className="vr-head" role="status"><h1>Job titles we will search</h1><p className="vr-sub">Finding other names for your roles. This takes a few seconds.</p></div><Skeleton rows={6} /></FlowPage>
+        return <FlowPage back={paths.home} mid="New batch" n={1} of={2}><div className="vr-head" role="status"><h1>Job titles we will search</h1><p className="vr-sub">Finding other names for your roles. This takes a few seconds.</p></div><Skeleton rows={6} /></FlowPage>
     }
     if ((step === 'size' || step === 'few') && !set.data.set.confirmed_at) return <Navigate to={paths.base} replace />
     if (step === 'size') return <SizeStep paths={paths} data={set.data} />
@@ -75,13 +75,13 @@ function TitlesStep({ paths, data }) {
     const group = (kind, label) => {
         const list = titles.filter((t) => t.kind === kind)
         return list.length > 0 && (
-            <fieldset className="vr-field" style={{ gap: 0 }}>
-                <legend className="vr-sec-h" style={{ width: '100%' }}><span className="vr-label">{label}</span>{counts.data && <span className="vr-small" aria-hidden="true">Jobs</span>}</legend>
-                <ul className="vr-list">
+            <fieldset className="vr-field">
+                <legend className="vr-sec-h" style={{ width: '100%', padding: 0, marginBottom: 6 }}><span className="vr-label">{label}</span>{counts.data && <span className="vr-small" aria-hidden="true">Jobs today</span>}</legend>
+                <ul className="vr-cells">
                     {list.map((t) => {
                         const c = counts.data?.by_title?.[t.t] ?? (total.data?.by_title?.[t.t])
                         return (
-                            <li key={t.t}><label className="vr-row"><input type="checkbox" checked={t.on} onChange={() => toggle(t.t)} /><span className="vr-row-t">{t.t}</span>
+                            <li key={t.t}><label className="vr-cell"><input type="checkbox" checked={t.on} onChange={() => toggle(t.t)} /><span className="vr-row-t">{t.t}</span>
                                 <span className="vr-row-e">{c != null ? <>{num(c)}<span className="sys-sr"> jobs</span></> : counts.isPending ? <span className="vr-sk" style={{ width: 28, height: 14 }} /> : ''}</span></label></li>
                         )
                     })}
@@ -90,7 +90,7 @@ function TitlesStep({ paths, data }) {
         )
     }
     return (
-        <FlowPage back={paths.home} mid="New batch" foot={(
+        <FlowPage back={paths.home} mid="New batch" n={1} of={2} foot={(
             <>
                 <Err>{!adding && err}</Err>
                 <p className="sys-sr" role="status">{counting ? 'Counting jobs' : n != null ? `${n} jobs match` : ''}</p>
@@ -108,9 +108,9 @@ function TitlesStep({ paths, data }) {
                     <input id="new-title" className="vr-input" autoFocus value={text} maxLength={60} autoComplete="off" aria-invalid={!!err} aria-describedby={err ? 'new-title-e' : undefined}
                         onChange={(e) => { setText(e.target.value); setErr(null) }} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); add() } if (e.key === 'Escape') { setAdding(false); setErr(null) } }} />
                     <Err id="new-title-e">{err}</Err>
-                    <Btn line onClick={add}>Add</Btn>
+                    <div className="vr-bar"><Btn auto line onClick={add}>Add title</Btn><button type="button" className="vr-link is-quiet" onClick={() => { setAdding(false); setText(''); setErr(null) }}>Cancel</button></div>
                 </div>
-            ) : <button type="button" className="vr-link" style={{ justifySelf: 'start', alignSelf: 'flex-start', gap: 6 }} onClick={() => setAdding(true)}><Plus size={16} aria-hidden="true" />Add a title</button>}
+            ) : <button type="button" className="vr-link" style={{ alignSelf: 'flex-start' }} onClick={() => setAdding(true)}><Plus size={16} aria-hidden="true" />Add a title</button>}
         </FlowPage>
     )
 }
@@ -167,7 +167,7 @@ function SizeStep({ paths, data }) {
     }
     const w = s.wallet
     return (
-        <FlowPage back={paths.base} mid="New batch" foot={w.data && c.rate && (
+        <FlowPage back={paths.base} mid="New batch" n={2} of={2} foot={w.data && c.rate && (
             <>
                 {s.error}
                 <Btn onClick={go} busy={s.busy}>{few ? 'Continue' : c.add > 0 ? `Add ${rupees(c.add)} and start` : 'Start applying'}</Btn>
@@ -189,10 +189,7 @@ function SizeStep({ paths, data }) {
                         <div><dt>In your wallet</dt><dd>{rupees(c.balance)}</dd></div>
                         <div className="is-main"><dt>To add</dt><dd>{rupees(c.add)}</dd></div>
                     </dl>
-                    <section className="vr-sec"><h2>When you are charged</h2>
-                        <p className="vr-sub">We set aside {upTo}{rupees(c.rate)} when we begin an application and take it only when that application is submitted. If it fails, the money goes back to your wallet.</p>
-                        <p className="vr-small">GST included.</p>
-                    </section>
+                    <p className="vr-small">We set aside {upTo}{rupees(c.rate)} when we begin an application and take it only when that application is submitted. If it fails, the money goes back to your wallet. GST included.</p>
                 </>
             )}
             {s.sheet}

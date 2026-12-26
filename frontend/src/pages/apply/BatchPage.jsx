@@ -4,7 +4,7 @@ import { Check } from 'lucide-react'
 import { ACTIVE_BATCH, num } from '../autoapply/ui'
 import { errorText } from '../../lib/errorText'
 import { useBatch, useBatchAction } from '../../lib/useAutoApply'
-import { Btn, Empty, Err, Failed, Heading, Skeleton, Squares, plural } from './kit'
+import { Btn, Card, Empty, Err, Failed, Heading, Meter, Pill, Skeleton, plural } from './kit'
 import { batchNumbers, dayLabel, useWallet } from './data'
 import { TaskRows, tasksToShow } from './TaskRows'
 import { FlowPage } from './Shell'
@@ -40,22 +40,22 @@ function Actions({ batch, state }) {
     const canPause = PAUSABLE.includes(batch.status)
     const a = ask && ASK[ask]
     return (
-        <section className="vr-sec" aria-label="Manage this batch">
+        <div className="vr-sec" role="group" aria-label="Manage this batch">
             <Err>{err}</Err>
             {a ? (
-                <div className="vr-panel" role="alertdialog" aria-labelledby="ask-t" aria-describedby="ask-d"><div><h2 id="ask-t">{a[0]}</h2><p className="vr-sub" id="ask-d">{a[1]}</p></div><Btn onClick={() => run(ask)} busy={act.isPending}>{a[2]}</Btn><Btn line onClick={() => setAsk(null)} disabled={act.isPending}>Keep going</Btn></div>
+                <div className="vr-sec" role="alertdialog" aria-labelledby="ask-t" aria-describedby="ask-d"><div><h2 id="ask-t">{a[0]}</h2><p className="vr-sub" id="ask-d">{a[1]}</p></div><div className="vr-bar"><Btn auto onClick={() => run(ask)} busy={act.isPending}>{a[2]}</Btn><Btn auto line onClick={() => setAsk(null)} disabled={act.isPending}>Keep going</Btn></div></div>
             ) : (
-                <>
-                    {batch.status === 'waiting_funds' && <Btn onClick={() => setTopup(1)}>Add money</Btn>}
-                    {batch.status === 'waiting_profile' && <Btn to="/apply/setup">Finish your answers</Btn>}
-                    {batch.status === 'paused' && <Btn onClick={() => run('resume')} busy={act.isPending}>Resume</Btn>}
-                    {state?.can_restart && <Btn onClick={() => run('restart')} busy={act.isPending}>Restart this batch</Btn>}
-                    {canPause && <Btn line onClick={() => setAsk('pause')}>Pause</Btn>}
+                <div className="vr-bar">
+                    {batch.status === 'waiting_funds' && <Btn auto onClick={() => setTopup(1)}>Add money</Btn>}
+                    {batch.status === 'waiting_profile' && <Btn auto to="/apply/setup">Finish your answers</Btn>}
+                    {batch.status === 'paused' && <Btn auto onClick={() => run('resume')} busy={act.isPending}>Resume</Btn>}
+                    {state?.can_restart && <Btn auto onClick={() => run('restart')} busy={act.isPending}>Restart this batch</Btn>}
+                    {canPause && <Btn auto line onClick={() => setAsk('pause')}>Pause</Btn>}
                     {(canPause || batch.status === 'paused') && batch.rate_paise != null && <button type="button" className="vr-link is-quiet" onClick={() => setAsk('cancel')}>Stop batch</button>}
-                </>
+                </div>
             )}
             <WalletTopUp key={topup} open={!!topup} wallet={wallet.data} shortfallPaise={topup} onClose={() => setTopup(0)} />
-        </section>
+        </div>
     )
 }
 
@@ -77,33 +77,37 @@ export default function BatchPage() {
                 <ol className="vr-steps" aria-live="polite">
                     {steps.map((s, i) => (
                         <li key={s.t} className={i < at ? 'is-done' : i === at ? 'is-now' : undefined} aria-current={i === at ? 'step' : undefined}>
-                            <span className="vr-mark" aria-hidden="true">{i < at && <Check size={13} strokeWidth={3} />}</span>
+                            <span className="vr-mark" aria-hidden="true">{i < at && <Check size={12} strokeWidth={3} />}</span>
                             <span><strong>{s.t}<span className="sys-sr">{i < at ? ', done' : i === at ? ', in progress' : ''}</span></strong>{s.sub && <span className="vr-small">{s.sub}</span>}</span>
                         </li>
                     ))}
                 </ol>
-                <Titles b={b} />
+                {titlesOf(b).length > 0 && <section className="vr-sec"><h2>Titles in this batch</h2><Tags list={titlesOf(b)} /></section>}
                 <Actions batch={b} state={state} />
             </FlowPage>
         )
     }
     const tasks = tasksToShow(q.data.tasks)
     const over = !ACTIVE_BATCH.includes(b.status)
+    const why = live?.message || state?.why
     return (
-        <FlowPage mid={mid}>
-            <div className="vr-sec" style={{ gap: 16 }}>
-                <div className="vr-head"><Heading focusKey="run">{num(n.applied)} of {num(n.total)} applied</Heading><p className="vr-sub">Started {dayLabel(b.created_at).toLowerCase()}{over && state?.label ? `. ${state.label}.` : ''}</p></div>
-                <Squares {...n} />
-                {(live?.message || state?.why) && <p className="vr-sub">{live?.message || state.why}</p>}
-            </div>
-            <Actions batch={b} state={state} />
-            <section className="vr-sec"><div className="vr-sec-h"><h2>Applications</h2>{n.applied > 0 && <Link className="vr-link" to={`/autoapply/batches/${b.id}/answers`} state={{ from: 'apply' }}>Your answers</Link>}</div>{tasks.length ? <TaskRows tasks={tasks} /> : <p className="vr-sub">None yet.</p>}</section>
-            <Titles b={b} />
+        <FlowPage mid={mid} plain>
+            <section className="vr-card">
+                <div className="vr-card-b">
+                    <div className="vr-sec-h" style={{ alignItems: 'flex-start' }}>
+                        <div className="vr-head"><Heading focusKey="run">{num(n.applied)} of {num(n.total)} applied</Heading><p className="vr-sub">Started {dayLabel(b.created_at).replace(/^(Today|Yesterday)$/, (d) => d.toLowerCase())}</p></div>
+                        <Pill tone={over || b.status === 'paused' ? undefined : /^waiting_(funds|profile)$/.test(b.status) ? 'warm' : 'pop'}>{state?.label || (over ? 'Finished' : 'Running')}</Pill>
+                    </div>
+                    <Meter {...n} />
+                    {why && <p className="vr-sub">{why}</p>}
+                    <Actions batch={b} state={state} />
+                </div>
+            </section>
+            <Card flush title="Applications" action={n.applied > 0 && <Link className="vr-link" to={`/autoapply/batches/${b.id}/answers`} state={{ from: 'apply' }}>Your answers</Link>}>{tasks.length ? <TaskRows tasks={tasks} /> : <div className="vr-card-b"><p className="vr-sub">None yet.</p></div>}</Card>
+            {titlesOf(b).length > 0 && <Card title="Titles in this batch"><Tags list={titlesOf(b)} /></Card>}
         </FlowPage>
     )
 }
 
-function Titles({ b }) {
-    const t = (Array.isArray(b.titles) ? b.titles : []).map((x) => (typeof x === 'string' ? x : x.t)).filter(Boolean)
-    return t.length > 0 && <section className="vr-sec"><h2>Titles in this batch</h2><p className="vr-sub">{t.join(', ')}</p></section>
-}
+const titlesOf = (b) => (Array.isArray(b.titles) ? b.titles : []).map((x) => (typeof x === 'string' ? x : x.t)).filter(Boolean)
+const Tags = ({ list }) => <div className="vr-chips" style={{ gap: 6 }}>{list.map((t) => <span key={t} className="vr-tag">{t}</span>)}</div>

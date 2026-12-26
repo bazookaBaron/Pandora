@@ -12,15 +12,18 @@ export function openStep(row) {
     return 5
 }
 
+/** Where a finished user goes: straight to Auto Apply, or (tech) the page with the two ways to start. */
+export const finishedPath = (state) => (state?.experience === 'all' ? '/apply' : START)
+
 /** Where /welcome continues. */
 export function resumePath(state) {
-    if (state?.finished) return START
+    if (state?.finished) return finishedPath(state)
     return stepPath(openStep(state?.row))
 }
 
 /** A step opened directly: null = show it, else the path to go to instead. */
 export function guardStep(param, state) {
-    if (param === 'start') return state?.finished ? null : resumePath(state)
+    if (param === 'start') return state?.finished && state.experience !== 'all' ? null : resumePath(state)
     const n = Number(param)
     if (!Number.isInteger(n) || n < 1 || n > STEPS) return resumePath(state)
     return n > openStep(state?.row) ? stepPath(openStep(state?.row)) : null
@@ -31,14 +34,12 @@ const NEW_ACCOUNT_MS = 14 * 24 * 3600 * 1000
 const QUIET = /^\/(auth|terms|privacy|refunds|contact|legal|subscription|welcome|apply|preview|pricing)(\/|$)|^\/autoapply\/(buy|batches)/
 
 /**
- * What to do on a page view with the switch on: 'welcome' (send there, once per session), 'prompt' (one dismissible
- * line) or null.
+ * What to do on a page view with the switch on: 'welcome' (a new account answers the questions first, there is no way
+ * around them), 'prompt' (one dismissible line for accounts from before the questions) or null.
  */
-export function firstRun({ pathname, createdAt, state, sentThisSession, skippedThisSession, promptDismissed, now = Date.now() }) {
+export function firstRun({ pathname, createdAt, state, promptDismissed, now = Date.now() }) {
     if (!state?.enabled || state.finished || QUIET.test(pathname)) return null
     const t = Date.parse(createdAt || '')
-    const isNew = Number.isFinite(t) && now - t < NEW_ACCOUNT_MS
-    if (isNew && !state.row?.skipped_at && !sentThisSession) return 'welcome'
-    if (promptDismissed || skippedThisSession) return null
-    return 'prompt'
+    if (Number.isFinite(t) && now - t < NEW_ACCOUNT_MS) return 'welcome'
+    return promptDismissed ? null : 'prompt'
 }

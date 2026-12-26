@@ -10,7 +10,7 @@ export function OtherSteps({ data }) {
     const n = (data?.sites?.length || 0) + (data?.unconfirmed?.length || 0) + (data?.profile ? 1 : 0)
     if (!n) return null
     return (
-        <ul className="vr-list has-top"><li>
+        <ul className="vr-list"><li>
             <Link className="vr-row" to="/autoapply/needs-you"><span className="vr-row-t"><strong>{plural(n, 'more step')}</strong><small>A site account, a confirmation or your profile</small></span><Chevron /></Link>
         </li></ul>
     )

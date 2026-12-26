@@ -4,10 +4,9 @@
  *   GET  /            { enabled, row, experience, finished }   never fails when the switch is off: { enabled: false }
  *   PUT  /            { step: 1-5, ...that step's answers }    saves one step
  *   POST /complete    all answers there -> pre-fills Auto Apply setup, returns the experience
- *   POST /skip        remembers that the user skipped
  *   POST /experience  { experience: 'tech' | 'all' }           the switch in Me / Profile
  *   GET  /matches     jobs per role from aa_role_counts
- *   GET  /questions   the extra setup questions for the user's field, with saved answers
+ *   GET  /questions   the extra setup questions for the field the user wants to work in, with saved answers
  *   PUT  /questions   { answers: { key: value } }              '' or null clears one
  *
  * Everything except GET / needs a signed-in user and the all-roles switch (lib/autoapply/allRoles.js).
@@ -17,7 +16,7 @@ import { supabaseAdmin } from "../lib/supabaseAdmin.js";
 import { optionalAuth, requireAuth } from "../lib/requireAuth.js";
 import { makeLimiter } from "../lib/rateKeys.js";
 import { RouteError, allRolesOn, missingTable, requireAllRoles, wrapRoute } from "../lib/autoapply/allRoles.js";
-import { FIELD_BY_ID } from "../lib/autoapply/roleCatalog.js";
+import { FIELD_BY_ID, wantedField } from "../lib/autoapply/roleCatalog.js";
 import { LAST_STEP, experienceFor, nextOpenStep, prefill, validateStep } from "../lib/autoapply/onboardingData.js";
 import { FIELD_QUESTION_KEYS, checkFieldAnswer, fieldQuestionsFor } from "../lib/autoapply/fieldQuestions.js";
 
@@ -32,7 +31,7 @@ export async function getOnboarding(db, userId) {
 const publicRow = (r) => (r ? {
   goal: r.goal || null, field_id: r.field_id || null, roles: r.roles || [], years: r.years || null, country: r.country || null,
   cities: r.cities || [], remote: r.remote !== false, step: r.step || 1, experience: r.experience || null,
-  completed_at: r.completed_at || null, skipped_at: r.skipped_at || null,
+  completed_at: r.completed_at || null,
 } : null);
 
 const stateOf = (r) => ({
@@ -72,11 +71,14 @@ export function createOnboardingRouter({ db = supabaseAdmin, env = process.env, 
     }
     const old = await getOnboarding(db, req.user.id);
     const next = { ...(old || {}), ...patch };
+    // After onboarding, a view the user chose in Me / Profile stays until an answer really changes where they belong.
+    const is = experienceFor(next);
+    const kept = old && old.completed_at && experienceFor(old) === is ? old.experience : null;
     const row = {
       ...patch,
       user_id: req.user.id,
       step: Math.max(Number(old && old.step) || 1, Math.min(LAST_STEP, step + 1)),
-      experience: step <= 2 ? experienceFor(next) || (old && old.experience) || null : (old && old.experience) || experienceFor(next),
+      experience: kept || is || (old && old.experience) || null,
       updated_at: now().toISOString(),
     };
     const { data, error } = await db.from(TABLE).upsert(row, { onConflict: "user_id" }).select("*").single();
@@ -93,15 +95,8 @@ export function createOnboardingRouter({ db = supabaseAdmin, env = process.env, 
     await prefill(db, req.user.id, old, { previousRoles: old.roles });
     const at = now().toISOString();
     const { data, error } = await db.from(TABLE)
-      .update({ completed_at: old.completed_at || at, skipped_at: null, step: LAST_STEP, experience: old.experience || experienceFor(old), updated_at: at })
+      .update({ completed_at: old.completed_at || at, skipped_at: null, step: LAST_STEP, experience: (old.completed_at && old.experience) || experienceFor(old), updated_at: at })
       .eq("user_id", req.user.id).select("*").single();
-    if (error) throw error;
-    res.json(stateOf(data));
-  }));
-
-  router.post("/skip", ...gate, write, wrapRoute("onboarding/skip", async (req, res) => {
-    const at = now().toISOString();
-    const { data, error } = await db.from(TABLE).upsert({ user_id: req.user.id, skipped_at: at, updated_at: at }, { onConflict: "user_id" }).select("*").single();
     if (error) throw error;
     res.json(stateOf(data));
   }));
@@ -135,7 +130,7 @@ export function createOnboardingRouter({ db = supabaseAdmin, env = process.env, 
 
   async function questionsFor(userId) {
     const row = await getOnboarding(db, userId);
-    const f = FIELD_BY_ID.get(row && row.field_id);
+    const f = FIELD_BY_ID.get(row && wantedField(row.roles, row.field_id));
     const questions = fieldQuestionsFor({ field: f ? { id: f.id, tech: f.tech } : null, years: row && row.years });
     const { data, error } = await db.from("aa_answers").select("question_key, answer").eq("user_id", userId).in("question_key", [...FIELD_QUESTION_KEYS]);
     if (error) throw error;

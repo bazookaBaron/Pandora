@@ -4,7 +4,7 @@ import { useAuth } from '../../contexts/AuthContext'
 import { supabase } from '../../lib/supabase'
 import { useOnboarding } from '../../lib/allRoles'
 import { firstRun } from '../../pages/welcome/flow'
-import { markSent, promptKeyFor, wasSent, wasSkipped } from '../../pages/welcome/session'
+import { promptKeyFor } from '../../pages/welcome/session'
 import { readFlag, welcomeKeyFor, writeFlag } from './storage'
 
 // QuickSetup (and its CSS) is a separate chunk, fetched only when about to show.
@@ -43,11 +43,10 @@ function WelcomeHost({ user, state }) {
     const navigate = useNavigate()
     const key = promptKeyFor(user.id)
     const [dismissed, setDismissed] = useState(() => !!readFlag(key))
-    const what = firstRun({ pathname, createdAt: user.created_at, state, sentThisSession: wasSent(), skippedThisSession: wasSkipped(), promptDismissed: dismissed })
+    const what = firstRun({ pathname, createdAt: user.created_at, state, promptDismissed: dismissed })
     useEffect(() => {
-        if (what !== 'welcome') return
-        markSent()
-        if (pathname !== '/') navigate('/welcome') // "/" sends new accounts there itself (StartPage)
+        // replace: Back must not bounce between the page and the questions. "/" sends new accounts there itself (StartPage)
+        if (what === 'welcome' && pathname !== '/') navigate('/welcome', { replace: true })
     }, [what, pathname, navigate])
     if (what !== 'prompt') return null
     return (

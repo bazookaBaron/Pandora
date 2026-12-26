@@ -25,7 +25,6 @@ export const EVENTS = {
     // all-roles onboarding and app (behind the server switch). Ids and counts only, never a typed role or name.
     ONBOARDING_STEP_VIEWED: 'onboarding_step_viewed',
     ONBOARDING_STEP_SAVED: 'onboarding_step_saved',
-    ONBOARDING_SKIPPED: 'onboarding_skipped',
     ONBOARDING_COMPLETED: 'onboarding_completed',
     ONBOARDING_CHOICE: 'onboarding_choice',
     APPLY_SETUP_STEP: 'apply_setup_step',

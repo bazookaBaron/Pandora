@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import express from "express";
 import { createOnboardingRouter } from "../routes/onboarding.js";
 import { allRolesOn } from "../lib/autoapply/allRoles.js";
-import { FIELDS, cleanRole } from "../lib/autoapply/roleCatalog.js";
+import { FIELDS, cleanRole, isCareerChange, isTechRole, wantedField } from "../lib/autoapply/roleCatalog.js";
 import { experienceFor, nextOpenStep, prefLocations, validateStep } from "../lib/autoapply/onboardingData.js";
 import { FIELD_QUESTIONS, checkFieldAnswer, fieldQuestionsFor } from "../lib/autoapply/fieldQuestions.js";
 import { validatePrefsInput } from "../lib/autoapply/setupOptions.js";
@@ -56,7 +56,7 @@ test("switch: off by default, on for everybody, or only for the test list", () =
 test("switch off: GET says so and every other route is not there, nothing is written", async () => {
   const { call, db } = await app({ env: {} });
   assert.deepEqual((await call("GET", "/")).body, { enabled: false });
-  for (const [m, p] of [["PUT", "/"], ["POST", "/complete"], ["POST", "/skip"], ["POST", "/experience"], ["GET", "/matches"], ["GET", "/questions"], ["PUT", "/questions"]]) {
+  for (const [m, p] of [["PUT", "/"], ["POST", "/complete"], ["POST", "/experience"], ["GET", "/matches"], ["GET", "/questions"], ["PUT", "/questions"]]) {
     assert.equal((await call(m, p, m === "GET" ? undefined : {})).status, 404, `${m} ${p}`);
   }
   assert.equal(db.rows("user_onboarding").length, 0);
@@ -133,6 +133,41 @@ test("experience: tech fields and interview preparation stay on the current site
   for (const f of FIELDS) assert.equal(experienceFor({ goal: "apply", field_id: f.id }), f.tech ? "tech" : "all");
 });
 
+test("career change: the roles wanted decide, not the current job", () => {
+  const e = (goal, field_id, ...roles) => experienceFor({ goal, field_id, roles });
+  assert.equal(e("apply", "software", "HR Executive"), "all");
+  assert.equal(e("apply", "software", "HR role"), "all", "typed");
+  assert.equal(e("both", "software", "HR Executive"), "all");
+  assert.equal(e("apply", "software", "Backend Engineer", "HR Executive"), "all");
+  assert.equal(e("apply", "hr", "Software Engineer"), "tech");
+  assert.equal(e("apply", "security", "Backend Engineer"), "tech");
+  assert.equal(e("prepare", "software", "HR Executive"), "tech");
+  assert.equal(e("apply", "software", "Zorbist"), "tech", "unknown role: the current field");
+  assert.equal(e("apply", "finance", "Zorbist"), "all");
+  assert.equal(e("apply", "data_ai", "Data Entry Operator"), "all");
+  for (const f of FIELDS) for (const r of f.roles) assert.equal(isTechRole(r) !== null, true, r);
+  assert.equal(wantedField(["HR Executive"], "software"), "hr");
+  assert.equal(wantedField([], "software"), "software");
+  assert.equal(isCareerChange(["HR Executive"], "software"), true);
+  assert.equal(isCareerChange(["Data Analyst"], "software"), false, "neighbouring field");
+  assert.equal(isCareerChange(["Accountant"], "finance"), false);
+});
+
+test("career change end to end: a software engineer who wants HR gets Auto Apply, HR questions and no wrong profile title", async () => {
+  const { call, db } = await app({ db: createFakeDb({ profiles: [{ id: "u1", position: "" }] }) });
+  for (const s of [{ step: 1, goal: "apply" }, { step: 2, field_id: "software" }, { step: 3, roles: ["HR Executive", "Recruiter"] }, { step: 4, years: "6-9", country: "IN" }]) await call("PUT", "/", s);
+  const done = await call("POST", "/complete");
+  assert.equal(done.body.experience, "all");
+  assert.deepEqual(db.rows("aa_profiles")[0].prefs.titles, ["HR Executive", "Recruiter"]);
+  assert.equal(db.rows("profiles")[0].position, "");
+  assert.ok((await call("GET", "/questions")).body.questions.some((q) => q.key === "facts.tools"));
+  // a view chosen by hand stays while the answers still mean the same, and follows them once they do not
+  await call("POST", "/experience", { experience: "tech" });
+  assert.equal((await call("PUT", "/", { step: 3, roles: ["HR Manager"] })).body.experience, "tech");
+  assert.equal((await call("PUT", "/", { step: 3, roles: ["Software Engineer"] })).body.experience, "tech");
+  assert.equal((await call("PUT", "/", { step: 3, roles: ["Accountant"] })).body.experience, "all");
+});
+
 test("complete: refused while a step is open, then fills Auto Apply setup without overwriting it", async () => {
   const { call, db } = await app({ db: createFakeDb({ profiles: [{ id: "u1", position: "" }] }) });
   const early = await call("POST", "/complete");
@@ -160,13 +195,12 @@ test("complete: refused while a step is open, then fills Auto Apply setup withou
   assert.deepEqual(db.rows("aa_profiles")[0].prefs.titles, ["Cost Accountant"]);
 });
 
-test("skip is remembered; the experience can be switched only after setup", async () => {
-  const { call } = await app();
-  assert.ok((await call("POST", "/skip")).body.row.skipped_at);
+test("there is no skip; the experience can be switched only after setup", async () => {
+  const { call, db } = await app();
+  assert.equal(createOnboardingRouter({ db, env: ON }).stack.some((l) => l.route && l.route.path === "/skip"), false);
   assert.equal((await call("POST", "/experience", { experience: "all" })).status, 409);
   for (const s of STEPS) await call("PUT", "/", s);
-  const done = await call("POST", "/complete");
-  assert.equal(done.body.row.skipped_at, null);
+  await call("POST", "/complete");
   assert.equal((await call("POST", "/experience", { experience: "tech" })).body.experience, "tech");
   assert.equal((await call("POST", "/experience", { experience: "x" })).status, 400);
 });

@@ -8,7 +8,7 @@ const GROUPS = [
     { id: 'pay', title: 'Notice period and salary', keys: ['facts.notice_period_days', 'facts.earliest_start_days', 'facts.current_ctc_lpa', 'facts.expected_ctc_lpa', 'facts.last_bonus_lpa'] },
     { id: 'study', title: 'Education', keys: ['facts.highest_degree', 'fields.degree', 'facts.education_branch', 'fields.school', 'facts.graduation_year'] },
     { id: 'permit', title: 'Where and how you can work', keys: ['facts.work_authorized_in', 'facts.visa_status', 'facts.needs_sponsorship', 'facts.willing_to_relocate', 'facts.willing_wfo', 'facts.willing_shifts'] },
-    { id: 'field', title: 'For your field', field: true, keys: ['fields.linkedin'] },
+    { id: 'field', title: 'For your roles', field: true, keys: ['fields.linkedin'] },
     { id: 'forms', title: 'Questions most forms ask', sub: 'We filled in the usual answers. Change any that are wrong for you, and answer the empty ones.', keys: ['facts.how_did_you_hear', 'facts.previously_worked_here', 'facts.has_referral', 'facts.background_check', 'facts.non_compete', 'facts.disciplinary_action', 'facts.marital_status', 'facts.disability', 'facts.veteran', 'facts.ethnicity'] },
 ]
 const LEFT_OUT = new Set(['fields.github', 'fields.website', 'facts.has_linkedin'])

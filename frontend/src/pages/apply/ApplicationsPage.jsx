@@ -1,9 +1,9 @@
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { Search } from 'lucide-react'
+import { MessageSquareText, Search } from 'lucide-react'
 import { useBatch, useBatches, useInbox, useNeedsYouForm } from '../../lib/useAutoApply'
 import { num } from '../autoapply/ui'
-import { Btn, Chevron, Empty, Failed, SearchBox, Skeleton, plural } from './kit'
+import { Btn, Card, Chevron, Empty, Failed, SearchBox, Skeleton, Tile, plural } from './kit'
 import { dayLabel } from './data'
 import { TaskRows, tasksToShow, whenOf } from './TaskRows'
 import { OtherSteps } from './NeedsPage'
@@ -52,9 +52,9 @@ export default function ApplicationsPage() {
         body = mails.isError && !mails.data ? <Failed err={mails.error} onRetry={mails.refetch} /> : !mails.data ? <Skeleton rows={5} h={64} />
             : !shown.length ? <Empty title={term ? 'Nothing found' : 'No replies yet'}>{term ? 'Try another company or job title.' : 'Emails from companies about your applications appear here.'}</Empty>
                 : byDay(shown, (m) => m.received_at).map((g) => (
-                    <section className="vr-sec" key={g.day}><h2 className="vr-small">{g.day}</h2>
-                        <ul className="vr-list has-top">{g.list.map((m) => <li key={m.id}><Link className="vr-row" to={`/autoapply/inbox?mail=${m.id}`}><span className="vr-row-t"><strong>{m.subject || 'No subject'}</strong><small>{m.company || m.from_name || m.sender}</small></span><Chevron /></Link></li>)}</ul>
-                    </section>
+                    <Card flush key={g.day} title={g.day} action={<span className="vr-count">{g.list.length}</span>}>
+                        <ul className="vr-list">{g.list.map((m) => <li key={m.id}><Link className="vr-row" to={`/autoapply/inbox?mail=${m.id}`}><Tile name={m.company || m.from_name || m.sender} tone="quiet" /><span className="vr-row-t"><strong>{m.subject || 'No subject'}</strong><small>{m.company || m.from_name || m.sender}</small></span><Chevron /></Link></li>)}</ul>
+                    </Card>
                 ))
     } else if (batches.isError && !list) body = <Failed err={batches.error} onRetry={batches.refetch} />
     else if (loading) body = <Skeleton rows={6} h={64} />
@@ -62,9 +62,9 @@ export default function ApplicationsPage() {
     else {
         body = (
             <>
-                {f === 'needs' && questions > 0 && <Link className="vr-need" to="/apply/needs"><span className="vr-row-t"><strong>Answer {plural(questions, 'question')}</strong><small>Then we carry on with these applications</small></span><Chevron /></Link>}
+                {f === 'needs' && questions > 0 && <Link className="vr-need" to="/apply/needs"><Tile icon={MessageSquareText} tone="warm" /><span className="vr-row-t"><strong>Answer {plural(questions, 'question')}</strong><small>Then we carry on with these applications</small></span><Chevron /></Link>}
                 {f === 'needs' && <OtherSteps data={form.data} />}
-                {rows.length ? byDay(rows, whenOf).map((g) => <section className="vr-sec" key={g.day}><h2 className="vr-small">{g.day}</h2><TaskRows tasks={g.list} /></section>)
+                {rows.length ? byDay(rows, whenOf).map((g) => <Card flush key={g.day} title={g.day} action={<span className="vr-count">{g.list.length}</span>}><TaskRows tasks={g.list} /></Card>)
                     : term ? <Empty title="Nothing found">Try another company or job title.</Empty>
                         : f === 'needs' ? (!questions && <Empty title="Nothing needs you">When a job form asks something we do not know, it appears here.</Empty>)
                             : <Empty title="No applications yet" action={!list.length && <Btn to="/apply/new">Start applying</Btn>}>{list.length ? 'Your batch is still looking for jobs.' : 'Every job we apply to appears here.'}</Empty>}
@@ -75,9 +75,11 @@ export default function ApplicationsPage() {
     return (
         <Page title="Applications" right={<button type="button" className="vr-tbtn is-end" aria-label="Search applications" aria-expanded={find !== null} onClick={() => setFind(find === null ? '' : null)}><Search size={20} aria-hidden="true" /></button>}>
             <h1 className="vr-only-web">Applications</h1>
-            {find !== null && <SearchBox id="app-q" label="Search by company or job title" placeholder="Company or job title" value={find} onChange={setFind} />}
-            <div className="vr-seg" role="group" aria-label="Show">
-                {tabs.map(([id, label, n]) => <button key={id} type="button" className={f === id ? 'is-on' : undefined} aria-pressed={f === id} onClick={() => setParams(id === 'all' ? {} : { f: id }, { replace: true })}>{label}{n != null && <span className="vr-num" style={{ color: 'var(--muted)' }}>{num(n)}</span>}</button>)}
+            <div className="vr-bar">
+                <div className="vr-seg" role="group" aria-label="Show">
+                    {tabs.map(([id, label, n]) => <button key={id} type="button" className={f === id ? 'is-on' : undefined} aria-pressed={f === id} onClick={() => setParams(id === 'all' ? {} : { f: id }, { replace: true })}>{label}{n != null && <span className="vr-count">{num(n)}</span>}</button>)}
+                </div>
+                <SearchBox id="app-q" shut={find === null} label="Search by company or job title" placeholder="Company or job title" value={find || ''} onChange={setFind} />
             </div>
             {body}
         </Page>

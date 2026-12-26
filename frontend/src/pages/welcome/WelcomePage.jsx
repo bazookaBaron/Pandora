@@ -1,55 +1,61 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Navigate, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { Check, Plus, X } from 'lucide-react'
+import {
+    BrainCircuit, Briefcase, Bug, Building2, Calculator, Check, CloudUpload, Code, Cog, ConciergeBell, Database, FileCheck, FlaskConical, GraduationCap, Handshake,
+    HardHat, Headset, Landmark, Layers, Megaphone, Palette, PenLine, Plus, Presentation, Scale, Send, Server, ShieldCheck, ShoppingBag, SquareKanban, Stethoscope, Truck,
+    Users, Workflow, Wrench, X, Zap,
+} from 'lucide-react'
 import { LOCATION_OPTIONS, locationUiOptions } from '../../../lib/autoapply/setupOptions.js'
+import { useAuth } from '../../contexts/AuthContext'
 import { EVENTS, track } from '../../lib/analytics'
-import { fieldErrors, useCompleteOnboarding, useRoleCatalog, useSaveStep, useSkipOnboarding } from '../../lib/allRoles'
+import { fieldErrors, useCompleteOnboarding, useRoleCatalog, useSaveStep } from '../../lib/allRoles'
 import { POPULAR_FIELDS, canAdd, norm, searchFields, searchRoles } from '../../lib/roleSearch'
 import { errorText } from '../../lib/errorText'
-import { AllRolesGate, BackButton, Btn, Chevron, Err, Failed, Heading, Logo, OfflineNote, RadioRows, SearchBox, Segmented, Skeleton, Top, useFullScreen } from '../apply/kit'
+import { AllRolesGate, BackButton, Btn, Err, Failed, Heading, Logo, OfflineNote, OptionCards, Progress, SearchBox, Segmented, Skeleton, Tile, Top, useFullScreen } from '../apply/kit'
 import { useResumeFile } from '../apply/useResumeFile'
 import ChoicePage from './ChoicePage'
-import { STEPS, START, guardStep, openStep, stepPath } from './flow'
-import { markSkipped } from './session'
+import { rememberExperience } from '../../lib/homeRoute'
+import { STEPS, finishedPath, guardStep, stepPath } from './flow'
 
 const GOALS = [
-    { value: 'apply', label: 'Applying to jobs', sub: 'We find matching jobs and submit the applications' },
-    { value: 'prepare', label: 'Preparing for tech interviews', sub: 'DSA, system design and low-level design' },
-    { value: 'both', label: 'Both' },
+    { value: 'apply', icon: Send, label: 'Applying to jobs', sub: 'We find matching jobs and submit the applications' },
+    { value: 'prepare', icon: Code, label: 'Preparing for tech interviews', sub: 'DSA, system design and low-level design' },
+    { value: 'both', icon: Layers, label: 'Both', sub: 'Practice for interviews while we apply for you' },
 ]
 const COUNTRIES = [{ value: 'IN', label: 'India' }, { value: 'US', label: 'United States' }, { value: 'EU', label: 'Europe' }]
 const YEARS = [['0', '0'], ['1-2', '1–2'], ['3-5', '3–5'], ['6-9', '6–9'], ['10+', '10+']].map(([value, label]) => ({ value, label }))
 
+const FIELD_ICON = {
+    software: Code, data_ai: BrainCircuit, devops_it: Server, qa: Bug, security: ShieldCheck, erp_crm: Database, product_project: SquareKanban, sales: Handshake, marketing: Megaphone,
+    finance: Calculator, banking: Landmark, hr: Users, support: Headset, operations: Workflow, supply_chain: Truck, consulting: Presentation, legal: Scale, design: Palette, content: PenLine,
+    healthcare: Stethoscope, pharma: FlaskConical, education: GraduationCap, mechanical: Cog, construction: HardHat, energy: Zap, retail: ShoppingBag, hospitality: ConciergeBell,
+    trades: Wrench, public: Building2,
+}
+
 /** ?edit=1: one step opened from Me or the batch pages. It saves and goes back instead of walking through the rest. */
 const useEditing = () => useSearchParams()[0].get('edit') === '1'
 
-/** Shared frame: progress, Back, Skip, one button. */
-function Step({ n, title, sub, children, onNext, busy, disabled, error, extra, nextLabel = 'Continue' }) {
-    const skip = useSkipOnboarding()
-    const navigate = useNavigate()
+/** Shared frame: progress, Back, one button. Every question has to be answered; only the resume can wait. */
+function Step({ n, title, sub, children, onNext, busy, disabled, error, nextLabel = 'Continue' }) {
+    const { logout } = useAuth()
     const editing = useEditing()
     useEffect(() => { track(EVENTS.ONBOARDING_STEP_VIEWED, { step: n }) }, [n])
-    async function onSkip() {
-        track(EVENTS.ONBOARDING_SKIPPED, { step: n })
-        markSkipped()
-        try { await skip.mutateAsync() } catch { /* asked again next visit */ }
-        navigate('/', { replace: true })
-    }
     return (
         <div className="vr">
             <Top left={editing ? <BackButton to="/apply/me" /> : n === 1 ? <Logo /> : <BackButton to={stepPath(n - 1)} />} mid={editing ? null : `Step ${n} of ${STEPS}`}
-                right={!editing && <button type="button" className="vr-tbtn is-end" onClick={onSkip} disabled={skip.isPending}>Skip</button>} />
-            {!editing && <div className="vr-prog" aria-hidden="true">{Array.from({ length: STEPS }, (_, i) => <span key={i} className={i < n ? 'is-on' : undefined} />)}</div>}
+                right={!editing && n === 1 && <button type="button" className="vr-tbtn is-end" onClick={logout}>Sign out</button>} />
             <OfflineNote />
-            <main className="vr-body">
-                <div className="vr-head"><Heading focusKey={n}>{title}</Heading>{sub && <p className="vr-sub">{sub}</p>}</div>
-                {children}
-            </main>
-            <footer className="vr-foot">
-                <Err>{error}</Err>
-                <Btn onClick={onNext} busy={busy} disabled={disabled}>{editing ? 'Save' : nextLabel}</Btn>
-                {extra}
-            </footer>
+            <div className="vr-sheet">
+                {!editing && <Progress n={n} of={STEPS} />}
+                <main className="vr-body">
+                    <div className="vr-head"><Heading focusKey={n}>{title}</Heading>{sub && <p className="vr-sub">{sub}</p>}</div>
+                    {children}
+                </main>
+                <footer className="vr-foot">
+                    <Err>{error}</Err>
+                    <Btn onClick={onNext} busy={busy} disabled={disabled}>{editing ? 'Save' : nextLabel}</Btn>
+                </footer>
+            </div>
         </div>
     )
 }
@@ -80,7 +86,7 @@ function GoalStep({ row }) {
     return (
         <Step n={1} title="What do you need help with?" sub="We use this to set up your account. You can change it later."
             onNext={() => s.next({ goal })} busy={s.busy} disabled={!goal} error={s.error}>
-            <RadioRows name="goal" legend="What do you need help with?" options={GOALS} value={goal} onChange={(v) => { setGoal(v); s.clear() }} error={s.fields.goal} />
+            <OptionCards name="goal" legend="What do you need help with?" options={GOALS} value={goal} onChange={(v) => { setGoal(v); s.clear() }} error={s.fields.goal} />
         </Step>
     )
 }
@@ -94,12 +100,13 @@ function FieldStep({ row }) {
     const fields = cat.data?.fields || []
     const list = q ? searchFields(fields, q) : all ? fields : POPULAR_FIELDS.map((id) => fields.find((f) => f.id === id)).filter(Boolean)
     return (
-        <Step n={2} title="What field do you work in?" onNext={() => s.next({ field_id: field })} busy={s.busy} disabled={!field || !cat.data} error={s.error}>
+        <Step n={2} title="What field do you work in now?" sub="On the next step you choose the roles you want. They can be in another field."
+            onNext={() => s.next({ field_id: field })} busy={s.busy} disabled={!field || !cat.data} error={s.error}>
             <SearchBox id="field-q" label="Search fields" placeholder="Search fields" value={q} onChange={setQ} />
             {cat.isError ? <Failed err={cat.error} onRetry={cat.refetch} /> : !cat.data ? <Skeleton rows={7} /> : (
                 <div>
                     {list.length > 0
-                        ? <RadioRows name="field" legend="Field" options={list.map((f) => ({ value: f.id, label: f.label }))} value={field} onChange={(v) => { setField(v); s.clear() }} error={s.fields.field_id} />
+                        ? <OptionCards two name="field" legend="Field" options={list.map((f) => ({ value: f.id, label: f.label, icon: FIELD_ICON[f.id] || Briefcase }))} value={field} onChange={(v) => { setField(v); s.clear() }} error={s.fields.field_id} />
                         : <p className="vr-sub" role="status">No field called “{q}”. Pick the closest one. On the next step you can type any role.</p>}
                     {!q && !all && <button type="button" className="vr-link" onClick={() => setAll(true)}>Show all {fields.length} fields</button>}
                     {(q && !list.length) && <button type="button" className="vr-link" onClick={() => { setQ(''); setAll(true) }}>Show all {fields.length} fields</button>}
@@ -109,19 +116,20 @@ function FieldStep({ row }) {
     )
 }
 
-const FIRST = 8
+const FIRST = 12
 function RoleStep({ row }) {
     const s = useStep(3)
     const cat = useRoleCatalog()
     const [roles, setRoles] = useState(row?.roles || [])
     const [q, setQ] = useState('')
     const [open, setOpen] = useState(false)           // all roles of the shown field
-    const [browse, setBrowse] = useState(false)       // list of the other fields
-    const [fieldId, setFieldId] = useState(row?.field_id)
+    const [picked, setFieldId] = useState(null)       // the field whose roles are listed
     const [said, setSaid] = useState('')
     const fields = useMemo(() => cat.data?.fields || [], [cat.data])
     const max = cat.data?.max_picks || 5
     const full = roles.length >= max
+    // start with the field of the first chosen role (it can differ from the current job), else the current field
+    const fieldId = picked || fields.find((f) => (row?.roles || []).some((r) => f.roles.includes(r)) && !(row?.roles || []).some((r) => fields.find((x) => x.id === row.field_id)?.roles.includes(r)))?.id || row?.field_id
     const field = fields.find((f) => f.id === fieldId) || fields[0]
     const count = useMemo(() => new Set(fields.flatMap((f) => f.roles)).size, [fields])
     const hits = useMemo(() => searchRoles(fields, q, { fieldId: row?.field_id }), [fields, q, row?.field_id])
@@ -138,7 +146,7 @@ function RoleStep({ row }) {
     const shown = field ? (open ? field.roles : field.roles.slice(0, FIRST)) : []
 
     return (
-        <Step n={3} title="Which roles do you want?" sub={`Pick up to ${max}. We look for other names for the same job too.`}
+        <Step n={3} title="Which roles do you want?" sub={`Pick up to ${max}. They can be different from your current job.`}
             onNext={() => s.next({ roles })} busy={s.busy} disabled={!roles.length} error={s.fields.roles || s.error}>
             <SearchBox id="role-q" label="Search roles or type your own" placeholder={count ? `Search ${count} roles or type your own` : 'Search roles or type your own'} value={q} onChange={setQ} onEnter={onEnter} />
             <p className="sys-sr" role="status">{said}</p>
@@ -146,7 +154,7 @@ function RoleStep({ row }) {
                 <section className="vr-sec" aria-label="Your roles">
                     <div className="vr-sec-h"><h2>Your roles</h2><span className="vr-small">{roles.length} of {max}</span></div>
                     <div className="vr-chips">
-                        {roles.map((r) => <button key={r} type="button" className="vr-chip is-on" aria-label={`Remove ${r}`} onClick={() => toggle(r)}>{r}<X size={16} aria-hidden="true" /></button>)}
+                        {roles.map((r) => <button key={r} type="button" className="vr-chip is-on" aria-label={`Remove ${r}`} onClick={() => toggle(r)}>{r}<X size={14} aria-hidden="true" /></button>)}
                     </div>
                     {full && <p className="vr-small">That is the most you can pick. Remove one to change it.</p>}
                 </section>
@@ -161,40 +169,27 @@ function RoleStep({ row }) {
                     <ul className="vr-list">
                         {typed && (
                             <li><button type="button" className="vr-row" onClick={addTyped} disabled={full}>
-                                <Plus size={20} aria-hidden="true" style={{ color: 'var(--vr-link)', flex: 'none' }} />
+                                <Plus size={16} aria-hidden="true" style={{ color: 'var(--vr-link)', flex: 'none' }} />
                                 <span className="vr-row-t"><strong>Add “{typed}”</strong><small>Use exactly what you typed</small></span>
                             </button></li>
                         )}
                         {hits.map((h) => (
                             <li key={h.role}><button type="button" className="vr-row" aria-pressed={has(h.role)} disabled={full && !has(h.role)} onClick={() => toggle(h.role)}>
                                 <span className="vr-row-t">{h.role}</span>
-                                {has(h.role) ? <Check size={18} aria-hidden="true" style={{ color: 'var(--vr-link)', flex: 'none' }} /> : <span className="vr-row-e" style={{ maxWidth: '45%' }}>{h.label}</span>}
+                                {has(h.role) ? <Check size={16} aria-hidden="true" style={{ color: 'var(--vr-link)', flex: 'none' }} /> : <span className="vr-row-e" style={{ maxWidth: '45%' }}>{h.label}</span>}
                             </button></li>
                         ))}
                     </ul>
                     <p className="vr-small">Cannot find your role? Type it. We search the job list for it either way.</p>
                 </section>
-            ) : browse ? (
-                <section className="vr-sec">
-                    <h2>Other fields</h2>
-                    <ul className="vr-list">
-                        {fields.filter((f) => f.id !== field?.id).map((f) => (
-                            <li key={f.id}><button type="button" className="vr-row" onClick={() => { setFieldId(f.id); setBrowse(false); setOpen(true); window.scrollTo(0, 0) }}>
-                                <span className="vr-row-t">{f.label}</span><span className="vr-row-e">{f.roles.length}</span><Chevron />
-                            </button></li>
-                        ))}
-                    </ul>
-                </section>
             ) : field && (
-                <section className="vr-sec">
-                    <h2>{field.label}</h2>
+                <section className="vr-sec" style={{ gap: 12 }}>
+                    <div className="vr-pick"><label htmlFor="role-field">Showing roles in</label>
+                        <select id="role-field" value={field.id} onChange={(e) => { setFieldId(e.target.value); setOpen(false) }}>{fields.map((f) => <option key={f.id} value={f.id}>{f.label}</option>)}</select></div>
                     <div className="vr-chips">
-                        {shown.filter((r) => !has(r)).map((r) => <button key={r} type="button" className="vr-chip" disabled={full} onClick={() => toggle(r)}>{r}</button>)}
+                        {shown.filter((r) => !has(r)).map((r) => <button key={r} type="button" className="vr-chip" disabled={full} onClick={() => toggle(r)}><Plus size={14} aria-hidden="true" style={{ color: 'var(--faint)' }} />{r}</button>)}
                     </div>
-                    <div style={{ display: 'grid', justifyItems: 'start' }}>
-                        {!open && field.roles.length > FIRST && <button type="button" className="vr-link" onClick={() => setOpen(true)}>Show all {field.roles.length} in {field.label.toLowerCase()}</button>}
-                        <button type="button" className="vr-link" onClick={() => setBrowse(true)}>Browse other fields</button>
-                    </div>
+                    {!open && field.roles.length > FIRST && <button type="button" className="vr-link" style={{ justifySelf: 'start' }} onClick={() => setOpen(true)}>Show all {field.roles.length}</button>}
                 </section>
             )}
         </Step>
@@ -220,8 +215,8 @@ export function CityPicker({ country, cities, onChange, error }) {
         <div className="vr-field">
             <h2 className="vr-label">Cities <span className="vr-small">(leave empty for anywhere)</span></h2>
             <div className="vr-chips">
-                {cities.map((c) => <button key={c} type="button" className="vr-chip is-on" aria-label={`Remove ${c}`} onClick={() => onChange(cities.filter((x) => x !== c))}>{c}<X size={16} aria-hidden="true" /></button>)}
-                {!adding && cities.length < MAX_CITIES && <button type="button" className="vr-chip is-add" onClick={() => setAdding(true)}><Plus size={16} aria-hidden="true" />Add city</button>}
+                {cities.map((c) => <button key={c} type="button" className="vr-chip is-on" aria-label={`Remove ${c}`} onClick={() => onChange(cities.filter((x) => x !== c))}>{c}<X size={14} aria-hidden="true" /></button>)}
+                {!adding && cities.length < MAX_CITIES && <button type="button" className="vr-chip is-add" onClick={() => setAdding(true)}><Plus size={14} aria-hidden="true" />Add city</button>}
             </div>
             {adding && (
                 <div>
@@ -260,37 +255,37 @@ function WhereStep({ row }) {
     )
 }
 
-function ResumeStep({ state }) {
+function ResumeStep() {
     const navigate = useNavigate()
+    const { user } = useAuth()
     const save = useSaveStep()
     const done = useCompleteOnboarding()
     const file = useResumeFile()
     const [err, setErr] = useState(null)
     const [over, setOver] = useState(false)
-    async function finish(withResume) {
+    const has = file.onFile
+    async function finish() {
         setErr(null)
         try {
             await save.mutateAsync({ step: 5 })
             const d = await done.mutateAsync()
-            track(EVENTS.ONBOARDING_COMPLETED, { experience: d.experience, goal: d.row?.goal, field: d.row?.field_id, roles: d.row?.roles?.length, has_cv: withResume })
-            navigate(START)
+            track(EVENTS.ONBOARDING_COMPLETED, { experience: d.experience, goal: d.row?.goal, field: d.row?.field_id, roles: d.row?.roles?.length, has_cv: has })
+            rememberExperience(user?.id, d.experience)
+            navigate(finishedPath(d), { replace: true })
         } catch (e) {
             const step = e?.body?.error?.step
             if (step) navigate(stepPath(step), { replace: true })
             else setErr(errorText(e))
         }
     }
-    const busy = save.isPending || done.isPending
-    const has = file.onFile
     return (
-        <Step n={5} title="Add your resume" sub="We fill application forms from it, so you type less later." nextLabel={file.busy ? 'Reading your resume' : 'Continue'}
-            onNext={() => finish(true)} busy={busy || file.busy} disabled={!has} error={err}
-            extra={!has && !file.busy && <button type="button" className="vr-link is-quiet" onClick={() => finish(false)} disabled={busy}>Add it later</button>}>
+        <Step n={5} title="Add your resume" sub="We fill the application forms from it. Optional now, needed before we apply for you." nextLabel={file.busy ? 'Reading your resume' : has ? 'Finish' : 'Finish without a resume'}
+            onNext={finish} busy={save.isPending || done.isPending || file.busy} error={err}>
             <div className="vr-field">
                 <label className={`vr-drop${over ? ' is-over' : ''}`} htmlFor="cv" onDragOver={(e) => { e.preventDefault(); setOver(true) }} onDragLeave={() => setOver(false)}
                     onDrop={(e) => { e.preventDefault(); setOver(false); file.pick(e.dataTransfer.files?.[0]) }}>
-                    <b>{file.busy ? 'Uploading and reading…' : has ? 'Resume added. Choose another file' : 'Choose a file'}</b>
-                    <span className="vr-small">PDF or DOCX, up to 5 MB</span>
+                    <Tile icon={has ? FileCheck : CloudUpload} tone={has ? 'green' : undefined} />
+                    <span><b>{file.busy ? 'Uploading and reading…' : has ? 'Resume added. Choose another file' : 'Choose a file'}</b><span className="vr-small">PDF or DOCX, up to 5 MB</span></span>
                 </label>
                 <input id="cv" type="file" className="sys-sr" disabled={file.busy} accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
                     aria-describedby={file.error ? 'cv-err' : undefined} onChange={(e) => { file.pick(e.target.files?.[0]); e.target.value = '' }} />
@@ -298,7 +293,6 @@ function ResumeStep({ state }) {
                 <p className="sys-sr" role="status">{file.busy ? 'Reading your resume' : has ? 'Resume added' : ''}</p>
                 <p className="vr-small">Only used for your applications. You can replace it any time from Me.</p>
             </div>
-            {state.finished && <p className="vr-small">Your other answers are saved.</p>}
         </Step>
     )
 }
@@ -313,7 +307,7 @@ function Flow({ state }) {
     if (to) return <Navigate to={to} replace />
     if (step === 'start') return <ChoicePage state={state} />
     const Page = PAGES[step]
-    return <Page key={step} row={state.row} state={state} open={openStep(state.row)} />
+    return <Page key={step} row={state.row} />
 }
 
 export default function WelcomePage() {

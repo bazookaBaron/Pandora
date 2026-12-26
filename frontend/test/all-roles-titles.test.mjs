@@ -144,7 +144,7 @@ test("title list: one AI call per profile, also for two requests at once; name n
   assert.equal(a.body.set.hash, b.body.set.hash);
   await call("POST", "/", {});
   assert.equal(seen.length, 1);
-  assert.deepEqual(seen[0].input, { roles: ["Accountant"], skills: ["Excel"], years: "3-5", fieldId: "finance" });
+  assert.deepEqual(seen[0].input, { roles: ["Accountant"], skills: ["Excel"], years: "3-5", fieldId: "finance", change: false, currentField: null });
   assert.equal(db.rows("aa_title_sets").length, 1);
   assert.equal((await call("POST", "/", {}, "nobody")).body.error.code, "roles_missing");
 });
@@ -223,4 +223,16 @@ test("start: wallet errors pass through", async () => {
   assert.equal(e.status, 402);
   assert.equal(e.body.error.shortfall_paise, 500);
   assert.equal((await (await app({ env: { AUTOAPPLY_ENABLED: "" } })).call("POST", "/start", {})).status, 404);
+});
+
+test("career change: titles come from the wanted field, never from the current one", () => {
+  const input = { roles: ["HR Executive"], years: "10+", fieldId: "hr", change: true, currentField: "Software engineering", skills: ["Java"] };
+  const got = names(validateTitles(same(["Human Resources Executive", "Java Developer", "Software Engineer", "Senior HR Executive", "Junior HR Executive"]), input));
+  for (const t of ["HR Executive", "Junior HR Executive"]) assert.ok(got.includes(t), t);
+  for (const t of ["Java Developer", "Software Engineer", "Senior HR Executive"]) assert.ok(!got.includes(t), t);
+  assert.ok(fallbackTitles(input).length >= 5);
+  assert.ok(!names(fallbackTitles(input)).some((t) => /software|developer/i.test(t)));
+  assert.match(buildPrompt(input), /changing career[\s\S]*CURRENT FIELD \(being left\): Software engineering/);
+  assert.doesNotMatch(buildPrompt({ ...input, change: false }), /changing career/);
+  assert.notEqual(profileHash(input), profileHash({ ...input, change: false }));
 });

@@ -20,7 +20,6 @@ import { useOnboarding } from './lib/allRoles'
 import { rememberExperience, rememberedExperience } from './lib/homeRoute'
 import { hasOwnChrome, homeFor } from './pages/apply/paths'
 import { firstRun } from './pages/welcome/flow'
-import { wasSkipped } from './pages/welcome/session'
 
 // Phase 1.5: every page component is code-split behind React.lazy so the
 // production entry chunk no longer ships reactflow / monaco / jszip /
@@ -171,8 +170,8 @@ function StartPage({ children }) {
         // the landing page is for visitors: a signed-in user goes to their own start page
         if (loading || waiting) return <RouteFallback />
         if (uid) {
-            // a new account starts with the questions until they are finished or skipped
-            const ask = !wasSkipped() && firstRun({ pathname, createdAt: user.created_at, state: q.data }) === 'welcome'
+            // a new account starts with the questions until they are finished
+            const ask = firstRun({ pathname, createdAt: user.created_at, state: q.data }) === 'welcome'
             return <Navigate to={ask ? '/welcome' : SIGNED_IN_HOME} replace />
         }
     } else if (waiting && rememberedExperience(uid) === 'all') return <RouteFallback />

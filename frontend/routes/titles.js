@@ -17,7 +17,7 @@ import { getUserPlan as realGetUserPlan, requiresActivePlan as realRequiresActiv
 import { startBatch as realStartBatch } from "../lib/autoapply/wallet.js";
 import { autoApplyRequiresPlan } from "../lib/autoapply/limits.js";
 import { RouteError, missingTable, requireAllRoles, wrapRoute } from "../lib/autoapply/allRoles.js";
-import { cleanRole, cleanRoles, fieldsOfRole } from "../lib/autoapply/roleCatalog.js";
+import { FIELD_BY_ID, cleanRole, cleanRoles, isCareerChange, wantedField } from "../lib/autoapply/roleCatalog.js";
 import { YEAR_BAND } from "../lib/autoapply/onboardingData.js";
 import { applyCountryOf, COUNTRY_WIDE, GENERIC_ANYWHERE } from "../lib/autoapply/applyCountry.js";
 import { MAX_TITLES, buildTitleSet, cleanSkills, confirmTitles, profileHash } from "../lib/autoapply/titleSets.js";
@@ -44,7 +44,7 @@ export async function searchProfile(db, userId) {
   try { ob = await getOnboarding(db, userId); } catch (e) { if (!missingTable(e)) throw e; }
   const [{ data: prof, error: pErr }, { data: ans, error: aErr }] = await Promise.all([
     db.from("aa_profiles").select("prefs, profile").eq("user_id", userId).maybeSingle(),
-    db.from("aa_answers").select("question_key, answer").eq("user_id", userId).in("question_key", ["facts.total_experience_years", "fields.country", "fields.first_name", "fields.last_name"]),
+    db.from("aa_answers").select("question_key, answer").eq("user_id", userId).in("question_key", ["facts.total_experience_years", "facts.relevant_experience_years", "fields.country", "fields.first_name", "fields.last_name"]),
   ]);
   if (pErr) throw pErr;
   if (aErr) throw aErr;
@@ -53,7 +53,11 @@ export async function searchProfile(db, userId) {
   const answers = Object.fromEntries((ans || []).map((r) => [r.question_key, r.answer]));
   const picked = cleanRoles((ob && (ob.roles || []).length ? ob.roles : prefs.titles) || []);
   const roles = picked.ok ? picked.value : [];
-  const exact = answers["facts.total_experience_years"] === undefined ? NaN : Number.parseFloat(answers["facts.total_experience_years"]);
+  const number = (key) => (answers[key] === undefined ? NaN : Number.parseFloat(answers[key]));
+  const exact = number("facts.total_experience_years");
+  const relevant = number("facts.relevant_experience_years");
+  const current = (ob && ob.field_id) || null;
+  const change = isCareerChange(roles, current);
   const years = (ob && ob.years) || bandOf(exact);
   // the saved Auto Apply locations are what the batch itself uses, so counts follow them
   const locations = Array.isArray(prefs.locations) && prefs.locations.length ? prefs.locations.map(String) : null;
@@ -61,9 +65,12 @@ export async function searchProfile(db, userId) {
   const name = [resume.name, answers["fields.first_name"], answers["fields.last_name"]].filter(Boolean).join(" ");
   return {
     roles,
-    fieldId: (ob && ob.field_id) || (roles.map((r) => fieldsOfRole(r)[0]).find(Boolean) ?? null),
+    fieldId: wantedField(roles, current),
+    change,
+    currentField: change ? FIELD_BY_ID.get(current).label : null,
     years,
-    yearsNumber: Number.isFinite(exact) ? exact : years ? YEAR_BAND[years].mid : null,
+    // years in the old job do not count in the new one, so without an answer the search does not filter by years
+    yearsNumber: change ? (Number.isFinite(relevant) ? relevant : null) : Number.isFinite(exact) ? exact : years ? YEAR_BAND[years].mid : null,
     skills: cleanSkills(resume.skills, { name }),
     country: applyCountryOf(prefs, answers, ob && ob.country),
     cities,
@@ -97,7 +104,7 @@ export function createTitlesRouter({ db = supabaseAdmin, env = process.env, auth
     const since = new Date(now().getTime() - 24 * 3600 * 1000).toISOString();
     const { data: today, error: cErr } = await db.from("aa_title_sets").select("profile_hash").eq("user_id", uid).gte("updated_at", since).limit(AI_LISTS_PER_DAY + 1);
     if (cErr) throw cErr;
-    const set = await build({ roles: p.roles, skills: p.skills, years: p.years, fieldId: p.fieldId }, { useAi: (today || []).length < AI_LISTS_PER_DAY });
+    const set = await build({ roles: p.roles, skills: p.skills, years: p.years, fieldId: p.fieldId, change: p.change, currentField: p.currentField }, { useAi: (today || []).length < AI_LISTS_PER_DAY });
     if (old && set.source === "catalog") {             // still no AI: keep the list, look again tomorrow
       const { data, error } = await db.from("aa_title_sets").update({ updated_at: now().toISOString() }).eq("user_id", uid).eq("profile_hash", hash).select("*").single();
       if (error) throw error;

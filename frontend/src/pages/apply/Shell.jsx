@@ -3,7 +3,7 @@ import { House, List, User, Wallet } from 'lucide-react'
 import { useAnswersNeededCount, useWallet } from '../../lib/useAutoApply'
 import { rupees } from '../autoapply/ui'
 import { TABS, activeTab } from './paths'
-import { BackButton, Logo, OfflineNote, Top, useFullScreen } from './kit'
+import { BackButton, Logo, OfflineNote, Progress, Top, useFullScreen } from './kit'
 
 const ICON = { home: House, applications: List, wallet: Wallet, me: User }
 
@@ -36,28 +36,36 @@ function Balance() {
 }
 
 /** A tab of the app. */
-export function Page({ children, foot, title, right }) {
+export function Page({ children, title, right }) {
     return (
         <div className="vr vr-app">
             <div className="vr-web"><div className="vr-web-in"><Logo to="/apply" /><Tabs web /><Balance /></div></div>
             <Top line left={title ? <h1 className="vr-top-h">{title}</h1> : <Logo to="/apply" />} right={right || <Balance />} />
             <OfflineNote />
             <main className="vr-body is-wide">{children}</main>
-            {foot && <footer className="vr-foot">{foot}</footer>}
             <Tabs />
         </div>
     )
 }
 
-/** One step of a flow: back, a short title, one button. No tabs. */
-export function FlowPage({ children, foot, mid, back = '/apply', right }) {
+/**
+ * One step of a flow: back, a short title, one button. No tabs. On a wide screen the step is one bordered sheet;
+ * `plain` = the page brings its own cards. `n` of `of` draws the progress line.
+ */
+export function FlowPage({ children, foot, mid, back = '/apply', right, plain, wide, n, of }) {
     useFullScreen()
+    const body = <main className={`vr-body${plain ? ' is-plain' : ''}`}>{children}</main>
     return (
         <div className="vr vr-app is-flow">
-            <Top back line left={back ? <BackButton to={back} /> : <Logo to="/apply" />} mid={mid} right={right} />
+            <Top back line left={back ? <BackButton to={back} /> : <Logo to="/apply" />} mid={mid ?? (of ? `Step ${n} of ${of}` : null)} right={right} />
             <OfflineNote />
-            <main className="vr-body">{children}</main>
-            {foot && <footer className="vr-foot">{foot}</footer>}
+            {plain ? body : (
+                <div className={`vr-sheet${wide ? ' is-wide' : ''}`}>
+                    {of > 0 && <Progress n={n} of={of} />}
+                    {body}
+                    {foot && <footer className="vr-foot">{foot}</footer>}
+                </div>
+            )}
         </div>
     )
 }

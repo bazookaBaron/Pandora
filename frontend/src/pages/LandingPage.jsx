@@ -1,10 +1,11 @@
 import { Link } from 'react-router-dom'
+import { MessageSquareText, Send, SkipForward } from 'lucide-react'
 import Navbar from '../components/Navbar'
 import { useOnboarding } from '../lib/allRoles'
 import { AUTOAPPLY_ENABLED } from '../lib/sections'
 import { AUTO_APPLY } from '../../config/tiers.js'
 import { rupees } from './autoapply/ui'
-import { Btn, Squares } from './apply/kit'
+import { Btn, Meter, Pill, Tile } from './apply/kit'
 
 /** "/" for signed-out visitors (StartPage sends signed-in users to their own start page). */
 export default function LandingPage() {
@@ -29,13 +30,15 @@ export default function LandingPage() {
                             <Link to="/pricing">See pricing</Link>
                         </p>
                     </div>
-                    <section className="vr-sec" style={{ gap: 16 }} aria-label="Example of a batch">
-                        <div className="vr-sec-h"><h2>18 of 25 applied</h2><span className="vr-small">Example batch</span></div>
-                        <Squares applied={18} needs={2} doing={1} total={25} />
-                        <ul className="vr-list has-top">
-                            <li className="vr-row"><span className="vr-row-t"><strong>We submit the form</strong><small>You see the job, the time and the answers we used</small></span><span className="vr-row-e"><b className="is-green">Applied</b></span></li>
-                            <li className="vr-row"><span className="vr-row-t"><strong>A form asks something new</strong><small>You answer once, we carry on</small></span><span className="vr-row-e"><b className="is-warm">Needs you</b>Not charged</span></li>
-                            <li className="vr-row"><span className="vr-row-t"><strong>The job has closed</strong><small>We move to the next one</small></span><span className="vr-row-e"><b>Skipped</b>Not charged</span></li>
+                    <section className="vr-card" aria-label="Example of a batch">
+                        <div className="vr-card-b">
+                            <div className="vr-sec-h"><h2>18 of 25 applied</h2><span className="vr-small">Example batch</span></div>
+                            <Meter applied={18} needs={2} doing={1} total={25} />
+                        </div>
+                        <ul className="vr-list" style={{ borderTop: '1px solid var(--border)' }}>
+                            <li className="vr-row"><Tile icon={Send} /><span className="vr-row-t"><strong>We submit the form</strong><small>You see the job, the time and the answers we used</small></span><span className="vr-row-e"><Pill tone="green">Applied</Pill></span></li>
+                            <li className="vr-row"><Tile icon={MessageSquareText} tone="warm" /><span className="vr-row-t"><strong>A form asks something new</strong><small>You answer once, we carry on</small></span><span className="vr-row-e"><Pill tone="warm">Needs you</Pill>Not charged</span></li>
+                            <li className="vr-row"><Tile icon={SkipForward} tone="quiet" /><span className="vr-row-t"><strong>The job has closed</strong><small>We move to the next one</small></span><span className="vr-row-e"><Pill>Skipped</Pill>Not charged</span></li>
                         </ul>
                     </section>
                 </main>

@@ -69,7 +69,6 @@ function useStateMutation(mutationFn, { touches = true } = {}) {
 }
 export const useSaveStep = () => useStateMutation((body) => call('/api/onboarding', { method: 'PUT', json: body }))
 export const useCompleteOnboarding = () => useStateMutation(() => call('/api/onboarding/complete', { method: 'POST' }))
-export const useSkipOnboarding = () => useStateMutation(() => call('/api/onboarding/skip', { method: 'POST' }), { touches: false })
 export const useSetExperience = () => useStateMutation((experience) => call('/api/onboarding/experience', { method: 'POST', json: { experience } }), { touches: false })
 
 function useSignedIn(key, queryFn, opts = {}) {

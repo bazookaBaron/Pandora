@@ -67,9 +67,9 @@ export function QuestionsPage() {
         try { if (await f.submit()) { track(EVENTS.APPLY_SETUP_STEP, { step: 'field' }); navigate(-1) } } catch (e) { setErr(errorText(e)) }
     }
     return (
-        <FlowPage back="/apply/me" foot={f.count !== 0 && <><Err>{err}</Err><Btn onClick={go} busy={f.busy} disabled={f.loading}>Save</Btn></>}>
-            <div className="vr-head"><Heading focusKey="q">Questions for your field</Heading><p className="vr-sub">All optional. If a job needs something you leave empty, we ask you first or skip that job.</p></div>
-            {f.count === 0 ? <p className="vr-sub">Your field has no extra questions.</p> : f.ui}
+        <FlowPage wide back="/apply/me" foot={f.count !== 0 && <><Err>{err}</Err><Btn onClick={go} busy={f.busy} disabled={f.loading}>Save</Btn></>}>
+            <div className="vr-head"><Heading focusKey="q">Questions for your roles</Heading><p className="vr-sub">All optional. If a job needs something you leave empty, we ask you first or skip that job.</p></div>
+            {f.count === 0 ? <p className="vr-sub">Your roles have no extra questions.</p> : <div className="vr-form is-two">{f.ui}</div>}
         </FlowPage>
     )
 }
@@ -139,11 +139,11 @@ function Group({ group, n, next, back, values, setValues, saved }) {
     const input = (q) => <AnswerInput key={q.key} q={q.key === 'fields.linkedin' ? { ...q, required: false, requiredIf: undefined, label: 'LinkedIn profile URL', help: 'Many job forms require it. Leave it empty if you do not have one.' } : q} value={values[q.key]} values={values} error={errors[q.key]}
         onChange={(v) => set(q.key, v)} onBlur={() => setValues((cur) => { const m = cur[q.key] ? checkOne(q, cur) : undefined; setErrors((e) => ({ ...e, [q.key]: m })); return cur })} />
     return (
-        <FlowPage back={back} mid={`${n} of ${SETUP_GROUPS.length}`} foot={<><Err>{note}</Err><Btn onClick={go} busy={save.isPending || extra.busy}>Continue</Btn></>}>
+        <FlowPage wide back={back} n={n} of={SETUP_GROUPS.length} foot={<><Err>{note}</Err><Btn onClick={go} busy={save.isPending || extra.busy}>Continue</Btn></>}>
             <div className="vr-head"><Heading focusKey={group.id}>{group.title}</Heading>{(group.sub || n === 1) && <p className="vr-sub">{group.sub || 'Job forms ask these every time. You answer once.'}</p>}</div>
-            {need.length > 0 && <div className="vr-form">{need.map(input)}</div>}
-            {opt.length > 0 && <div className="vr-form">{!group.field && need.length > 0 && <h2>Optional</h2>}{opt.map(input)}</div>}
-            {group.field && <>{extra.ui}<p className="vr-small">Everything on this page is optional. If a job needs something you leave empty, we ask you first or skip that job.</p></>}
+            {need.length > 0 && <div className="vr-form is-two">{need.map(input)}</div>}
+            {opt.length > 0 && <div className="vr-form is-two">{!group.field && need.length > 0 && <h2 className="is-wide">Optional</h2>}{opt.map(input)}</div>}
+            {group.field && <><div className="vr-form is-two">{extra.ui}</div><p className="vr-small">Everything on this page is optional. If a job needs something you leave empty, we ask you first or skip that job.</p></>}
         </FlowPage>
     )
 }
@@ -173,10 +173,10 @@ function Finish({ me, back, n }) {
     }
     const linkFor = (m) => (m.key === 'resume' ? '/apply/me#resume' : SETUP_GROUPS.some((g) => g.keys.includes(m.key)) ? `/apply/setup?step=${SETUP_GROUPS.find((g) => g.keys.includes(m.key)).id}` : ['titles', 'locations', 'prefs'].includes(m.key) ? `/welcome/${m.key === 'locations' ? 4 : 3}?edit=1` : setupLinkFor([m]))
     return (
-        <FlowPage back={back} mid={`${n} of ${SETUP_GROUPS.length}`} foot={<><Err>{err.form}</Err><Btn onClick={go} busy={save.isPending || fresh.isFetching} disabled={missing.length > 0}>Continue</Btn></>}>
+        <FlowPage back={back} n={n} of={SETUP_GROUPS.length} foot={<><Err>{err.form}</Err><Btn onClick={go} busy={save.isPending || fresh.isFetching} disabled={missing.length > 0}>Continue</Btn></>}>
             <Heading focusKey="finish">{missing.length > 0 ? 'Almost ready' : 'Ready to apply'}</Heading>
             {missing.length > 0 && (
-                <section className="vr-sec"><h2>Still missing</h2><ul className="vr-list has-top">{missing.map((m) => <li key={m.key} className="vr-row"><span className="vr-row-t">{m.label}</span><Btn line to={linkFor(m)} style={{ width: 'auto', minHeight: 44 }} aria-label={`Add ${m.label}`}>Add</Btn></li>)}</ul></section>
+                <section className="vr-sec"><h2>Still missing</h2><ul className="vr-list">{missing.map((m) => <li key={m.key} className="vr-row"><span className="vr-row-t">{m.label}</span><Btn auto line to={linkFor(m)} aria-label={`Add ${m.label}`}>Add</Btn></li>)}</ul></section>
             )}
             <div className="vr-field"><label className="vr-label" htmlFor="c-email">Email for updates</label>
                 <input id="c-email" className="vr-input" type="email" inputMode="email" autoComplete="email" value={email} aria-invalid={!!err.email} aria-describedby={err.email ? 'c-email-e' : undefined} onChange={(e) => { setEmail(e.target.value); setErr({}) }} /><Err id="c-email-e">{err.email}</Err>

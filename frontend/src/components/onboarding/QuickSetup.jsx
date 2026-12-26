@@ -28,10 +28,10 @@ function textErr(v, label) {
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled])'
 
 /**
- * Post-signup quick setup: 3 steps on one small centered card. Every step is
- * skippable. Profile fields go to `profiles` via upsert (allowed columns only);
+ * Post-signup quick setup: 3 steps on one small centered card. It cannot be skipped or
+ * closed; the answers themselves are optional. Profile fields go to `profiles` via upsert (allowed columns only);
  * goals stay in localStorage (vb_goals_v1:<uid>).
- * onFinish(): called when done/skipped.
+ * onFinish(): called when done.
  */
 export default function QuickSetup({ uid, onFinish }) {
     const [step, setStep] = useState(0)
@@ -56,7 +56,6 @@ export default function QuickSetup({ uid, onFinish }) {
     useEffect(() => { headRef.current?.focus() }, [step])
 
     function onKeyDown(e) {
-        if (e.key === 'Escape') { e.stopPropagation(); onFinish(); return }
         if (e.key !== 'Tab' || !cardRef.current) return
         const items = [...cardRef.current.querySelectorAll(FOCUSABLE)]
         if (!items.length) return
@@ -103,7 +102,7 @@ export default function QuickSetup({ uid, onFinish }) {
     async function next() {
         if (step === 0) {
             setTried(true)
-            if (posErr || coErr || yoeErr) return   // inline errors show; Skip for now still works
+            if (posErr || coErr || yoeErr) return   // inline errors show
             await saveProfile()
         } // never blocks: a failure only shows a hint
         if (step === 1) writeFlag(goalsKeyFor(uid), JSON.stringify(goals))
@@ -179,8 +178,7 @@ export default function QuickSetup({ uid, onFinish }) {
                 <div className="fr-actions">
                     {step < 2 ? (
                         <>
-                            <button type="button" className="fr-skip" onClick={() => onFinish()}>Skip for now</button>
-                            <div className="fr-actions-r">
+                            <div className="fr-actions-r" style={{ marginLeft: 'auto' }}>
                                 {step > 0 && <button type="button" className="fr-btn" onClick={() => setStep(step - 1)}>Back</button>}
                                 <button type="button" className="fr-btn is-primary" onClick={next} disabled={saving}>
                                     {saving ? 'Saving…' : 'Continue'}

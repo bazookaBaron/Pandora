@@ -17,6 +17,7 @@ test('onboarding resumes at the first step without an answer', () => {
     assert.equal(resumePath({ row: row({ years: null }) }), '/welcome/4')
     assert.equal(resumePath({ row: row() }), '/welcome/5')
     assert.equal(resumePath({ row: row(), finished: true }), START)
+    assert.equal(resumePath({ row: row(), finished: true, experience: 'all' }), '/apply')
     assert.equal(openStep(null), 1)
 })
 
@@ -27,18 +28,17 @@ test('a deep link never skips an unanswered step, and Back to an answered one wo
     assert.equal(guardStep('x', { row: null }), '/welcome/1')
     assert.equal(guardStep('start', { row: row(), finished: false }), '/welcome/5')
     assert.equal(guardStep('start', { row: row(), finished: true }), null)
+    assert.equal(guardStep('start', { row: row(), finished: true, experience: 'all' }), '/apply')
 })
 
-test('first run: off = nothing, new = welcome once, existing or skipped = one prompt', () => {
+test('first run: off = nothing, new = always the questions, existing = one prompt', () => {
     const now = Date.parse('2026-12-26T00:00:00Z')
     const base = { pathname: '/', createdAt: '2026-12-25T00:00:00Z', state: { enabled: true, row: null }, now }
     assert.equal(firstRun({ ...base, state: { enabled: false } }), null)
     assert.equal(firstRun(base), 'welcome')
-    assert.equal(firstRun({ ...base, sentThisSession: true }), 'prompt')
+    assert.equal(firstRun({ ...base, promptDismissed: true, state: { enabled: true, row: { skipped_at: 'x' } } }), 'welcome', 'no way around it')
     assert.equal(firstRun({ ...base, createdAt: '2026-01-01T00:00:00Z' }), 'prompt')
     assert.equal(firstRun({ ...base, createdAt: '2026-01-01T00:00:00Z', promptDismissed: true }), null)
-    assert.equal(firstRun({ ...base, state: { enabled: true, row: { skipped_at: 'x' } }, skippedThisSession: true }), null)
-    assert.equal(firstRun({ ...base, state: { enabled: true, row: { skipped_at: 'x' } } }), 'prompt')
     assert.equal(firstRun({ ...base, state: { enabled: true, finished: true, row: row() } }), null)
     for (const pathname of ['/auth', '/welcome/2', '/apply', '/pricing', '/autoapply/buy']) assert.equal(firstRun({ ...base, pathname }), null, pathname)
 })
