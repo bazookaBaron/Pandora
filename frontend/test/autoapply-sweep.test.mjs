@@ -14,8 +14,8 @@ import { companyTerm } from "../routes/autoapply.js";
 import { createFakeDb } from "./fixtures/fakeSupabase.mjs";
 
 test("pricing: plans, packs and the order amount all come from the one config", () => {
-  assert.deepEqual([priceInrPaise("free", "monthly"), priceInrPaise("pro", "monthly"), priceInrPaise("max", "monthly")], [0, 29900, 59900]);
-  assert.deepEqual([priceInrPaise("pro", "yearly"), priceInrPaise("max", "yearly")], [299000, 599000]);
+  assert.deepEqual([priceInrPaise("free", "monthly"), priceInrPaise("pro", "monthly"), priceInrPaise("max", "monthly")], [0, 19900, 59900]);
+  assert.deepEqual([priceInrPaise("pro", "yearly"), priceInrPaise("max", "yearly")], [199000, 599000]);
   assert.deepEqual([priceUsdCents("pro", "monthly"), priceUsdCents("max", "monthly")], [499, 899]);
   assert.deepEqual([priceUsdCents("pro", "yearly"), priceUsdCents("max", "yearly")], [4990, 8990]);
   assert.equal(TIERS.free.price.monthly, 0);

@@ -34,7 +34,7 @@ export const TIERS = {
         // the safe default) users.
         // A Razorpay plan has a FIXED amount: changing a price here needs new
         // Razorpay plans too (docs/subscriptions.md, "Changing a price").
-        price_inr: { monthly: 29900, yearly: 299000 }, // ₹299/mo, ₹2,990/yr
+        price_inr: { monthly: 19900, yearly: 199000 }, // ₹199/mo, ₹1,990/yr. Becomes 29900 / 299000 once the new Razorpay plans exist (revert this commit)
         limits: {
             dsa_catalog_visible: Infinity,
             lld_catalog_visible: Infinity,

@@ -238,7 +238,7 @@ test("price guard: equal passes and is cached; a different amount, currency or p
   let calls = 0;
   let t = NOW;
   const g = createPlanPrices({ fetch: async (id) => { calls += 1; return plans[id]; }, now: () => t });
-  const want = { amount: priceInrPaise("pro", "monthly"), currency: "INR", period: "monthly" };
+  const want = { amount: 29900, currency: "INR", period: "monthly" };
   await g.assertPlanPrice({ planIdValue: "ok", ...want });
   await g.assertPlanPrice({ planIdValue: "ok", ...want });
   assert.equal(calls, 1, "cached");

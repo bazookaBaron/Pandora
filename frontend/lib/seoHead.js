@@ -229,7 +229,7 @@ function routeMeta({ key, base, path, post }) {
     return {
       title: "Pricing — Free, Pro & Max Plans | Vloombox",
       description:
-        "Auto Apply: ₹25 per application, you pay only when we submit. Interview prep: start free, or get Pro from ₹299 a month. Cancel anytime.",
+        "Auto Apply: ₹25 per application, you pay only when we submit. Interview prep: start free, or get Pro from ₹199 a month. Cancel anytime.",
       canonical: `${base}/pricing`,
       ogType: "website",
       ogImage: base + SITE.defaultOgImage,
