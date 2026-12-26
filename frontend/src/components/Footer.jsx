@@ -63,7 +63,7 @@ export default function Footer() {
                 background: 'var(--surface)',
                 color: 'var(--muted)',
                 padding: '32px 16px 28px',
-                marginTop: 48,
+                marginTop: isMobile ? 16 : 48,
             }}
         >
             <div

@@ -655,7 +655,7 @@ img, video, canvas, iframe { max-width: 100%; }
 .sys-stab[aria-selected="true"] { background: var(--tone, var(--pop)); border-color: var(--tone, var(--pop)); color: var(--surface); }
 .sys-stab:disabled { opacity: 0.45; cursor: not-allowed; }
 .sys-stab:focus-visible { outline: 2px solid var(--tone, var(--pop)); outline-offset: 2px; }
-.sys-stab-label { overflow: hidden; text-overflow: ellipsis; }
+.sys-stab-label { line-height: 1.4; overflow: hidden; text-overflow: ellipsis; }
 .sys-stab-count { min-width: 16px; height: 16px; padding: 0 4px; border-radius: 999px; display: inline-grid; place-items: center; font-size: var(--text-xs); background: var(--surface-2); color: var(--muted); }
 .sys-stab[aria-selected="true"] .sys-stab-count { background: color-mix(in srgb, var(--surface) 25%, transparent); color: var(--surface); }
 .sys-stabs.is-block .sys-stab { flex: 1 0 auto; }

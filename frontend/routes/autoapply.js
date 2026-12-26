@@ -1641,9 +1641,22 @@ export function createAutoApplyRouter(deps = {}) {
         throw bad("keys.p256dh and keys.auth are required.");
       }
       const owned = () => new AAError(409, "endpoint_owned", "This device is subscribed for another account; unsubscribe there first.");
-      const { data: have, error: hErr } = await db.from("aa_push_subscriptions").select("id, user_id").eq("endpoint", endpoint).maybeSingle();
+      const { data: have, error: hErr } = await db.from("aa_push_subscriptions").select("id, user_id, p256dh, auth").eq("endpoint", endpoint).maybeSingle();
       if (hErr) throw hErr;
-      if (have && have.user_id !== req.user.id) throw owned();
+      if (have && have.user_id !== req.user.id) {
+        // Another account signed in on the same browser. Only that browser knows both keys, so matching keys prove it
+        // is the same device: the alerts move to the account in use now. Anything else stays refused.
+        if (have.p256dh !== p256dh || have.auth !== auth) throw owned();
+        const { data, error } = await db
+          .from("aa_push_subscriptions")
+          .update({ user_id: req.user.id })
+          .eq("id", have.id)
+          .eq("user_id", have.user_id)
+          .select("id, endpoint, created_at");
+        if (error) throw error;
+        if (!data || !data[0]) throw owned();
+        return res.json({ ok: true, subscription: data[0] });
+      }
       let row;
       if (have) {
         // own device: refresh the keys (only where the row is still ours)

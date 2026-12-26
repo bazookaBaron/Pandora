@@ -220,7 +220,8 @@ label.vr-row { cursor: pointer; }
 }
 
 /* one dismissible prompt for existing accounts */
-.vr-ask { position: relative; z-index: 5; margin-top: var(--nav-h); padding: 6px 12px 6px 16px; display: flex; align-items: center; justify-content: center; gap: 4px 14px; font-size: 14px; background: var(--panel); border-bottom: 1px solid var(--border); }
+/* every page starts with room for the top bar; the line already sits below it, so that room is taken back */
+.vr-ask { position: relative; z-index: 5; margin: var(--nav-h) 0 calc(-1 * var(--nav-h)); padding: 6px 12px 6px 16px; display: flex; align-items: center; justify-content: center; gap: 4px 14px; font-size: 14px; background: var(--panel); border-bottom: 1px solid var(--border); }
 .vr-ask p { margin: 0; min-width: 0; }
 .vr-ask a { flex: none; min-height: 44px; display: inline-flex; align-items: center; font-weight: 600; color: var(--pop); }
 :root[data-theme="light"] .vr-ask a { color: #0b6f87; }

@@ -289,6 +289,16 @@ test("push/subscribe never reassigns another user's device; returns the subscrip
   assert.equal(db.rows("aa_push_subscriptions").find((x) => x.endpoint === "https://updates.push.services.mozilla.com/wpush/v2/dev-1").p256dh, "k1b");
 });
 
+test("push/subscribe: a second account on the same browser takes the alerts over", async () => {
+  const endpoint = "https://updates.push.services.mozilla.com/wpush/v2/dev-shared";
+  db.rows("aa_push_subscriptions").push({ id: 9901, user_id: U2, endpoint, p256dh: "same", auth: "same" });
+  const half = await call("POST", "/api/autoapply/push/subscribe", { body: { endpoint, keys: { p256dh: "same", auth: "other" } } });
+  assert.equal(half.status, 409);
+  const ok = await call("POST", "/api/autoapply/push/subscribe", { body: { endpoint, keys: { p256dh: "same", auth: "same" } } });
+  assert.equal(ok.status, 200);
+  assert.deepEqual(db.rows("aa_push_subscriptions").filter((x) => x.endpoint === endpoint).map((x) => x.user_id), [U1]);
+});
+
 test("inbox: unread count via head count; read-all returns how many it marked", async () => {
   for (let i = 0; i < 3; i++) mailDb.rows("aa_mail_events").push({ id: 7000 + i, user_id: U1, category: "important", kind: "interview", read_at: null, received_at: ago(i * MIN) });
   mailDb.rows("aa_mail_events").push({ id: 7100, user_id: U2, category: "important", read_at: null, received_at: ago(MIN) });

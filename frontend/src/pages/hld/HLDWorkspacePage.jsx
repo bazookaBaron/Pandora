@@ -579,9 +579,31 @@ function HLDWorkspaceInner() {
     if (isLoading) return <><Navbar /><div style={{ paddingTop: "calc(var(--nav-h) + 16px)" }}><LoadingState label="Loading…" /></div></>
     if (isError && error?.status === 401) return <><Navbar /><div style={{ paddingTop: "calc(var(--nav-h) + 16px)" }}><ErrorState err={error} /><p style={{ textAlign: 'center', marginTop: 12 }}><Button to="/hld" icon={ChevronLeft}>Back to {TERMS.hld.one}</Button></p></div></>
     // tierLocked (403 upgrade_required) keeps the header bar + a LockedPanel body,
-    // handled in the main return below — so don't fall into "not found"/error here.
+    // handled right below — so don't fall into "not found"/error here.
     if (isError && !tierLocked) return <><Navbar /><div style={{ paddingTop: "calc(var(--nav-h) + 16px)" }}><ErrorState title="Could not load this question." err={error} /><p style={{ textAlign: 'center', marginTop: 12 }}><Button to="/hld" icon={ChevronLeft}>Back to {TERMS.hld.one}</Button></p></div></>
     if (!problem && !tierLocked) return <><Navbar /><div style={{ paddingTop: "calc(var(--nav-h) + 16px)" }}><EmptyState art="diagram" tone="plan" title="Question not found." action={<Button to="/hld" icon={ChevronLeft}>Back to {TERMS.hld.one}</Button>} /></div></>
+
+    // Locked: the server sent no question, so the panels below (which read it) must not be built.
+    if (tierLocked) return (
+        <>
+            <Navbar />
+            <div className="pr-ws">
+                <div className="pr-ws-top">
+                    <PageHeader section="prepare" className="pr-ws-ph" back={{ to: '/hld', label: TERMS.hld.one }} title="System design question" />
+                </div>
+                    <div style={{ flex: 1, overflowY: 'auto' }}>
+                        <LockedPanel
+                            feature="hld_practice"
+                            used={error?.used}
+                            limit={error?.limit}
+                            resetsAt={error?.resetsAt}
+                            title="System design practice needs a Pro plan"
+                            subtitle="Free plans can browse. Upgrade to draw and get an AI score."
+                        />
+                    </div>
+            </div>
+        </>
+    )
 
     // Inline "monthly HLD-practice limit reached" note — shown near the FR/NFR
     // block and the Judge button when /api/hld/generate or /api/hld/judge 402s.
@@ -861,10 +883,10 @@ function HLDWorkspaceInner() {
                         section="prepare"
                         className="pr-ws-ph"
                         back={{ to: '/hld', label: TERMS.hld.one }}
-                        title={problem ? (problem.question || problem.title) : 'System design question'}
+                        title={problem.question || problem.title}
                         subtitle={null}
-                        aside={problem?.difficulty ? <DifficultyBadge difficulty={problem.difficulty} /> : null}
-                        action={!tierLocked && saveState !== 'idle' ? (
+                        aside={problem.difficulty ? <DifficultyBadge difficulty={problem.difficulty} /> : null}
+                        action={saveState !== 'idle' ? (
                         saveState === 'error' ? (
                             <button type="button" onClick={retrySave} role="alert" style={{
                                 fontSize: 'var(--text-xs)', fontWeight: 'var(--fw-bold)', padding: '2px 8px', borderRadius: 4, flexShrink: 0, cursor: 'pointer',
@@ -880,25 +902,14 @@ function HLDWorkspaceInner() {
                     />
 
                     {/* Mobile pane switcher */}
-                    {isMobile && !tierLocked && (
+                    {isMobile && (
                         <SmallTabs idPrefix="hld" label="Workspace panes" section="prepare" value={mobilePane} onChange={setMobilePane} block
                             items={[{ value: 'brief', label: 'Brief' }, { value: 'canvas', label: 'Draw' }, { value: 'judge', label: 'Score' }]} />
                     )}
                 </div>
 
                 {/* Body */}
-                {tierLocked ? (
-                    <div style={{ flex: 1, overflowY: 'auto' }}>
-                        <LockedPanel
-                            feature="hld_practice"
-                            used={error?.used}
-                            limit={error?.limit}
-                            resetsAt={error?.resetsAt}
-                            title="System design practice needs a Pro plan"
-                            subtitle="Free plans can browse. Upgrade to draw and get an AI score."
-                        />
-                    </div>
-                ) : !isMobile ? (
+                {!isMobile ? (
                     <div style={{ flex: 1, display: 'grid', gridTemplateColumns: '300px 1fr 280px', overflow: 'hidden' }}>
                         {leftPanel}
                         {centerPanel}

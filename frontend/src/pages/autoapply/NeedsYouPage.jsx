@@ -237,7 +237,7 @@ export default function NeedsYouPage() {
                             }}
                             canNext={!last || anything} busy={save.isPending}
                             nextLabel={last ? 'Save and retry' : 'Continue'}
-                            error={cur?.kind === 'fields' && tried[k] && cur.list.some((f) => errorOf(f)) ? 'Fix the highlighted answers to continue.' : last && !anything ? 'Answer at least one thing to save.' : null}>
+                            error={cur?.kind === 'fields' && tried[k] && cur.list.some((f) => errorOf(f)) ? 'Fix the highlighted answers to continue.' : null}>
                             {body}
                         </Stepper>
                     )}

@@ -53,7 +53,7 @@ export default function MePage({ state }) {
             <section className="vr-sec"><h2>Account</h2>
                 <ul className="vr-list has-top">
                     <li><button type="button" className="vr-row" onClick={toggleTheme}><span className="vr-row-t"><strong>Theme</strong></span><span className="vr-row-e">{theme === 'light' ? 'Light' : 'Dark'}</span></button></li>
-                    <li><button type="button" className="vr-row" onClick={toTech} disabled={swap.isPending}><span className="vr-row-t"><strong>Switch to interview prep</strong><small>DSA, system design and job listings. Auto Apply stays available</small></span><Chevron /></button></li>
+                    <li><button type="button" className="vr-row" onClick={toTech} disabled={swap.isPending}><span className="vr-row-t"><strong>Switch to interview prep</strong><small>DSA, system design and referrals. Auto Apply stays available</small></span><Chevron /></button></li>
                     <Row to="/profile" title="Account settings" />
                     <Row to="/contact" title="Help" />
                 </ul>

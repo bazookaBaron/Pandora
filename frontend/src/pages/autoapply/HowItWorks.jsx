@@ -1,9 +1,12 @@
 import { applicationPricePaise } from '../../../config/tiers.js'
 import { BellRing, ChevronDown, Code2, Inbox, KeyRound, Lightbulb, ListChecks, Send, Wallet } from 'lucide-react'
 import { Link } from 'react-router-dom'
+import { useOnboarding } from '../../lib/allRoles'
 
-/** One line on every visit: which jobs Auto Apply covers. */
+/** One line on every visit: which jobs Auto Apply covers. Not shown to people who can already use it for every job. */
 export function TechOnlyBar() {
+    const { data } = useOnboarding()
+    if (data?.enabled) return null
     return (
         <p className="aa-techbar" role="note">
             <Code2 size={16} aria-hidden="true" />

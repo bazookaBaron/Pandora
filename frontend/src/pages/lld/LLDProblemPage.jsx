@@ -389,8 +389,9 @@ export default function LLDProblemPage() {
             <>
                 <Navbar />
                 <div className="pr-ws">
-                    <PageHeader section="prepare" className="pr-ws-ph" back={{ to: '/lld', label: TERMS.lld.one }}
-                        title="Locked problem" subtitle="Upgrade to open every problem" />
+                    <div className="pr-ws-top">
+                        <PageHeader section="prepare" className="pr-ws-ph" back={{ to: '/lld', label: TERMS.lld.one }} title="Low-level design problem" />
+                    </div>
                     <div style={{ flex: 1, overflow: 'auto' }}>
                         <LockedPanel
                             title="This problem needs a Pro plan"

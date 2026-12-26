@@ -50,7 +50,7 @@
     --red: #f87171;
     --red-bg: rgba(248, 113, 113, 0.1);
     --scanline: rgba(255, 255, 255, 0.013);
-    --nav-bg: rgba(7, 11, 15, 0.92);
+    --nav-bg: rgb(7, 11, 15);
     --overlay: rgba(0, 0, 0, 0.7);
     --radius: 6px;
     --radius-lg: 10px;
@@ -100,7 +100,7 @@
     --red: #dc2626;
     --red-bg: rgba(220, 38, 38, 0.09);
     --scanline: rgba(0, 0, 0, 0.02);
-    --nav-bg: rgba(255, 255, 255, 0.9);
+    --nav-bg: rgb(255, 255, 255);
     --overlay: rgba(24, 24, 27, 0.45);
     color-scheme: light;
 }
@@ -851,7 +851,7 @@ html[data-nav-compact] { --nav-h: 48px; }
     }
 
     .wrap {
-        padding: 60px 16px 72px;
+        padding: 60px 16px 24px;
     }
 }
 

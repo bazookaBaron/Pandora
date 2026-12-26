@@ -56,7 +56,7 @@ export function TermsPage() {
             <P>These Terms govern your use of {BIZ.name} ({BIZ.site}), a web application for technical-interview preparation and AI-assisted résumé optimisation operated by {BIZ.legalName} (&ldquo;we&rdquo;, &ldquo;us&rdquo;). By creating an account or making a payment you agree to these Terms.</P>
 
             <H>1. The service</H>
-            <P>{BIZ.name} provides practice content and tools including data-structures & algorithms, low-level and high-level design practice, interview questions, a résumé optimiser, a referral request board and a jobs listing. Features available on each plan are described on the <Link to="/pricing">Pricing</Link> page. We may add, change or remove features over time.</P>
+            <P>{BIZ.name} provides practice content and tools including data-structures & algorithms, low-level and high-level design practice, interview questions, a résumé optimiser, a referral request board and Auto Apply, which finds matching jobs and submits applications for you. Features available on each plan are described on the <Link to="/pricing">Pricing</Link> page. We may add, change or remove features over time.</P>
 
             <H>2. Accounts</H>
             <P>You must provide accurate information, keep your credentials secure, and are responsible for activity under your account. You must be at least 16 years old (or the age of digital consent in your country) to use {BIZ.name}. One account per person.</P>
