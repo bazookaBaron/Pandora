@@ -91,6 +91,7 @@ import {
   runInterviewReminders,
 } from "./routes/autoapply.js";
 import { createOnboardingRouter } from "./routes/onboarding.js";
+import { createTitlesRouter } from "./routes/titles.js";
 import { makeLimiter, tokenOrIpKey, ipKey } from "./lib/rateKeys.js";
 import { registerProfileCompanyRoutes, getVerifiedCompany } from "./routes/profileCompany.js";
 import { normalizeCompany } from "./lib/companyNormalize.js";
@@ -4957,6 +4958,7 @@ app.use(
 );
 // All-roles onboarding and AI job titles: off until ALL_ROLES_ENABLED=1 (lib/autoapply/allRoles.js).
 app.use("/api/onboarding", createOnboardingRouter());
+app.use("/api/titles", createTitlesRouter());
 
 // ── Blog (public) ──────────────────────────────────────────────────
 // The `blogs` table (sql/13) is RLS-readable for published rows; these routes
