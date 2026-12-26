@@ -65,6 +65,8 @@ export function TermsPage() {
             <UL>
                 <li>Paid plans (Pro, Max) are <strong>recurring subscriptions</strong>, billed monthly or yearly. Your plan renews automatically at the end of each billing period and your payment method is charged until you cancel. If a renewal payment fails, you keep access for a 3-day grace period and then return to Free. Accounts that bought a fixed term before subscriptions began keep that term, which then ends without renewing.</li>
                 <li>Prices are shown in Indian Rupees (INR) or US dollars (USD) depending on your region and are processed by our payment partner, Razorpay. Applicable taxes, if any, are included or added at checkout.</li>
+                <li>If we change the price of a plan, existing subscribers keep the price of their current subscription until it is cancelled or changed to another plan.</li>
+                <li><strong>Auto Apply</strong> is paid from a prepaid wallet, not by subscription. The price is ₹25 per application, GST included, for batches started from now on. The amount is held when we start an application and charged only when it is submitted. A batch that is already running keeps the price it started with.</li>
                 <li>Access to a paid plan begins immediately after a successful payment is verified.</li>
                 <li>Refunds and cancellations are covered by our <Link to="/refunds">Refund & Cancellation Policy</Link>.</li>
             </UL>
@@ -166,6 +168,7 @@ export function RefundPage() {
                 <li><strong>Duplicate or incorrect charge</strong> — you were billed more than once for the same plan and term, or charged an amount other than the price shown at checkout.</li>
                 <li><strong>Payment taken but plan not activated</strong> — the payment succeeded but your plan was not granted due to a fault on our side that we are unable to fix.</li>
             </UL>
+            <P><strong>Auto Apply wallet:</strong> you pay ₹25 per application, only when we submit it. If an application is not submitted, the held amount goes back to your wallet.</P>
             <P>In those cases we correct the charge. We do not otherwise refund for change of mind, non-use of the service, or dissatisfaction with AI-generated output, which is variable by nature and provided for your review.</P>
 
             <H>4. Reporting a billing problem</H>

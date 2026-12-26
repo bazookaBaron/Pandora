@@ -98,7 +98,7 @@ const LLD_PROBLEM_TITLE_OVERRIDES = {
 
 // Kept in sync by hand with FAQ_ITEMS in frontend/src/pages/StaticPages.jsx —
 // that file is JSX (can't be imported into this plain-JS/Node module), so the
-// same six Q&A pairs are duplicated here verbatim for the FAQPage JSON-LD.
+// same Q&A pairs are duplicated here verbatim for the FAQPage JSON-LD.
 // Update both if the FAQ copy changes.
 const FAQ_ITEMS = [
   {
@@ -119,7 +119,11 @@ const FAQ_ITEMS = [
   },
   {
     q: "Does my subscription auto-renew?",
-    a: "No. Pro and Max are a one-time payment for a fixed term (monthly or yearly). Nothing renews automatically — when the term ends your account simply returns to the Free plan. You can cancel anytime by not renewing.",
+    a: "Yes. Pro and Max renew automatically each month or year until you cancel. Cancel anytime and you keep access until the end of the period you paid for, then you return to Free.",
+  },
+  {
+    q: "What does Auto Apply cost?",
+    a: "Auto Apply costs ₹25 per application, GST included, from your wallet. You pay only when we submit. It is not included in Pro or Max.",
   },
   {
     q: "How do I get help?",
@@ -272,7 +276,7 @@ function routeMeta({ key, base, path, post, jobsCompany }) {
     return {
       title: "Pricing — Free, Pro & Max Plans | Vloombox",
       description:
-        "Start free, then unlock Pro or Max for unlimited AI resume tailoring, system-design practice, and interview prep. One-time payment per term, billed in INR.",
+        "Auto Apply: ₹25 per application, you pay only when we submit. Interview prep: start free, or get Pro from ₹299 a month. Cancel anytime.",
       canonical: `${base}/pricing`,
       ogType: "website",
       ogImage: base + SITE.defaultOgImage,

@@ -22,6 +22,11 @@ export function isEligiblePlan(plan) {
   return AUTO_APPLY.plans.includes(plan);
 }
 
+/** AUTO_APPLY_REQUIRES_PLAN: on unless explicitly 0 / false / no / off. Off = any account can start wallet batches. */
+export function autoApplyRequiresPlan(env = process.env) {
+  return !/^(0|false|no|off)$/i.test(String((env && env.AUTO_APPLY_REQUIRES_PLAN) ?? "").trim());
+}
+
 export function packPrice(kind, size) {
   const p = AUTO_APPLY.packs[kind];
   const v = p && p[size];

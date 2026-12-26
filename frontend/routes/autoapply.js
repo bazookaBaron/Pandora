@@ -15,7 +15,7 @@ import express from "express";
 import multer from "multer";
 import { rateLimit } from "express-rate-limit";
 
-import { AUTO_APPLY } from "../config/tiers.js";
+import { AUTO_APPLY, applicationPricePaise } from "../config/tiers.js";
 import { supabaseAdmin } from "../lib/supabaseAdmin.js";
 import { resolveUser } from "../lib/requireAuth.js";
 import { getUserPlan as realGetUserPlan, requiresActivePlan as realRequiresActivePlan } from "../lib/entitlements.js";
@@ -28,7 +28,7 @@ import { decryptSecret } from "../lib/autoapply/vault.js";
 import { createAutoApplyAnswersRouter } from "./autoapplyAnswers.js";
 import { engineState, liveCounts, liveStatus } from "../lib/autoapply/liveStatus.js";
 import { batchState, restartBatch } from "../lib/autoapply/batchStates.js";
-import { isEligiblePlan, usageFor } from "../lib/autoapply/limits.js";
+import { autoApplyRequiresPlan, isEligiblePlan, usageFor } from "../lib/autoapply/limits.js";
 import { AAError, createAutoApplyOrder, quoteAutoApplyCoupon, verifyAutoApplyPayment, handleAutoApplyWebhook, expirePendingOrders } from "../lib/autoapply/orders.js";
 import { assertActivePlan, createTopupOrder, handleWalletWebhook, notifyWaitingFunds, remindWaitingFunds, retriggerFor, startBatch, verifyTopup, walletSummary } from "../lib/autoapply/wallet.js";
 import { verifyInbound, storeInbound, settleMail, settlePendingMail } from "../lib/autoapply/inbound.js";
@@ -353,6 +353,9 @@ export function createAutoApplyRouter(deps = {}) {
   // plan gate for wallet batches: entitlements.requiresActivePlan (effective plan). A test that injects only
   // getUserPlan gets the same decision derived from it.
   const requiresActivePlan = deps.requiresActivePlan || (deps.getUserPlan ? null : realRequiresActivePlan);
+  // AUTO_APPLY_REQUIRES_PLAN (default on): off = every account can start, resume and restart wallet batches. All
+  // other limits (monthly, daily, per company, consent, profile, balance) stay.
+  const planGate = () => (autoApplyRequiresPlan(getEnv) ? { requiresActivePlan, getUserPlan } : { requiresActivePlan: async () => ({ ok: true }) });
   const authenticate = deps.authenticate || defaultAuthenticate;
   const limiters = deps.limiters || {};
   const writeLimiter = limiters.write || passThrough;
@@ -388,6 +391,18 @@ export function createAutoApplyRouter(deps = {}) {
   const packsRetired = () => new AAError(410, "packs_retired", "Packs are no longer sold. Add money to your wallet and start a batch.");
 
   const router = express.Router();
+
+  // GET /public: what the signed-out pricing page needs (no user data, so before authenticate)
+  router.get("/public", (_req, res) => {
+    res.set("Cache-Control", "no-store");
+    res.json({
+      requires_plan: autoApplyRequiresPlan(getEnv),
+      // live for everyone (not only for the ALL_ROLES_EMAILS test list)
+      all_roles: /^(1|true|yes|on)$/i.test(String(getEnv.ALL_ROLES_ENABLED || "").trim()) && !String(getEnv.ALL_ROLES_EMAILS || "").trim(),
+      price_paise: applicationPricePaise(),
+    });
+  });
+
   router.use(authenticate);
   const supplyCache = ttlCache(SUPPLY_TTL_MS);
   const statsCache = ttlCache(STATS_TTL_MS);
@@ -467,7 +482,8 @@ export function createAutoApplyRouter(deps = {}) {
       const [plan, prof, usage, answers, profileCountry] = await Promise.all([getUserPlan(uid), getProfile(uid), usageFor(db, uid, now()), getAnswers(uid), getProfileCountry(uid)]);
       const alias = prof && prof.apply_alias;
       res.json({
-        eligible: isEligiblePlan(plan),
+        eligible: !autoApplyRequiresPlan(getEnv) || isEligiblePlan(plan),
+        requires_plan: autoApplyRequiresPlan(getEnv),
         plan,
         onboarding_done: !!(prof && prof.onboarding_done),
         profile: upgradeLegacyProfile((prof && prof.profile) || {}, SUGGEST_TITLES),
@@ -939,7 +955,7 @@ export function createAutoApplyRouter(deps = {}) {
     checkoutLimiter,
     wrap("batches/start", async (req, res) => {
       // must-apply companies are not offered any more: every batch is open-ended
-      const out = await startBatch({ db, requiresActivePlan, getUserPlan, userId: req.user.id, body: { ...(req.body || {}), must_companies: [] }, must: [], now: now() });
+      const out = await startBatch({ db, ...planGate(), userId: req.user.id, body: { ...(req.body || {}), must_companies: [] }, must: [], now: now() });
       res.status(201).json(out);
     }),
   );
@@ -1066,7 +1082,7 @@ export function createAutoApplyRouter(deps = {}) {
     writeLimiter,
     wrap("batch/resume", async (req, res) => {
       const batch = await ownBatch(req.user.id, req.params.id);
-      if (batch.rate_paise) await assertActivePlan({ requiresActivePlan, getUserPlan }, req.user.id); // wallet batch: lapsed plan can't continue
+      if (batch.rate_paise) await assertActivePlan(planGate(), req.user.id); // wallet batch: lapsed plan can't continue while a plan is required
       const inReview = batch.review_until && new Date(batch.review_until).getTime() > now().getTime();
       // a legacy parked cancel (before Cancel became Pause) is simply dropped: resume any time
       res.json({ batch: await updateBatchIf(batch, ["paused"], { status: inReview ? "review" : "running", cancel_requested_at: null }) });
@@ -1074,7 +1090,7 @@ export function createAutoApplyRouter(deps = {}) {
   );
 
   // Restart a batch that stopped early (finished_partial / waiting_supply / waiting_profile / expired) while it has
-  // credits left: back to 'shortlisting' with a fresh 30-day validity. Wallet batches need an active Pro/Max plan and
+  // credits left: back to 'shortlisting' with a fresh 30-day validity. Wallet batches need an active Pro/Max plan (while required) and
   // a balance of at least one application. Owner only; rate limited (a restart re-runs the whole shortlist).
   router.post(
     "/batches/:id/restart",
@@ -1082,7 +1098,7 @@ export function createAutoApplyRouter(deps = {}) {
     writeLimiter,
     wrap("batch/restart", async (req, res) => {
       const batch = await ownBatch(req.user.id, req.params.id);
-      const updated = await restartBatch({ db, requiresActivePlan, getUserPlan, userId: req.user.id, batch, now: now() });
+      const updated = await restartBatch({ db, ...planGate(), userId: req.user.id, batch, now: now() });
       res.json({ batch: updated, state: batchState(updated) });
     }),
   );

@@ -11,7 +11,7 @@ Vloombox helps software engineers and tech candidates find fresh job openings, o
 - https://www.vloombox.in/lld : Low-level design interview problems
 - https://www.vloombox.in/hld : High-level system design practice
 - https://www.vloombox.in/interview : Interview question bank
-- https://www.vloombox.in/pricing : Free, Pro, and Max plans (one-time payment per term)
+- https://www.vloombox.in/pricing : Free, Pro (from ₹299 a month) and Max plans, renewed until cancelled. Auto Apply is separate: ₹25 per submitted application
 - https://www.vloombox.in/about : About Vloombox
 - https://www.vloombox.in/faq : FAQ (referrals, data, subscriptions)
 - https://www.vloombox.in/blog : Blog

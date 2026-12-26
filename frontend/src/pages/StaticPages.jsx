@@ -300,6 +300,10 @@ const FAQ_ITEMS = [
         a: 'Yes. Pro and Max renew automatically each month or year until you cancel. Cancel anytime and you keep access until the end of the period you paid for, then you return to Free.',
     },
     {
+        q: 'What does Auto Apply cost?',
+        a: 'Auto Apply costs ₹25 per application, GST included, from your wallet. You pay only when we submit. It is not included in Pro or Max.',
+    },
+    {
         q: 'How do I get a refund?',
         a: 'Sales are final except for duplicate charges or a payment that did not activate the plan. Email support.vloombox@gmail.com with your registered email and Razorpay payment ID.',
     },

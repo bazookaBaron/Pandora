@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import Navbar from '../components/Navbar'
-import { TIERS, PLAN_ORDER, priceInrPaise, priceUsdCents } from '../../config/tiers.js'
+import { TIERS, CATALOG_COUNTS, applicationPricePaise, priceInrPaise, priceUsdCents } from '../../config/tiers.js'
 import { useEntitlements } from '../lib/useEntitlements'
 import { useGeoCurrency } from '../lib/useGeoCurrency'
 import { useAuth } from '../contexts/AuthContext'
@@ -12,12 +12,8 @@ import { track, EVENTS } from '../lib/analytics'
 import { track as trackUi, TRACK } from '../lib/track'
 import { startCheckout as startRazorpayCheckoutFlow } from '../lib/razorpay'
 import { apiFetch } from '../lib/apiClient'
-import { useAutoApplyMe } from '../lib/useAutoApply'
-import { PACK_SIZES, packPrice } from './autoapply/ui'
-import { Check, Minus, Zap } from 'lucide-react'
 import { AUTOAPPLY_ENABLED } from '../lib/sections'
-import { TERMS } from '../lib/copy'
-import { Segmented, Pill, Button, PageHeader, Row, Sheet } from '../components/ui'
+import { Segmented, Pill, Button, PageHeader, Sheet } from '../components/ui'
 
 // ── Plans (config-driven from config/tiers.js) ──────────────────────
 // Pro and Max are recurring Razorpay subscriptions: billed monthly or yearly,
@@ -26,15 +22,19 @@ import { Segmented, Pill, Button, PageHeader, Row, Sheet } from '../components/u
 // known (skeleton), so INR never flashes before USD.
 
 const PLAN_META = {
-    free: { name: 'Free', tagline: 'Try every feature', cta: 'Free forever' },
-    pro: { name: 'Pro', tagline: 'Everything you need to prep', badge: 'Most popular', cta: 'Get Pro', highlights: ['jobs', 'referrals', 'optimizer'] },
-    max: { name: 'Max', tagline: 'No limits, for daily prep', cta: 'Get Max', highlights: ['hld', 'referrals', 'optimizer'] },
+    pro: { name: 'Pro', tagline: 'Everything to prepare for interviews.', cta: 'Get Pro' },
+    max: { name: 'Max', tagline: 'Everything in Pro, with higher limits.', cta: 'Get Max' },
+    free: { name: 'Free', tagline: 'Try it first.' },
 }
+const SHOWN_PLANS = ['pro', 'max', 'free']
+
+const rupees = (paise) => `₹${Math.round((paise || 0) / 100).toLocaleString('en-IN')}`
 
 const FAQ = [
     ['Does my plan renew automatically?', 'Yes. Pro and Max renew every month or year until you cancel. You can cancel anytime from this page and keep access until the end of the period you paid for.'],
     ['What if a payment fails?', 'You keep access for 3 days while we retry. If it still fails, you return to Free. Nothing else is charged.'],
     ['Can I switch between Pro and Max?', 'Yes. The switch takes effect at your next renewal, on the same billing period.'],
+    ['Does Auto Apply come with a plan?', `No. Auto Apply is separate: ${rupees(applicationPricePaise())} per application, from your wallet. You pay only when we submit.`],
     ['Is there a free plan?', 'Yes. Free gives you some of every feature, forever.'],
 ]
 const PAYMENT_FAQ = {
@@ -43,44 +43,39 @@ const PAYMENT_FAQ = {
 }
 
 const isInf = (v) => v === Infinity || v === 'unlimited'
-const rupees = (paise) => `₹${Math.round((paise || 0) / 100).toLocaleString('en-IN')}`
 const dollars = (cents) => `$${((cents || 0) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 const priceOf = (plan, period, currency) => (currency === 'USD' ? priceUsdCents(plan, period) : priceInrPaise(plan, period))
 const money = (amount, currency) => (currency === 'USD' ? dollars(amount) : rupees(amount))
 const fmtDate = (iso) => (iso ? new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' }) : '')
 const cap = (s) => (s ? s[0].toUpperCase() + s.slice(1) : '')
 
-// ── Feature rows: ONE source for the card highlights and the table ──
-// kind 'access' renders the catalogue access flag; otherwise the numeric limit.
-const lowerTerm = (t) => t.one.toLowerCase()
-const FEATURES = [
-    { key: 'dsa', group: 'Practice', label: 'DSA problems', limitKey: 'dsa_catalog_visible', card: (v) => (isInf(v) ? 'All DSA problems' : `${v} DSA problems`) },
-    { key: 'lld', group: 'Practice', label: `${TERMS.lld.one} problems`, limitKey: 'lld_catalog_visible', card: (v) => (isInf(v) ? `All ${lowerTerm(TERMS.lld)} problems` : `${v} ${lowerTerm(TERMS.lld)} problems`) },
-    { key: 'hldBrowse', group: 'Practice', label: `${TERMS.hld.one} catalogue`, limitKey: 'hld_catalog_access', kind: 'access' },
-    { key: 'hld', group: 'Practice', label: `${TERMS.hld.one} practice / month`, limitKey: 'hld_practice_per_month', card: (v) => (isInf(v) ? `Unlimited ${lowerTerm(TERMS.hld)} practice` : `${v} ${lowerTerm(TERMS.hld)} practices / mo`) },
-    { key: 'interview', group: 'Practice', label: 'Interview questions per topic', limitKey: 'interview_q_per_subcategory', card: (v) => (isInf(v) ? 'All interview questions' : `${v} interview questions / topic`) },
-    { key: 'jobs', group: 'Jobs and referrals', label: 'Job listings', limitKey: 'jobs_visible', card: (v) => (isInf(v) ? 'All job listings' : `${v} job listings`) },
-    { key: 'jobAlerts', group: 'Jobs and referrals', label: 'Company job alerts', limitKey: 'company_subscriptions_max', card: (v) => `${v} company job alert${v === 1 ? '' : 's'}` },
-    { key: 'referrals', group: 'Jobs and referrals', label: 'Referral requests / month', limitKey: 'referral_requests_per_month', card: (v) => (isInf(v) ? 'Unlimited referral requests' : `${v} referral requests / mo`) },
-    { key: 'optimizer', group: 'Resume and AI', label: 'Resume checks / month', limitKey: 'resume_optimizer_per_month', card: (v) => (isInf(v) ? 'Unlimited resume checks' : `${v} resume checks / mo`) },
-    { key: 'ai', group: 'Resume and AI', label: 'AI explanations / month', limitKey: 'ai_explanations_per_month', card: (v) => `${v} AI explanations / mo` },
-]
+const perOf = (period) => (period === 'yearly' ? 'year' : 'month')
 
-// { text, on, check?, partial? } for one table cell.
-function cellFor(planId, f) {
-    const v = (TIERS[planId] || TIERS.free).limits[f.limitKey]
-    if (f.kind === 'access') return v === 'full' ? { text: 'Full', on: true, check: true } : { text: 'Browse only', on: false, partial: true }
-    if (isInf(v)) return { text: 'Unlimited', on: true }
-    if (!v) return { text: 'Not included', on: false }
-    return { text: v.toLocaleString('en-US'), on: true }
-}
-
-function highlightsFor(planId) {
-    const limits = (TIERS[planId] || TIERS.free).limits
-    return (PLAN_META[planId].highlights || [])
-        .map((k) => FEATURES.find((f) => f.key === k))
-        .filter(Boolean)
-        .map((f) => ({ key: f.key, label: f.card(limits[f.limitKey]) }))
+// ── What each plan contains: every number comes from the plan limits and the library counts ──
+const num = (v) => v.toLocaleString('en-IN')
+const monthly = (v) => (isInf(v) ? 'Unlimited' : v ? `${num(v)} a month` : 'Not included')
+const PLAN_ROWS = {
+    pro: (l) => [
+        ['DSA questions', isInf(l.dsa_catalog_visible) ? num(CATALOG_COUNTS.dsa) : num(l.dsa_catalog_visible), 'Filter by company'],
+        ['System design', num(CATALOG_COUNTS.hld), `${l.hld_practice_per_month} practice reviews a month`],
+        ['Low-level design', `${isInf(l.lld_catalog_visible) ? CATALOG_COUNTS.lld : l.lld_catalog_visible} problems`],
+        ['Interview questions', num(CATALOG_COUNTS.interview)],
+        ['Referral requests', monthly(l.referral_requests_per_month)],
+        ['Resume checks', monthly(l.resume_optimizer_per_month)],
+        ['AI explanations', monthly(l.ai_explanations_per_month)],
+    ],
+    max: (l) => [
+        ['System design practice', monthly(l.hld_practice_per_month)],
+        ['Referral requests', monthly(l.referral_requests_per_month)],
+        ['Resume checks', monthly(l.resume_optimizer_per_month)],
+        ['AI explanations', monthly(l.ai_explanations_per_month)],
+    ],
+    free: (l) => [
+        ['DSA questions', num(l.dsa_catalog_visible)],
+        ['Low-level design', `${l.lld_catalog_visible} problems`],
+        ['Interview questions', `${l.interview_q_per_subcategory} per topic`],
+        ['AI explanations', monthly(l.ai_explanations_per_month)],
+    ],
 }
 
 function Price({ ready, children }) {
@@ -88,75 +83,71 @@ function Price({ ready, children }) {
     return <>{children}</>
 }
 
-// ── One plan card ────────────────────────────────────────────────────
-function PlanCard({ id, billing, currency, ready, isCurrent, status, onSubscribe, onSwitch, pending, signedIn, sub }) {
+// ── One plan: price, what it contains, one button ─────────────────────
+function PlanSection({ id, billing, currency, ready, isCurrent, status, onSubscribe, onSwitch, pending, sub }) {
     const meta = PLAN_META[id]
     const isFree = id === 'free'
-    const featured = id === 'pro'
-    const monthly = priceOf(id, 'monthly', currency)
-    const yearly = priceOf(id, 'yearly', currency)
-    const headline = billing === 'yearly' ? yearly / 12 : monthly
+    // On your own plan: the price you really pay (it can be an older one), or no price when we do not know it.
+    const own = isCurrent && !isFree
+    const price = own
+        ? (sub?.price ? { amount: sub.price.amount, currency: sub.price.currency, period: sub.price.period } : null)
+        : { amount: isFree ? 0 : priceOf(id, billing, currency), currency, period: billing }
     const comingSoon = !isFree && status && !status.configured
     const canSwitch = !isFree && !isCurrent && !!sub?.recurring && !sub.cancel_at_period_end && !sub.pending_plan && sub.plan !== 'free'
 
     let cta
     if (isFree) {
-        cta = <Button variant="secondary" size="lg" block disabled>{isCurrent ? 'Current plan' : meta.cta}</Button>
+        cta = null
     } else if (isCurrent) {
-        cta = <Button variant="secondary" size="lg" block disabled>Current plan</Button>
+        cta = <Button variant="secondary" size="lg" block disabled className="pt-btn">Current plan</Button>
     } else if (comingSoon) {
-        cta = <Button variant="secondary" size="lg" block disabled>Coming soon</Button>
+        cta = <Button variant="secondary" size="lg" block disabled className="pt-btn">Coming soon</Button>
     } else if (canSwitch) {
-        cta = <Button variant="secondary" size="lg" block onClick={() => onSwitch(id)}>Switch to {meta.name}</Button>
+        cta = <Button variant="secondary" size="lg" block className="pt-btn" onClick={() => onSwitch(id)}>Switch to {meta.name}</Button>
     } else if (sub && sub.plan !== 'free') {
         // Legacy term, coupon or already cancelling: subscribe once it ends.
-        cta = <Button variant="secondary" size="lg" block disabled>After your current plan ends</Button>
+        cta = <Button variant="secondary" size="lg" block disabled className="pt-btn">After your current plan ends</Button>
     } else {
         cta = (
             <Button
-                variant={featured ? 'upgrade' : 'primary'}
+                variant="secondary"
                 size="lg"
                 block
+                className="pt-btn"
                 onClick={() => onSubscribe(id)}
                 disabled={!ready || !!pending}
                 busy={pending === id}
                 busyLabel="Opening checkout"
             >
-                {signedIn ? meta.cta : `Sign in to get ${meta.name}`}
+                {meta.cta}
             </Button>
         )
     }
 
     return (
-        <article className={`pt-card${featured ? ' is-featured' : ''}${isCurrent ? ' is-current' : ''}`} aria-label={`${meta.name} plan`}>
-            <div className="pt-card-head">
-                <h2 className="pt-name">{meta.name}</h2>
-                {isCurrent ? <Pill tone="active" soft>Current</Pill> : meta.badge && <Pill tone="active" soft>{meta.badge}</Pill>}
+        <section className="pt-plan" aria-label={`${meta.name} plan`}>
+            <div className="pt-plan-head">
+                <h3 className="pt-name">{meta.name}</h3>
+                {(price || !ready) && (
+                    <p className="pt-price">
+                        <Price ready={ready}>
+                            {price && <><span className="pt-amount">{isFree ? (currency === 'USD' ? '$0' : '₹0') : money(price.amount, price.currency)}</span>
+                                {!isFree && <span className="pt-per"> / {perOf(price.period)}</span>}</>}
+                        </Price>
+                    </p>
+                )}
             </div>
             <p className="pt-tagline">{meta.tagline}</p>
-
-            <div className="pt-price">
-                {isFree ? (
-                    <Price ready={ready}><span className="pt-amount">{currency === 'USD' ? '$0' : '₹0'}</span></Price>
-                ) : (
-                    <Price ready={ready}><span className="pt-amount">{money(headline, currency)}</span></Price>
-                )}
-                <span className="pt-per">/mo</span>
-            </div>
-            <p className="pt-billed">
-                {isFree
-                    ? 'No card needed'
-                    : <Price ready={ready}>{billing === 'yearly' ? `${money(yearly, currency)} billed yearly` : 'Billed monthly'}</Price>}
-            </p>
-
-            <ul className="pt-list">
-                {(isFree ? [{ key: 'free', label: 'Some of every feature' }] : highlightsFor(id)).map((h) => (
-                    <li key={h.key}><Check size={15} aria-hidden="true" /><span>{h.label}</span></li>
+            <dl className="pt-rows">
+                {PLAN_ROWS[id](TIERS[id].limits).map(([label, value, detail]) => (
+                    <div key={label}>
+                        <dt>{label}{detail && <span>{detail}</span>}</dt>
+                        <dd>{value}</dd>
+                    </div>
                 ))}
-            </ul>
-
-            <div className="pt-cta">{cta}</div>
-        </article>
+            </dl>
+            {cta && <div className="pt-cta">{cta}</div>}
+        </section>
     )
 }
 
@@ -174,7 +165,10 @@ function CurrentPlanPanel({ sub, onManage }) {
         line = `Cancelled. You keep ${name} until ${end}, then you move to Free. You will not be charged again.`
     } else if (sub.recurring) {
         status = <Pill tone="success" soft>Active</Pill>
-        line = `Renews automatically on ${end}${sub.billing_period ? ` (${sub.billing_period})` : ''}.`
+        // the real amount of this subscription; no price at all when it is not known
+        line = sub.price
+            ? `You pay ${money(sub.price.amount, sub.price.currency)} a ${perOf(sub.price.period)}. Renews automatically on ${end}.`
+            : `Renews automatically on ${end}${sub.billing_period ? ` (${sub.billing_period})` : ''}.`
         if (sub.pending_plan) line += ` Switching to ${cap(sub.pending_plan)} at that renewal.`
     } else {
         status = <Pill tone="history" soft>Fixed term</Pill>
@@ -196,82 +190,27 @@ function CurrentPlanPanel({ sub, onManage }) {
     )
 }
 
-// Auto Apply packs (prices come from GET /api/autoapply/me -> config.packs): one row.
-function AutoApplyRow({ currentPlan }) {
-    const me = useAutoApplyMe()
-    const config = me.data?.config
-    const eligible = me.data ? !!me.data.eligible : currentPlan === 'pro' || currentPlan === 'max'
-    const prices = ['service', 'product']
-        .flatMap((kind) => PACK_SIZES.map((size) => packPrice(config, kind, size)))
-        .filter((p) => p != null)
-    const from = prices.length ? Math.min(...prices) : null
+// ── Auto Apply: its own item, paid per application ──────────────────
+function AutoApplySection() {
+    const q = useQuery({
+        queryKey: ['autoapply-public'],
+        queryFn: () => apiFetch('/api/autoapply/public', { timeout: 8000 }),
+        staleTime: 5 * 60_000,
+        retry: 1,
+    })
+    const open = q.data?.requires_plan === false
+    const needs = q.data?.requires_plan === true
     return (
-        <ul className="sys-rows pt-aa" aria-label="Add-ons">
-            <li>
-                <Row
-                    leading={<Zap size={18} aria-hidden="true" />}
-                    tone="var(--pop)"
-                    title={`Auto Apply ${TERMS.pack.plural.toLowerCase()}`}
-                    sub={from != null ? `From ${rupees(from)} · needs Pro or Max` : 'Needs Pro or Max'}
-                    to={eligible ? '/autoapply/buy' : '/autoapply'}
-                />
-            </li>
-        </ul>
-    )
-}
-
-// ── Comparison table: grouped rows x Free/Pro/Max, sticky header ─────
-function CompareTable() {
-    const groups = useMemo(() => {
-        const out = []
-        for (const f of FEATURES) {
-            let g = out.find((x) => x.name === f.group)
-            if (!g) { g = { name: f.group, rows: [] }; out.push(g) }
-            g.rows.push(f)
-        }
-        if (AUTOAPPLY_ENABLED) {
-            out.push({ name: 'Add-ons', rows: [{ key: 'aa', label: `Auto Apply ${TERMS.pack.plural.toLowerCase()}`, addon: true }] })
-        }
-        return out
-    }, [])
-
-    return (
-        <section className="pt-compare" aria-labelledby="pt-compare-h">
-            <h2 id="pt-compare-h" className="pt-h2">Compare plans</h2>
-            <div className="pt-scroll" role="region" aria-label="Plan comparison table" tabIndex={0}>
-                <table className="pt-table">
-                    <thead>
-                        <tr>
-                            <th scope="col" className="pt-feature-col"><span className="sys-sr">Feature</span></th>
-                            {PLAN_ORDER.map((id) => (
-                                <th key={id} scope="col" className={id === 'pro' ? 'is-featured' : ''}>{PLAN_META[id].name}</th>
-                            ))}
-                        </tr>
-                    </thead>
-                    {groups.map((g) => (
-                        <tbody key={g.name}>
-                            <tr className="pt-group"><th scope="colgroup" colSpan={PLAN_ORDER.length + 1}>{g.name}</th></tr>
-                            {g.rows.map((f) => (
-                                <tr key={f.key}>
-                                    <th scope="row" className="pt-feature-col">{f.label}</th>
-                                    {PLAN_ORDER.map((id) => {
-                                        const c = f.addon
-                                            ? { text: id === 'free' ? 'Not included' : 'Available', on: id !== 'free' }
-                                            : cellFor(id, f)
-                                        let body
-                                        if (c.check) body = <><Check size={16} aria-hidden="true" /><span className="sys-sr">Included</span></>
-                                        else if (c.on || c.partial) body = c.text
-                                        else body = <><Minus size={16} aria-hidden="true" /><span className="sys-sr">Not included</span></>
-                                        return (
-                                            <td key={id} className={`${c.on ? 'is-on' : 'is-off'}${id === 'pro' ? ' is-featured' : ''}`}>{body}</td>
-                                        )
-                                    })}
-                                </tr>
-                            ))}
-                        </tbody>
-                    ))}
-                </table>
+        <section className="pt-aa" aria-labelledby="pt-aa-h">
+            <div className="pt-plan-head">
+                <h2 id="pt-aa-h" className="pt-name">Auto Apply</h2>
+                <p className="pt-aa-price">{rupees(applicationPricePaise())} per application</p>
             </div>
+            <p className="pt-tagline">
+                {open && q.data.all_roles ? 'For every role. ' : ''}{open ? 'With or without a plan. ' : ''}{needs ? 'Needs Pro or Max. ' : ''}You pay only when we submit.
+            </p>
+            <Button variant="primary" size="lg" block to="/autoapply" className="pt-btn"
+                onClick={() => trackUi(TRACK.CTA_CLICK, { id: 'pricing_autoapply', section: 'autoapply' })}>Find my jobs</Button>
         </section>
     )
 }
@@ -302,14 +241,12 @@ export default function PricingPage() {
 
     useEffect(() => { track(EVENTS.PRICING_VIEWED) }, [])
 
-    const savingsPct = useMemo(() => {
-        const pcts = ['pro', 'max'].map((p) => {
-            const m = priceOf(p, 'monthly', currency)
-            const y = priceOf(p, 'yearly', currency)
-            return m && y ? Math.round((1 - y / (m * 12)) * 100) : 0
-        })
-        return Math.max(...pcts)
-    }, [currency])
+    // "2 months free" only when it is true for both plans in this currency
+    const freeMonths = useMemo(() => Math.min(...['pro', 'max'].map((p) => {
+        const m = priceOf(p, 'monthly', currency)
+        const y = priceOf(p, 'yearly', currency)
+        return m && y ? Math.floor(12 - y / m + 0.05) : 0
+    })), [currency])
 
     async function subscribe(plan) {
         if (!user) { navigate('/auth'); return }
@@ -317,7 +254,7 @@ export default function PricingPage() {
         setPending(plan)
         track(EVENTS.CHECKOUT_STARTED, { plan, billing })
         try {
-            const r = await startRazorpayCheckoutFlow({ plan, billingPeriod: billing, user })
+            const r = await startRazorpayCheckoutFlow({ plan, billingPeriod: billing, user, shown: { amount: priceOf(plan, billing, currency), currency } })
             track(EVENTS.CHECKOUT_COMPLETED, { plan, billing })
             refetch()
             navigate(r && r.processing ? '/subscription/success?pending=1' : '/subscription/success')
@@ -355,7 +292,7 @@ export default function PricingPage() {
         setBusy(true)
         setManageMsg(null)
         try {
-            await apiFetch('/api/subscriptions/change', { method: 'POST', json: { plan } })
+            await apiFetch('/api/subscriptions/change', { method: 'POST', json: { plan, ...(switchPrice ? { shown: switchPrice } : {}) } })
             await refetch()
             setSheet(null)
         } catch (err) {
@@ -389,6 +326,14 @@ export default function PricingPage() {
 
     const closeSheet = () => { setSheet(null); setManageMsg(null) }
     const switchTo = sheet && typeof sheet === 'object' ? sheet.switchTo : null
+    // price of the plan you switch to, on your own billing period and currency (unknown -> not shown)
+    const switchPrice = switchTo && sub?.price
+        ? { amount: priceOf(switchTo, sub.price.period, sub.price.currency), currency: sub.price.currency } : null
+    // an older, lower price is lost by leaving the plan: say so before the user confirms
+    const listPrice = sub?.price ? priceOf(sub.plan, sub.price.period, sub.price.currency) : null
+    const losesPrice = !!listPrice && sub.price.amount < listPrice
+    const losesNote = losesPrice
+        ? `Your price is ${money(sub.price.amount, sub.price.currency)} a ${perOf(sub.price.period)}. If you come back to ${cap(sub.plan)} later, it is ${money(listPrice, sub.price.currency)}.` : ''
     const endDate = fmtDate(sub?.current_period_end)
     const renewal = billing === 'yearly'
         ? 'Billed yearly, cancel anytime. Renews automatically every year.'
@@ -406,28 +351,30 @@ export default function PricingPage() {
                 </div>
             )}
             <PageContainer width="lg" className="pt-wrap">
-                <PageHeader section="me" title="Plans" subtitle="Renews automatically. Cancel anytime." />
+                <PageHeader section="me" title="Pricing" subtitle={null} />
 
                 {user && sub && <CurrentPlanPanel sub={sub} onManage={() => setSheet('manage')} />}
 
+                {AUTOAPPLY_ENABLED && <AutoApplySection />}
+
                 <div className="pt-controls">
-                    <Segmented label="Billing period" value={billing} onChange={setBilling}
-                        options={[{ value: 'monthly', label: 'Monthly' }, { value: 'yearly', label: 'Yearly' }]} />
-                    {savingsPct > 0 && <span className="pt-save">Yearly saves {savingsPct}%</span>}
+                    <h2 className="pt-h2">Interview prep for software roles</h2>
+                    <Segmented label="Billing period" value={billing} onChange={setBilling} block
+                        options={[{ value: 'monthly', label: 'Monthly' }, { value: 'yearly', label: freeMonths > 0 ? `Yearly, ${freeMonths} month${freeMonths === 1 ? '' : 's'} free` : 'Yearly' }]} />
                 </div>
+                {note && <ErrorState compact title="Checkout" message={note} />}
 
                 <div className="pt-grid">
-                    {PLAN_ORDER.map((id) => (
-                        <PlanCard
+                    {SHOWN_PLANS.map((id) => (
+                        <PlanSection
                             key={id}
                             id={id}
                             billing={billing}
                             currency={currency}
                             ready={ready}
-                            isCurrent={currentPlan === id}
+                            isCurrent={ready && currentPlan === id}
                             status={status}
                             sub={sub}
-                            signedIn={!!user}
                             pending={pending}
                             onSubscribe={(p) => { trackUi(TRACK.CTA_CLICK, { id: `pricing_${p}`, section: 'me' }); subscribe(p) }}
                             onSwitch={(p) => setSheet({ switchTo: p })}
@@ -436,15 +383,10 @@ export default function PricingPage() {
                 </div>
 
                 <p className="pt-renewal">{renewal}</p>
-                {note && <ErrorState compact title="Checkout" message={note} />}
 
                 <div className="pt-links">
                     <button type="button" className="pt-link" onClick={() => setSheet('coupon')}>Have a coupon code?</button>
                 </div>
-
-                <CompareTable />
-
-                {AUTOAPPLY_ENABLED && <AutoApplyRow currentPlan={currentPlan} />}
 
                 <section className="pt-faq prose" aria-labelledby="pt-faq-h">
                     <h2 id="pt-faq-h" className="pt-h2">Questions</h2>
@@ -471,7 +413,7 @@ export default function PricingPage() {
                 <div className="pt-manage">
                     <p>
                         If you cancel, you keep <strong>{cap(sub?.plan)}</strong> until <strong>{endDate}</strong>. After that you move to Free and
-                        are not charged again. You can subscribe again anytime.
+                        are not charged again. You can subscribe again anytime. {losesNote}
                     </p>
                     {manageMsg && <p role="alert" className="pt-msg is-err">{manageMsg.text}</p>}
                     <Button variant="danger" size="lg" block onClick={cancelPlan} busy={busy} busyLabel="Cancelling">
@@ -486,7 +428,7 @@ export default function PricingPage() {
                 <div className="pt-manage">
                     <p>
                         Your plan changes to <strong>{cap(switchTo)}</strong> at your next renewal on <strong>{endDate}</strong>, on the same billing period.
-                        Until then you keep {cap(sub?.plan)}.
+                        Until then you keep {cap(sub?.plan)}.{switchPrice ? ` The new price is ${money(switchPrice.amount, switchPrice.currency)} a ${perOf(sub.price.period)}.` : ''} {losesNote}
                     </p>
                     {manageMsg && <p role="alert" className="pt-msg is-err">{manageMsg.text}</p>}
                     <Button variant="primary" size="lg" block onClick={() => switchPlan(switchTo)} busy={busy} busyLabel="Scheduling">

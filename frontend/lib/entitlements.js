@@ -70,7 +70,7 @@ function summaryCacheSet(userId, value) {
 const SUB_COLUMNS_LEGACY = "plan,status,provider,billing_period,current_period_end";
 const SUB_COLUMNS =
   SUB_COLUMNS_LEGACY +
-  ",cancel_at_period_end,grace_until,currency,admin_grant,pending_plan,provider_subscription_id";
+  ",cancel_at_period_end,grace_until,currency,admin_grant,pending_plan,provider_subscription_id,provider_plan_id";
 
 /** Read the user's single subscriptions row (cached ~15s). null if none. */
 async function getSubscription(userId) {
@@ -636,6 +636,27 @@ export async function canAddCompanySubscription(userId) {
     remaining: isUnlimited(limit) ? null : Math.max(0, limit - used),
     reason: allowed ? undefined : "usage_limit",
   };
+}
+
+/**
+ * Adds what the user really pays to a summary: { amount, currency } of the plan the subscription is billed on
+ * (an old subscriber keeps the old price), or null when that is not known. The UI then shows no price at all.
+ * `planPrice` = services/razorpay.js planPrice(planId) -> { amount, currency, period } | null.
+ */
+export async function withPaidPrice(summary, userId, planPrice, readRow = getSubscription) {
+  const sub = summary && summary.subscription;
+  if (!sub) return summary;
+  let price = null;
+  if (sub.recurring) {
+    try {
+      const row = await readRow(userId);
+      const p = row && row.provider_plan_id ? await planPrice(row.provider_plan_id) : null;
+      if (p) price = { amount: p.amount, currency: p.currency, period: p.period };
+    } catch {
+      price = null;
+    }
+  }
+  return { ...summary, subscription: { ...sub, price } };
 }
 
 // ── summary for GET /api/entitlements/me ───────────────────────────────────

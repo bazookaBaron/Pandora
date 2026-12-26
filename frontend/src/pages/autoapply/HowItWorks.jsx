@@ -1,3 +1,4 @@
+import { applicationPricePaise } from '../../../config/tiers.js'
 import { BellRing, ChevronDown, Code2, Inbox, KeyRound, Lightbulb, ListChecks, Send, Wallet } from 'lucide-react'
 import { Link } from 'react-router-dom'
 
@@ -12,7 +13,7 @@ export function TechOnlyBar() {
 }
 
 const steps = (answersTo) => [
-    { icon: Wallet, title: 'Add money to your wallet', text: 'You only pay for applications we submit.', to: '/autoapply/buy', cta: 'Add money' },
+    { icon: Wallet, title: 'Add money to your wallet', text: `₹${applicationPricePaise() / 100} per application. You pay only when we submit.`, to: '/autoapply/buy', cta: 'Add money' },
     { icon: Send, title: 'Start a batch', text: 'We find jobs that match you and apply. You can close the app.' },
     { icon: Inbox, title: 'Check your inbox often', text: 'See the jobs we applied to and what companies reply.', to: '/autoapply/inbox', cta: 'Open inbox' },
     { icon: BellRing, title: 'Turn on notifications', text: 'Get an alert when a company sends a test, interview or offer.' },

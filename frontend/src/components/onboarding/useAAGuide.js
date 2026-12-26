@@ -24,7 +24,7 @@ export const GUIDE_STEPS = [
     { id: 'prefs', label: 'Preferences' },
     { id: 'email', label: 'Email' },
     { id: 'consent', label: 'Consent' },
-    { id: 'buy', label: 'Buy a pack' },
+    { id: 'buy', label: 'Start a batch' },
     { id: 'review', label: 'Review' },
     { id: 'track', label: 'Track' },
 ]
@@ -105,9 +105,9 @@ export function useAAGuide() {
                 cta: { to: '/autoapply/account?step=consent', label: 'Confirm' },
             },
             buy: {
-                title: 'Buy a pack',
-                text: 'Pick service or product companies and a size; credits are used only when an application is submitted.',
-                cta: { to: '/autoapply/buy', label: 'Buy a pack' },
+                title: 'Start a batch',
+                text: '₹25 per application. You pay only when we submit.',
+                cta: { to: '/autoapply/buy', label: 'Start a batch' },
             },
             review: inReview ? {
                 title: 'Jobs picked',
