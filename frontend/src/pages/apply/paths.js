@@ -3,7 +3,7 @@ export const TABS = [
     { id: 'home', to: '/apply', label: 'Home' },
     { id: 'applications', to: '/apply/applications', label: 'Applications' },
     { id: 'wallet', to: '/apply/wallet', label: 'Wallet' },
-    { id: 'me', to: '/apply/me', label: 'Me' },
+    { id: 'me', to: '/apply/me', label: 'Profile' },
 ]
 /** The pages that draw their own top bar and tabs: the site's footer, tab bar and first-visit picker stay away. */
 export const hasOwnChrome = (pathname) => /^\/(welcome|apply|preview)(\/|$)/.test(pathname || '')

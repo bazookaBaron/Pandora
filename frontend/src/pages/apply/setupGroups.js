@@ -28,3 +28,38 @@ export function firstOpenGroup(saved, { done } = {}) {
     const g = SETUP_GROUPS.find((x) => questionsOf(x, saved).some((q) => mustAnswer(q, saved) && !saved[q.key]))
     return g ? g.id : done ? SETUP_GROUPS[0].id : 'finish'
 }
+
+/** Required answers of a screen that are not saved yet. */
+export const openIn = (group, saved) => questionsOf(group, saved).filter((q) => mustAnswer(q, saved) && !saved[q.key]).length
+
+/** Where a missing item from the server's readiness check is filled in; null when it has no screen of ours. `edit`: come back to the profile. */
+export function linkForMissing(key, { edit = false } = {}) {
+    if (key === 'resume') return '/apply/me#resume'
+    if (['consent', 'onboarding', 'email'].includes(key)) return '/apply/setup?step=finish'
+    if (['titles', 'prefs'].includes(key)) return '/welcome/3?edit=1'
+    if (key === 'locations') return '/welcome/4?edit=1'
+    const g = SETUP_GROUPS.find((x) => x.keys.includes(key))
+    return g ? `/apply/setup?step=${g.id}${edit ? '&edit=1' : ''}` : null
+}
+
+const list = (v) => (Array.isArray(v) ? v : String(v || '').split(',')).map((x) => String(x).trim()).filter(Boolean)
+const labelOf = (key, v) => { const o = SCHEMA_BY_KEY.get(key)?.options; return (Array.isArray(o) && o.find((x) => String(x.value) === String(v))?.label) || String(v) }
+const lpa = (v) => (Number(v) > 0 ? `\u20b9${v} LPA` : null)
+const join = (...parts) => parts.filter(Boolean).join(' \u00b7 ')
+
+/** One readable line per setup screen from the saved answers; '' when nothing is saved there. */
+export function summaryOf(id, a) {
+    const f = (k) => a[`fields.${k}`]
+    const x = (k) => a[`facts.${k}`]
+    const has = (v) => v !== undefined && v !== null && v !== ''
+    const years = has(x('total_experience_years')) && (Number(x('total_experience_years')) === 1 ? '1 year of experience' : `${x('total_experience_years')} years of experience`)
+    switch (id) {
+        case 'you': return join([f('first_name'), f('last_name')].filter(Boolean).join(' '), f('phone'))
+        case 'home': return join([f('city'), f('state'), f('country')].filter(Boolean).join(', '), list(x('languages')).join(', '))
+        case 'work': return join(x('currently_employed') === 'no' ? 'Not employed now' : [f('current_title'), f('current_company')].filter(Boolean).join(' at '), years)
+        case 'pay': return join(has(x('notice_period_days')) && (Number(x('notice_period_days')) === 0 ? 'Can join now' : `${x('notice_period_days')} days notice`), lpa(x('current_ctc_lpa')) && `${lpa(x('current_ctc_lpa'))} now`, lpa(x('expected_ctc_lpa')) && `${lpa(x('expected_ctc_lpa'))} expected`)
+        case 'study': return join([f('degree') || (x('highest_degree') && labelOf('facts.highest_degree', x('highest_degree'))), x('education_branch')].filter(Boolean).join(', '), f('school'), x('graduation_year'))
+        case 'permit': return join(list(x('work_authorized_in')).map((c) => labelOf('facts.work_authorized_in', c)).join(', '), x('needs_sponsorship') === 'yes' ? 'Needs visa sponsorship' : x('needs_sponsorship') === 'no' ? 'No sponsorship needed' : null, x('willing_to_relocate') === 'yes' && 'Can relocate')
+        default: return ''
+    }
+}

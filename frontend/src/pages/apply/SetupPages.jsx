@@ -10,7 +10,7 @@ import { useAnswers, useAutoApplyMe, useSaveAnswers, useSaveProfile } from '../.
 import { AnswerInput, profileJson, seedAnswers } from '../autoapply/SetupPage'
 import { setupLinkFor } from '../autoapply/ui'
 import { Btn, Err, Failed, Heading, Segmented, Skeleton } from './kit'
-import { MUST_STATE, SETUP_GROUPS, firstOpenGroup, mustAnswer, questionsOf } from './setupGroups'
+import { MUST_STATE, SETUP_GROUPS, firstOpenGroup, linkForMissing, mustAnswer, questionsOf } from './setupGroups'
 import { FlowPage } from './Shell'
 
 const INLINE = { meta: { inlineError: true, success: null } }
@@ -68,7 +68,7 @@ export function QuestionsPage() {
     }
     return (
         <FlowPage wide back="/apply/me" foot={f.count !== 0 && <><Err>{err}</Err><Btn onClick={go} busy={f.busy} disabled={f.loading}>Save</Btn></>}>
-            <div className="vr-head"><Heading focusKey="q">Questions for your roles</Heading><p className="vr-sub">All optional. If a job needs something you leave empty, we ask you first or skip that job.</p></div>
+            <div className="vr-head"><Heading focusKey="q">Questions for your roles</Heading><p className="vr-sub">All optional. The more you fill in, the better your applications match what the job asks.</p></div>
             {f.count === 0 ? <p className="vr-sub">Your roles have no extra questions.</p> : <div className="vr-form is-two">{f.ui}</div>}
         </FlowPage>
     )
@@ -93,11 +93,13 @@ function Setup({ me, saved }) {
     const id = SETUP_GROUPS.some((g) => g.id === params.get('step')) ? params.get('step') : start
     const i = SETUP_GROUPS.findIndex((g) => g.id === id)
     const next = SETUP_GROUPS[i + 1]
-    const props = { group: SETUP_GROUPS[i], n: i + 1, next: next && `/apply/setup?step=${next.id}`, back: i ? `/apply/setup?step=${SETUP_GROUPS[i - 1].id}` : '/apply' }
+    // opened from the profile: one screen, saved, and back
+    const edit = params.get('edit') === '1' && id !== 'finish'
+    const props = edit ? { group: SETUP_GROUPS[i], edit, back: '/apply/me' } : { group: SETUP_GROUPS[i], n: i + 1, next: next && `/apply/setup?step=${next.id}`, back: i ? `/apply/setup?step=${SETUP_GROUPS[i - 1].id}` : '/apply' }
     return id === 'finish' ? <Finish me={me} {...props} /> : <Group key={id} values={values} setValues={setValues} saved={saved} {...props} />
 }
 
-function Group({ group, n, next, back, values, setValues, saved }) {
+function Group({ group, n, next, back, edit, values, setValues, saved }) {
     const navigate = useNavigate()
     const save = useSaveAnswers(INLINE)
     const extra = useFieldForm()
@@ -127,7 +129,8 @@ function Group({ group, n, next, back, values, setValues, saved }) {
             if (group.field && !(await extra.submit())) return
             if (Object.keys(out).length) await save.mutateAsync(out)
             track(EVENTS.APPLY_SETUP_STEP, { step: group.id })
-            navigate(next)
+            if (edit) navigate('/apply/me', { replace: true })
+            else navigate(next)
         } catch (e) {
             const f = fieldErrors(e)
             setErrors(f)
@@ -139,11 +142,11 @@ function Group({ group, n, next, back, values, setValues, saved }) {
     const input = (q) => <AnswerInput key={q.key} q={q.key === 'fields.linkedin' ? { ...q, required: false, requiredIf: undefined, label: 'LinkedIn profile URL', help: 'Many job forms require it. Leave it empty if you do not have one.' } : q} value={values[q.key]} values={values} error={errors[q.key]}
         onChange={(v) => set(q.key, v)} onBlur={() => setValues((cur) => { const m = cur[q.key] ? checkOne(q, cur) : undefined; setErrors((e) => ({ ...e, [q.key]: m })); return cur })} />
     return (
-        <FlowPage wide back={back} n={n} of={SETUP_GROUPS.length} foot={<><Err>{note}</Err><Btn onClick={go} busy={save.isPending || extra.busy}>Continue</Btn></>}>
+        <FlowPage wide back={back} n={n} of={edit ? undefined : SETUP_GROUPS.length} foot={<><Err>{note}</Err><Btn onClick={go} busy={save.isPending || extra.busy}>{edit ? 'Save' : 'Continue'}</Btn></>}>
             <div className="vr-head"><Heading focusKey={group.id}>{group.title}</Heading>{(group.sub || n === 1) && <p className="vr-sub">{group.sub || 'Job forms ask these every time. You answer once.'}</p>}</div>
             {need.length > 0 && <div className="vr-form is-two">{need.map(input)}</div>}
             {opt.length > 0 && <div className="vr-form is-two">{!group.field && need.length > 0 && <h2 className="is-wide">Optional</h2>}{opt.map(input)}</div>}
-            {group.field && <><div className="vr-form is-two">{extra.ui}</div><p className="vr-small">Everything on this page is optional. If a job needs something you leave empty, we ask you first or skip that job.</p></>}
+            {group.field && <><div className="vr-form is-two">{extra.ui}</div><p className="vr-small">Everything on this page is optional. The more you fill in, the better your applications match what the job asks.</p></>}
         </FlowPage>
     )
 }
@@ -171,7 +174,7 @@ function Finish({ me, back, n }) {
             if (d.data?.readiness?.ok) navigate('/apply/new', { replace: true })
         } catch (x) { setErr({ form: errorText(x) }) }
     }
-    const linkFor = (m) => (m.key === 'resume' ? '/apply/me#resume' : SETUP_GROUPS.some((g) => g.keys.includes(m.key)) ? `/apply/setup?step=${SETUP_GROUPS.find((g) => g.keys.includes(m.key)).id}` : ['titles', 'locations', 'prefs'].includes(m.key) ? `/welcome/${m.key === 'locations' ? 4 : 3}?edit=1` : setupLinkFor([m]))
+    const linkFor = (m) => linkForMissing(m.key) || setupLinkFor([m])
     return (
         <FlowPage back={back} n={n} of={SETUP_GROUPS.length} foot={<><Err>{err.form}</Err><Btn onClick={go} busy={save.isPending || fresh.isFetching} disabled={missing.length > 0}>Continue</Btn></>}>
             <Heading focusKey="finish">{missing.length > 0 ? 'Almost ready' : 'Ready to apply'}</Heading>
