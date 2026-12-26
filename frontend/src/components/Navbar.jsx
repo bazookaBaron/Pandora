@@ -11,7 +11,7 @@ import { track, TRACK } from '../lib/track'
 import { sectionIcon } from './ui/sectionIcons'
 
 // WS-M0 top bar.
-//   >= 768px: logo · the 5 sections (Jobs, Prepare, Auto Apply, Referrals, Me / Sign in) · theme toggle
+//   >= 768px: logo · the 4 sections (Auto Apply, Prepare, Referrals, Me / Sign in) · theme toggle
 //   <  768px: slim bar (logo + theme toggle); sections live in the bottom tab bar (components/ui/BottomNav,
 //             mounted once in App.jsx).
 // Sections, order, tones and the VITE_AUTOAPPLY flag come from lib/sections.js.

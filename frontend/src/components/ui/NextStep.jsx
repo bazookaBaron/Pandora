@@ -21,7 +21,7 @@ function write(store, key) {
  * (localStorage). `oncePerSession` also hides it after its first showing in a
  * browser session. A click on the CTA sends a `bridge_click` event.
  *
- *   <NextStep id="jobs-to-autoapply" section="autoapply"
+ *   <NextStep id="prepare-to-autoapply" section="autoapply"
  *             text="Applying to 50 jobs takes hours. Let Auto Apply do it."
  *             cta={{ label: 'See packs', to: '/autoapply' }} oncePerSession />
  *
@@ -29,7 +29,7 @@ function write(store, key) {
  * text: one line · cta: { label, to? | href? | onClick? } or a node
  * oncePerSession: boolean · onDismiss: optional callback · icon: lucide component override
  */
-export default function NextStep({ id, section = 'jobs', text, cta, oncePerSession = false, onDismiss, icon, className = '' }) {
+export default function NextStep({ id, section = 'autoapply', text, cta, oncePerSession = false, onDismiss, icon, className = '' }) {
     const [hidden, setHidden] = useState(() => {
         if (!id) return false
         if (read('localStorage', DISMISS_KEY + id)) return true

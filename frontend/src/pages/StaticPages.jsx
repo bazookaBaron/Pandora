@@ -274,7 +274,7 @@ export function SubscriptionSuccessPage() {
                     : <>Payment received. Your plan is being activated — this can take a few seconds. Refresh if it hasn’t updated shortly.</>}
             </p>
             <p className="content-actions">
-                <Button variant="primary" to="/">Browse jobs</Button>
+                <Button variant="primary" to="/prepare">Start preparing</Button>
                 <Button to="/profile">Manage subscription</Button>
             </p>
         </ContentPage>

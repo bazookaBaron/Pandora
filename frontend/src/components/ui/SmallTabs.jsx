@@ -14,7 +14,7 @@ import { getSection } from '../../lib/sections'
  *   <TabPanel idPrefix="pack" value="applied" active={tab === 'applied'}>…</TabPanel>
  *
  * items[]: { value, label, count?, icon?, disabled? }
- * section: tone of the selected pill (default jobs); block: pills share the full width
+ * section: tone of the selected pill (default: no tone); block: pills share the full width
  * Extra props (data-tour, className, style, aria-*) go on the tablist element.
  */
 export default function SmallTabs({ items = [], value, onChange, label, idPrefix = 'stabs', section, block = false, className = '', style, ...rest }) {

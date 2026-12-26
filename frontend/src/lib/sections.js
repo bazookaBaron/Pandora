@@ -1,5 +1,5 @@
 // ── Sections (WS-M0) ────────────────────────────────────────────────
-// The 5 top-level sections of the site. ONE source of truth for the bottom tab
+// The 4 top-level sections of the site. ONE source of truth for the bottom tab
 // bar, the desktop top bar, PageHeader tones, the Prepare hub and the
 // first-visit picker. Section ids are stable API: do not rename them.
 //
@@ -18,18 +18,6 @@ export const AUTOAPPLY_ENABLED = import.meta.env.VITE_AUTOAPPLY === '1'
 const dim = (token) => `color-mix(in srgb, ${token} 12%, transparent)`
 
 export const SECTIONS = {
-    jobs: {
-        id: 'jobs',
-        tab: 'Jobs',
-        name: 'Find jobs',
-        title: 'Find jobs',
-        subtitle: 'Fresh tech jobs, updated every day',
-        icon: 'Briefcase',
-        tone: 'var(--pop)',
-        toneDim: dim('var(--pop)'),
-        to: '/',
-        prefixes: ['/', '/jobs'],
-    },
     prepare: {
         id: 'prepare',
         tab: 'Prepare',
@@ -83,14 +71,20 @@ export const SECTIONS = {
     },
 }
 
-/** Section ids in tab order. Auto Apply drops out when the build flag is off (4 tabs). */
-export const SECTION_ORDER = ['jobs', 'prepare', ...(AUTOAPPLY_ENABLED ? ['autoapply'] : []), 'referrals', 'me']
+/** Section ids in tab order. Auto Apply drops out when the build flag is off (3 tabs). */
+export const SECTION_ORDER = [...(AUTOAPPLY_ENABLED ? ['autoapply'] : []), 'prepare', 'referrals', 'me']
 
 /** Sections in tab order (respects VITE_AUTOAPPLY). */
 export const NAV_SECTIONS = SECTION_ORDER.map((id) => SECTIONS[id])
 
-/** Section by id; unknown ids fall back to jobs. */
-export const getSection = (id) => SECTIONS[id] || SECTIONS.jobs
+/** Section by id; unknown ids fall back to prepare. */
+export const getSection = (id) => SECTIONS[id] || SECTIONS.prepare
+
+/** The landing page and unknown paths: no tab is active. */
+const HOME = { id: 'home', tone: 'var(--pop)', toneDim: dim('var(--pop)') }
+
+/** Where a signed-in user starts (accounts on the all-roles app start at /apply, see homeFor). */
+export const SIGNED_IN_HOME = AUTOAPPLY_ENABLED ? '/autoapply' : '/prepare'
 
 function matches(prefix, pathname) {
     if (prefix === '/') return pathname === '/'
@@ -98,8 +92,8 @@ function matches(prefix, pathname) {
 }
 
 /**
- * Section that owns a pathname (longest matching prefix wins). Unknown paths -> jobs
- * (the home page is the job board). Auto Apply paths still map to 'autoapply' when
+ * Section that owns a pathname (longest matching prefix wins). "/" and unknown
+ * paths belong to no section. Auto Apply paths still map to 'autoapply' when
  * the flag is off, so a direct link keeps its tone.
  */
 export function sectionFor(pathname = '/') {
@@ -111,7 +105,7 @@ export function sectionFor(pathname = '/') {
             if (matches(pre, p) && pre.length > bestLen) { best = s; bestLen = pre.length }
         }
     }
-    return best || SECTIONS.jobs
+    return best || HOME
 }
 
 /** Full-height editor screens (LLD / HLD workspaces): no bottom bar on phones, more room for the editor. */

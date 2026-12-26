@@ -5,7 +5,7 @@ import { PageContainer } from '../components/shared/Layout'
 import { PageHeader, NextStep } from '../components/ui'
 import { useAuth } from '../contexts/AuthContext'
 import { useProgress } from '../lib/useProgress'
-import { getSection } from '../lib/sections'
+import { AUTOAPPLY_ENABLED, getSection } from '../lib/sections'
 import { TERMS } from '../lib/copy'
 
 // Prepare hub (WS-M0, plan §4.4): one tile per prep tool. Progress lines use the
@@ -60,12 +60,14 @@ export default function PreparePage() {
                         )
                     })}
                 </ul>
-                <NextStep
-                    id="prepare-to-jobs"
-                    section="jobs"
-                    text="Ready to apply? See fresh jobs from top companies."
-                    cta={{ label: 'See jobs', to: '/' }}
-                />
+                {AUTOAPPLY_ENABLED && (
+                    <NextStep
+                        id="prepare-to-autoapply"
+                        section="autoapply"
+                        text="Ready to apply? We find matching jobs and apply for you."
+                        cta={{ label: 'See Auto Apply', to: '/autoapply' }}
+                    />
+                )}
             </PageContainer>
         </>
     )

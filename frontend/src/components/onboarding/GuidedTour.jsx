@@ -11,10 +11,6 @@ const AUTOAPPLY_ON = import.meta.env.VITE_AUTOAPPLY === '1'
 // Missing anchor -> falls back to the nav item, then to a centered tooltip.
 const STEPS = [
     {
-        id: 'jobs', route: '/', nav: '[data-tour="jobs"]', anchor: '[data-tour="jobs-filters"]',
-        title: 'Jobs', text: 'Browse fresh openings and filter them by role, city, company and level.',
-    },
-    {
         id: 'dsa', route: '/dsa', nav: '[data-tour="prep"]', anchor: '[data-tour="dsa-list"]',
         title: 'DSA practice', text: 'Work through company-wise DSA problems and track what you have solved.',
     },

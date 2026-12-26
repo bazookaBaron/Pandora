@@ -8,8 +8,7 @@ import { markSent, promptKeyFor, wasSent, wasSkipped } from '../../pages/welcome
 import { readFlag, welcomeKeyFor, writeFlag } from './storage'
 
 // QuickSetup (and its CSS) is a separate chunk, fetched only when about to show.
-// WS-M0: the multi-step GuidedTour is retired (replaced by the first-visit picker,
-// FirstVisitPicker.jsx, plus one HelpChip per page). GuidedTour.jsx is no longer
+// WS-M0: the multi-step GuidedTour is retired (one HelpChip per page instead). GuidedTour.jsx is no longer
 // imported anywhere and can be deleted together with its CSS.
 const QuickSetup = lazy(() => import('./QuickSetup'))
 const WelcomePrompt = lazy(() => import('./WelcomePrompt'))
@@ -48,8 +47,8 @@ function WelcomeHost({ user, state }) {
     useEffect(() => {
         if (what !== 'welcome') return
         markSent()
-        navigate('/welcome')
-    }, [what, navigate])
+        if (pathname !== '/') navigate('/welcome') // "/" sends new accounts there itself (StartPage)
+    }, [what, pathname, navigate])
     if (what !== 'prompt') return null
     return (
         <Suspense fallback={null}>

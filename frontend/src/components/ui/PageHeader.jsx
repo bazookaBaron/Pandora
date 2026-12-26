@@ -11,14 +11,14 @@ import { getSection } from '../../lib/sections'
  *   <PageHeader section="autoapply" title="Your packs" subtitle="18 of 50 applied so far"
  *               action={{ label: 'See packs', to: '/autoapply/buy' }} back={{ to: '/autoapply', label: 'Auto Apply' }} />
  *
- * section: 'jobs' | 'prepare' | 'autoapply' | 'referrals' | 'me' (tone + default title)
+ * section: 'prepare' | 'autoapply' | 'referrals' | 'me' (tone + default title)
  * title / subtitle: strings (subtitle <= 60 chars, one line). Omitted -> the section's default; null -> none
  * action: { label, to? | href? | onClick?, icon?, disabled?, busy? } or any React node
  * back:   { to, label? } | '/path'
  * aside:  small node right of the title (e.g. <HelpChip term="pack" />)
  * children: rendered under the header row (e.g. a StatusBanner); keep it short
  */
-export default function PageHeader({ section = 'jobs', title, subtitle, action, back, aside, children, className = '', titleId, ...rest }) {
+export default function PageHeader({ section = 'prepare', title, subtitle, action, back, aside, children, className = '', titleId, ...rest }) {
     const s = getSection(section)
     const sub = subtitle === undefined ? s.subtitle : subtitle
     const backObj = typeof back === 'string' ? { to: back } : back

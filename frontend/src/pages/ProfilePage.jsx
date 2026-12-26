@@ -1,7 +1,7 @@
 import ExperienceSwitch from '../components/onboarding/ExperienceSwitch'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Bell, CreditCard, Eye, EyeOff, LifeBuoy, LogOut, UserRound } from 'lucide-react'
+import { CreditCard, Eye, EyeOff, LifeBuoy, LogOut, UserRound } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../contexts/AuthContext'
 import { useEntitlements } from '../lib/useEntitlements'
@@ -14,7 +14,6 @@ import AvatarEditor from './profile/AvatarEditor'
 import ProgressSection from './profile/ProgressSection'
 import FeedbackSection from './profile/FeedbackSection'
 import ReferralProfileCard from './profile/ReferralProfileCard'
-import CompanySubscriptionsCard from './profile/CompanySubscriptionsCard'
 
 // Me (plan §4.6): avatar · name · plan pill, then one row per area. Each row
 // opens its existing content in a sheet (Plan & billing goes to /pricing).
@@ -161,7 +160,6 @@ export default function ProfilePage() {
                             meta={planLoading ? undefined : planLabel} metaTone={planTone(plan).tone} to="/pricing" />
                     </li>
                     <li>
-                        <Row leading={<Bell size={18} aria-hidden="true" />} title="Job alerts" onClick={() => setView('alerts')} />
                     </li>
                     <li>
                         <Row leading={<LifeBuoy size={18} aria-hidden="true" />} title="Help" onClick={() => setView('help')} />
@@ -245,10 +243,6 @@ export default function ProfilePage() {
                         </section>
                     )}
                 </div>
-            </Sheet>
-
-            <Sheet open={view === 'alerts'} onClose={close} title="Job alerts" description="Get an email when these companies post jobs.">
-                <div className="me-sheet"><CompanySubscriptionsCard /></div>
             </Sheet>
 
             <Sheet open={view === 'help'} onClose={close} title="Help" size="full">

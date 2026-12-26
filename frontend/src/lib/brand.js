@@ -8,7 +8,7 @@ export const VLOOMBOX_TAGLINE =
 export const VLOOMBOX_BLURB =
     'Vloombox is an all-in-one interview-prep platform: practise data structures & algorithms, ' +
     'low-level and high-level system design, and curated interview questions; tailor your résumé ' +
-    'to a specific job with AI; browse a continuously refreshed jobs board; and request referrals ' +
+    'to a specific job with AI; let Auto Apply fill in and submit applications for you; and request referrals ' +
     'from people already working at your target company.'
 
 // Longer form for the About page — an array of paragraphs.
@@ -21,7 +21,7 @@ export const VLOOMBOX_ABOUT = [
     'Inside you get structured practice for data structures & algorithms, low-level (class) design ' +
     'and high-level (system) design, a growing bank of real interview questions grouped by topic, and ' +
     'an AI résumé optimiser that rewrites and scores your résumé against a specific job description. ' +
-    'A jobs board aggregates fresh openings from hundreds of companies, and a referral board lets you ' +
+    'Auto Apply finds matching jobs and submits the applications for you, and a referral board lets you ' +
     'ask people already inside a company to refer you — or refer others when you are the one on the inside.',
 ]
 
@@ -32,7 +32,7 @@ export const VLOOMBOX_FEATURES = [
     ['High-level design', 'System-design problems on a canvas, with an AI review of your design.'],
     ['Interview questions', 'Curated questions grouped by topic and difficulty.'],
     ['Résumé optimiser', 'AI tailoring and scoring of your résumé against a job description.'],
-    ['Jobs board', 'Fresh tech openings aggregated from ~500 companies, refreshed through the day.'],
+    ['Auto Apply', 'We find matching jobs, fill in the forms and submit them. ₹25 per submitted application.'],
     ['Referral board', 'Request a referral for a target company, or give one when people target yours.'],
 ]
 

@@ -358,7 +358,7 @@ export default function AuthPage() {
                 <PageHeader
                     section="me"
                     title={isLogin ? 'Sign in' : 'Create your account'}
-                    subtitle="Jobs, prep and referrals in one place"
+                    subtitle="Auto Apply, interview prep and referrals"
                 />
 
                 <div className="auth-card">

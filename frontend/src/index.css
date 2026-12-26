@@ -710,7 +710,6 @@ html[data-nav-compact] { --nav-h: 48px; }
     color: var(--pop);
 }
 
-/* Jobs listing rows moved to styles/pages/jobs.css */
 
 .nav-pulse {
     width: 6px;

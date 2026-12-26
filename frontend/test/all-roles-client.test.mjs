@@ -69,11 +69,12 @@ test('routing: all-roles accounts land on /apply, nobody else moves', () => {
     assert.deepEqual(['/apply', '/apply/', '/apply/needs', '/apply/wallet', '/apply/setup', '/apply/batch/1'].map(activeTab), ['home', 'home', 'applications', 'wallet', 'me', 'home'])
 })
 
-test('the router has every new route and still serves the jobs page at /', () => {
+test('the router has every new route and serves the landing page at /, with no jobs pages', () => {
     const app = readFileSync(new URL('../src/App.jsx', import.meta.url), 'utf8')
-    for (const p of ['/welcome', '/welcome/:step', '/apply/*', '/preview/landing']) assert.ok(app.includes(`path="${p}"`), p)
-    assert.match(app, /path="\/" element=\{<StartPage><JobsPage \/><\/StartPage>\}/)
-    for (const f of ['welcome/WelcomePage', 'apply/ApplyApp', 'preview/LandingPreview']) assert.match(readFileSync(new URL(`../src/pages/${f}.jsx`, import.meta.url), 'utf8'), /<AllRolesGate/, f)
+    for (const p of ['/welcome', '/welcome/:step', '/apply/*']) assert.ok(app.includes(`path="${p}"`), p)
+    assert.match(app, /path="\/" element=\{<StartPage><LandingPage \/><\/StartPage>\}/)
+    assert.doesNotMatch(app, /JobsPage|path="\/jobs/)
+    for (const f of ['welcome/WelcomePage', 'apply/ApplyApp']) assert.match(readFileSync(new URL(`../src/pages/${f}.jsx`, import.meta.url), 'utf8'), /<AllRolesGate/, f)
     // the catalogue stays out of the main bundle
     for (const f of ['src/App.jsx', 'src/lib/allRoles.js', 'src/lib/roleSearch.js', 'src/pages/welcome/WelcomePage.jsx']) assert.doesNotMatch(readFileSync(new URL(`../${f}`, import.meta.url), 'utf8'), /^import .*roleCatalog\.json/m, f)
 })

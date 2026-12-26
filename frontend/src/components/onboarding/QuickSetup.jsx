@@ -11,7 +11,6 @@ const GOALS = [
     ...(AUTOAPPLY_ON ? [{ id: 'autoapply', label: 'Auto-apply to jobs' }] : []),
     { id: 'practice', label: 'Practice DSA / System design' },
     { id: 'referrals', label: 'Find referrals' },
-    { id: 'jobs', label: 'Browse jobs' },
 ]
 
 const STEPS = ['About you', 'What you want', 'Done']
@@ -173,7 +172,7 @@ export default function QuickSetup({ uid, onFinish }) {
                 {step === 2 && (
                     <div className="fr-body">
                         <h2 id={titleId} ref={headRef} tabIndex={-1} className="fr-title">You are all set</h2>
-                        <p className="fr-sub">Use the tabs to move around: Jobs, Prepare, Referrals and more.</p>
+                        <p className="fr-sub">Use the tabs to move around: Prepare, Referrals and more.</p>
                     </div>
                 )}
 

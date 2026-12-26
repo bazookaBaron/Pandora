@@ -1,10 +1,11 @@
-/* ── Welcome, the all-roles app (/apply) and the landing preview. Phone first (375 px); tokens from index.css. ── */
+/* ── Welcome, the all-roles app (/apply) and the landing page. Phone first (375 px); tokens from index.css. ── */
 .vr {
     --vr-link: var(--pop);
     --vr-on: #04141a;               /* text on --pop */
     min-height: 100dvh; display: flex; flex-direction: column; background: var(--surface); color: var(--bright);
     font-size: 15px; line-height: 1.5; overflow-x: clip;
 }
+.vr.is-landing { min-height: 0; background: none; }
 :root[data-theme="light"] .vr { --vr-link: #0b6f87; }
 
 .vr a { color: var(--vr-link); text-decoration: none; }
@@ -208,16 +209,12 @@ label.vr-row { cursor: pointer; }
 @media (max-width: 767px) { .vr-two { display: grid; gap: 28px; } .vr-two .vr-panel.is-plain { border: 0; padding: 0; } }
 
 /* ── landing preview ── */
-.vr-land-top { width: 100%; max-width: 1080px; margin: 0 auto; padding: 8px 20px; min-height: 60px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 20px; }
-.vr-land-top nav { order: 3; flex: 1 0 100%; display: flex; gap: 4px 18px; flex-wrap: wrap; }
-.vr-land-top nav a, .vr-land-top > a { min-height: 44px; display: inline-flex; align-items: center; font-size: 14px; color: var(--accent); }
 .vr-land { width: 100%; max-width: 1080px; margin: 0 auto; padding: 32px 20px 56px; display: grid; gap: 44px; }
 .vr-land h1 { font-size: 36px; line-height: 1.12; letter-spacing: -0.03em; }
 .vr-land-l { display: grid; gap: 18px; align-content: start; }
 .vr-land-l > p { font-size: 17px; color: var(--accent); }
 .vr-land-cta { display: grid; gap: 10px; }
 @media (min-width: 768px) {
-    .vr-land-top { padding: 0 24px; } .vr-land-top nav { order: 0; flex: 1; }
     .vr-land { grid-template-columns: 1fr 1fr; gap: 64px; padding: 80px 24px 96px; align-items: start; }
     .vr-land h1 { font-size: 48px; } .vr-land-cta { grid-template-columns: auto auto; justify-content: start; }
 }

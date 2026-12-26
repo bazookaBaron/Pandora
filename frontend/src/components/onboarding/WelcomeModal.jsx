@@ -13,13 +13,6 @@ const GOALS = [
         next: 'Pick a company you are targeting and solve its most-asked problems first.',
         cta: { to: '/dsa', label: 'Start practising' },
     },
-    {
-        id: 'jobs',
-        title: 'Find jobs',
-        blurb: 'Fresh openings straight from company career sites.',
-        next: 'Filter by role, city and company, then apply on the company site.',
-        cta: { to: '/', label: 'Browse jobs' },
-    },
     ...(AUTOAPPLY_ON ? [{
         id: 'autoapply',
         title: 'AutoApply',
@@ -113,7 +106,6 @@ export default function WelcomeModal({ onClose }) {
                         <p id={descId} className="ob-dialog-text">Everything for your next tech job, in one place.</p>
                         <ul className="ob-points">
                             <li><strong>Practice</strong> company-wise DSA, LLD and HLD.</li>
-                            <li><strong>Find jobs</strong> posted in the last few days on company career sites.</li>
                             {AUTOAPPLY_ON && <li><strong>AutoApply</strong> lets us submit applications for you.</li>}
                         </ul>
                     </>

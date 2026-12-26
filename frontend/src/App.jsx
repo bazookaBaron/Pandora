@@ -8,11 +8,10 @@ import Footer from './components/Footer'
 import { RouteErrorBoundary } from './components/shared/ErrorBoundary'
 import SessionExpiredBanner from './components/shared/SessionExpiredBanner'
 import FirstRunHost from './components/onboarding/FirstRunHost'
-import FirstVisitPicker from './components/onboarding/FirstVisitPicker'
 import BottomNav from './components/ui/BottomNav'
 import { resetScrollLockIfIdle } from './lib/scrollLock'
 import { useAnswersNeededCount } from './lib/useAutoApply'
-import { AUTOAPPLY_ENABLED } from './lib/sections'
+import { AUTOAPPLY_ENABLED, SIGNED_IN_HOME } from './lib/sections'
 import { usePlanChangeRefetch } from './lib/useEntitlements'
 import { trackPageview } from './lib/analytics'
 import { createMutationCache } from './lib/mutationCache'
@@ -20,17 +19,14 @@ import { useAuth } from './contexts/AuthContext'
 import { useOnboarding } from './lib/allRoles'
 import { rememberExperience, rememberedExperience } from './lib/homeRoute'
 import { hasOwnChrome, homeFor } from './pages/apply/paths'
+import { firstRun } from './pages/welcome/flow'
+import { wasSkipped } from './pages/welcome/session'
 
 // Phase 1.5: every page component is code-split behind React.lazy so the
 // production entry chunk no longer ships reactflow / monaco / jszip /
 // html-to-image / react-markdown to routes that don't use them.
-// /jobs lives at "/" — keep the query string so shared filter links (?posted=1&ctype=product) survive.
-function JobsRedirect() {
-    const { search, hash } = useLocation()
-    return <Navigate to={{ pathname: '/', search, hash }} replace />
-}
-
 const AuthPage = lazy(() => import('./pages/AuthPage'))
+const LandingPage = lazy(() => import('./pages/LandingPage'))
 const HomePage = lazy(() => import('./pages/HomePage'))
 const ProfilePage = lazy(() => import('./pages/ProfilePage'))
 const PricingPage = lazy(() => import('./pages/PricingPage'))
@@ -43,8 +39,6 @@ const HLDListPage = lazy(() => import('./pages/hld/HLDListPage'))
 const HLDWorkspacePage = lazy(() => import('./pages/hld/HLDWorkspacePage'))
 const InterviewPage = lazy(() => import('./pages/interview/InterviewPage'))
 const ReferralsPage = lazy(() => import('./pages/referrals/ReferralsPage'))
-const JobsPage = lazy(() => import('./pages/jobs/JobsPage'))
-const JobsCompanyPage = lazy(() => import('./pages/jobs/JobsCompanyPage'))
 const AutoApplyLanding = lazy(() => import('./pages/autoapply/AutoApplyLanding'))
 const AutoApplyAccount = lazy(() => import('./pages/autoapply/AccountPage'))
 const AutoApplyBuy = lazy(() => import('./pages/apply/BuyRoute'))
@@ -57,7 +51,6 @@ const AutoApplyHealth = lazy(() => import('./pages/autoapply/HealthPage'))
 // all-roles pages: every one of them goes to "/" while the server switch is off
 const WelcomePage = lazy(() => import('./pages/welcome/WelcomePage'))
 const ApplyApp = lazy(() => import('./pages/apply/ApplyApp'))
-const LandingPreview = lazy(() => import('./pages/preview/LandingPreview'))
 
 const TermsPage = lazy(() => import('./pages/LegalPages').then(m => ({ default: m.TermsPage })))
 const PrivacyPage = lazy(() => import('./pages/LegalPages').then(m => ({ default: m.PrivacyPage })))
@@ -163,9 +156,9 @@ function AppBottomNav() {
     return <BottomNav badges={AUTOAPPLY_ENABLED && answers ? { autoapply: answers } : undefined} />
 }
 
-// "/" and "/autoapply" open /apply for accounts that use the all-roles app; everyone else gets the page itself at once.
+// "/" and "/autoapply" open /apply for accounts that use the all-roles app. On "/" everyone else who is signed in goes to SIGNED_IN_HOME.
 function StartPage({ children }) {
-    const { user } = useAuth()
+    const { user, loading } = useAuth()
     const { pathname } = useLocation()
     const q = useOnboarding()
     const uid = user?.id
@@ -173,7 +166,16 @@ function StartPage({ children }) {
     useEffect(() => { if (uid && experience !== undefined) rememberExperience(uid, experience) }, [uid, experience])
     const to = uid && homeFor(pathname, q.data)
     if (to) return <Navigate to={to} replace />
-    if (uid && q.isPending && !q.isError && rememberedExperience(uid) === 'all') return <RouteFallback />
+    const waiting = uid && q.isPending && !q.isError
+    if (pathname === '/') {
+        // the landing page is for visitors: a signed-in user goes to their own start page
+        if (loading || waiting) return <RouteFallback />
+        if (uid) {
+            // a new account starts with the questions until they are finished or skipped
+            const ask = !wasSkipped() && firstRun({ pathname, createdAt: user.created_at, state: q.data }) === 'welcome'
+            return <Navigate to={ask ? '/welcome' : SIGNED_IN_HOME} replace />
+        }
+    } else if (waiting && rememberedExperience(uid) === 'all') return <RouteFallback />
     return children
 }
 
@@ -194,7 +196,6 @@ export default function App() {
                     <CommandPalette />
                     <SessionExpiredBanner />
                     <FirstRunHost />
-                    <SiteChrome><FirstVisitPicker /></SiteChrome>
                     <RouteErrorBoundary>
                     <Suspense fallback={<RouteFallback />}>
                     <Routes>
@@ -202,10 +203,8 @@ export default function App() {
                         {/* Content is browsable logged-out (free-tier view); the
                             server applies free caps for anonymous requests. Only
                             /profile, /subscription/success stay behind auth. */}
-                        <Route path="/" element={<StartPage><JobsPage /></StartPage>} />
+                        <Route path="/" element={<StartPage><LandingPage /></StartPage>} />
                         <Route path="/optimizer" element={<HomePage />} />
-                        <Route path="/jobs" element={<JobsRedirect />} />
-                        <Route path="/jobs/company/:slug" element={<JobsCompanyPage />} />
                         <Route path="/profile" element={<ProtectedRoute><ProfilePage /></ProtectedRoute>} />
                         <Route path="/pricing" element={<PricingPage />} />
                         <Route path="/terms" element={<TermsPage />} />
@@ -250,7 +249,6 @@ export default function App() {
                         <Route path="/welcome" element={<ProtectedRoute><WelcomePage /></ProtectedRoute>} />
                         <Route path="/welcome/:step" element={<ProtectedRoute><WelcomePage /></ProtectedRoute>} />
                         <Route path="/apply/*" element={<ApplyApp />} />
-                        <Route path="/preview/landing" element={<LandingPreview />} />
                         <Route path="*" element={<Navigate to="/" replace />} />
                     </Routes>
                     </Suspense>

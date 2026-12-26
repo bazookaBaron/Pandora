@@ -33,7 +33,6 @@ export const TERMS = {
 
 /** Common button labels (verbs). */
 export const CTA = {
-    seeJobs: 'See jobs',
     seePacks: 'See packs',
     getStarted: 'Get started',
     answerNow: 'Answer now',

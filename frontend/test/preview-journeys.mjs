@@ -21,7 +21,6 @@ const fixtures = createServer((req,res) => {
   if (resource === 'lld_problems') body = [{ id: 1, title: 'Rate Limiter', slug: 'rate-limiter', companies: ['Google'], difficulty: 'Easy' }];
   if (resource === 'interview_questions') body = [{ id: 1, category: 'Engineering', subcategory: 'System Design', question: 'Design a cache', order_number: 1, answer_status: 'completed' }];
   if (resource === 'company') body = [{ slug: 'google', name: 'Google', company_type: 'product' }];
-  if (resource === 'jobs_analytics') body = { total: 0, companies_with_jobs: 0, top_companies: [] };
   res.setHeader('Content-Range',body.length ? `0-${body.length-1}/${body.length}` : '*/0');
   if (req.headers.accept?.includes('vnd.pgrst.object')) body = body[0] ?? null;
   res.end(req.method === 'HEAD' ? '' : JSON.stringify(body));
@@ -49,7 +48,7 @@ try {
     assert.match(html,/\/assets\/[^"']+\.js/,route+' built asset');
     if (route === '/auth') assert.match(html,/noindex/, 'Auth is not indexable');
   }
-  for (const route of ['/api/catalog/companies','/api/catalog/interview','/api/jobs','/api/blog']) {
+  for (const route of ['/api/catalog/companies','/api/catalog/interview','/api/blog']) {
     const response = await request(route); assert.equal(response.status,200,route); await response.json();
   }
   assert.match(await (await request('/robots.txt')).text(),/Disallow: \/api\//);

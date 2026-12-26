@@ -14,7 +14,7 @@ import { LockedSlice } from '../../components/shared/PaywallGate'
 import { useEntitlements } from '../../lib/useEntitlements'
 import { ErrorState, EmptyState } from '../../components/shared/states'
 import { PageContainer } from '../../components/shared/Layout'
-import { SearchInput, Button, PageHeader, Progress, Sheet, HelpChip, NextStep } from '../../components/ui'
+import { SearchInput, Button, PageHeader, Progress, Sheet, HelpChip } from '../../components/ui'
 import { CheckRow, ChipSelect, difficultyChip } from '../../components/interview/PrepList'
 import { track, EVENTS } from '../../lib/analytics'
 import { track as trackUi, TRACK } from '../../lib/track'
@@ -408,16 +408,6 @@ export default function DSAListPage({ filterCompany }) {
                     </p>
                 )}
 
-                {/* Prepare -> Jobs bridge. No cheap company -> jobs-hub mapping exists, so this
-                    searches the job list for the company name instead of /jobs/company/:slug. */}
-                {filterCompany && !isLoading && (
-                    <NextStep
-                        id={`dsa-company-jobs-${slugify(filterCompany)}`}
-                        section="jobs"
-                        text={`Want to work at ${company}? See its open jobs.`}
-                        cta={{ label: 'View jobs', to: `/?q=${encodeURIComponent(company)}` }}
-                    />
-                )}
             </PageContainer>
         </>
     )
