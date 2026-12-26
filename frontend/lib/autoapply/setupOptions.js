@@ -673,12 +673,15 @@ export function validatePrefsInput(prefs = {}, { saved } = {}) {
   }
   const pick = (field, list, max, label) => {
     const raw = prefs[field];
+    // a value the server already stored (a role typed in onboarding) stays valid although it is not in the list
+    const kept = saved && typeof saved === "object" && Array.isArray(saved[field]) ? saved[field].filter((x) => typeof x === "string") : [];
     if (raw === undefined) { errors[field] = `Choose at least one ${label}.`; return; }
     if (!Array.isArray(raw)) { errors[field] = `Must be a list of ${label}s.`; return; }
     const vals = [];
     for (const item of raw) {
       if (typeof item !== "string") { errors[field] = `Must be a list of ${label}s.`; return; }
-      const hit = matchOption(list, cleanText(item));
+      const known = kept.find((x) => x.toLowerCase() === cleanText(item).toLowerCase());
+      const hit = matchOption(list, cleanText(item)) || (known ? { value: known } : null);
       if (!hit) { errors[field] = `"${cleanText(item).slice(0, 40)}" is not in the ${label} list.`; return; }
       if (!vals.includes(hit.value)) vals.push(hit.value);
     }

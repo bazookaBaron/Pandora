@@ -163,8 +163,8 @@ export function evaluateJobHubIndexability(evidence) {
 // "/hld/:id" is an interactive practice workspace (session/diagram state,
 // not stable evergreen content) — list page is indexed, detail is not,
 // same pattern as an app's /profile vs its public marketing pages.
-const NOINDEX_EXACT = new Set(["/auth", "/profile", "/dashboard"]);
-const NOINDEX_PREFIXES = ["/referrals", "/hld/"];
+const NOINDEX_EXACT = new Set(["/auth", "/profile", "/dashboard", "/welcome", "/apply"]);
+const NOINDEX_PREFIXES = ["/referrals", "/hld/", "/welcome/", "/apply/", "/preview/"];
 const SLUG_RE = /^[a-z0-9][a-z0-9-]{0,199}$/;
 
 // classifyRoute(pathname) -> { kind, key?, slug? }

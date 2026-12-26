@@ -18,6 +18,9 @@ const UNIQUE = {
   aa_portal_accounts: [["user_id", "tenant_host"]],
   aa_worker_launches: [["id"], ["worker_id"]],
   processed_payments: [["payment_id"], ["order_id"]],
+  user_onboarding: [["user_id"]],
+  aa_title_sets: [["user_id", "profile_hash"]],
+  aa_index_searches: [["id"]],
 };
 
 const DEFAULTS = {
@@ -26,6 +29,8 @@ const DEFAULTS = {
   aa_tasks: () => ({ id: crypto.randomUUID(), status: "shortlisted", attempt: 0, score: 0 }),
   aa_needs_you: () => ({ id: crypto.randomUUID(), resolved_at: null, resolution: null, payload: {} }),
   aa_answers: () => ({ source: "user" }),
+  user_onboarding: () => ({ step: 1, remote: true, roles: [], cities: [], completed_at: null, skipped_at: null }),
+  aa_index_searches: () => ({ id: crypto.randomUUID(), status: "queued", total: null, by_title: null, sample: null }),
 };
 
 let seq = 1;
