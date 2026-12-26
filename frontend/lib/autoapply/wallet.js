@@ -189,7 +189,8 @@ export async function assertActivePlan({ requiresActivePlan, getUserPlan }, user
 }
 
 /**
- * Start a batch from the wallet. Needs an ACTIVE Pro/Max plan (requiresActivePlan). -> { batch, wallet }
+ * Start a batch from the wallet. The caller passes the plan gate (open to everyone when AUTO_APPLY_REQUIRES_PLAN is
+ * off, see routes/autoapply.js planGate). -> { batch, wallet }
  */
 export async function startBatch({ db, requiresActivePlan, getUserPlan, userId, body, must = [], now = new Date() }) {
   const input = validateStartInput(body);

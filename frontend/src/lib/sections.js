@@ -47,7 +47,7 @@ export const SECTIONS = {
         tab: 'Auto Apply',
         name: 'We apply for you',
         title: 'We apply for you',
-        subtitle: 'Pick a pack. We apply to jobs for you.',
+        subtitle: '₹25 per application. You pay only when we submit.',
         icon: 'Zap',
         tone: 'var(--pop)',
         toneDim: dim('var(--pop)'),

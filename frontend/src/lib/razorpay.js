@@ -60,13 +60,14 @@ export async function openRazorpayOrder({ keyId, orderId, amount, currency = 'IN
  * no one-time fallback. When subscriptions are off / unconfigured the server
  * answers 503 and the caller shows "coming soon".
  */
-export function startCheckout({ plan, billingPeriod, user }) {
-    return startRazorpaySubscription({ plan, billingPeriod, user })
+export function startCheckout({ plan, billingPeriod, user, shown }) {
+    return startRazorpaySubscription({ plan, billingPeriod, user, shown })
 }
 
 /**
  * Open Razorpay's in-page Checkout for a RECURRING subscription.
- *  - creates the subscription server-side (returns subscription_id)
+ *  - creates the subscription server-side (returns subscription_id); `shown` = { amount, currency } on screen, the
+ *    server refuses (price_changed / price_mismatch) when it would charge anything else
  *  - opens the modal
  *  - on success, verifies the callback signature server-side
  *
@@ -74,16 +75,16 @@ export function startCheckout({ plan, billingPeriod, user }) {
  * Error whose `.code` is 'dismissed' | 'failed' | 'verify' | 'unconfigured'
  * | 'network'.
  */
-export async function startRazorpaySubscription({ plan, billingPeriod, user }) {
+export async function startRazorpaySubscription({ plan, billingPeriod, user, shown }) {
     await loadCheckoutScript()
 
     let created
     try {
-        created = await apiFetch('/api/subscriptions/create', { json: { plan, billingPeriod } })
+        created = await apiFetch('/api/subscriptions/create', { json: { plan, billingPeriod, shown } })
     } catch (err) {
         const e = new Error(err?.body?.error === 'plan_not_configured'
             ? 'This plan isn’t available yet.'
-            : (err?.message || 'Could not start the subscription.'))
+            : (/^price_/.test(err?.body?.error || '') && err.body.message) || err?.message || 'Could not start the subscription.')
         const code = err?.body?.error || ''
         e.code = /unconfigured/.test(code) ? 'unconfigured'
             : code === 'already_subscribed' || code === 'subscription_processing' ? 'already'

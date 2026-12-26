@@ -1,3 +1,4 @@
+import { AUTO_APPLY, applicationPricePaise } from '../../../config/tiers.js'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { BarChart3, CalendarCheck, CheckCircle2, ChevronRight, History, Inbox, KeyRound, ListChecks, MailOpen, Plus, UserCog } from 'lucide-react'
@@ -22,7 +23,7 @@ import {
 const FAQ = [
     ['Do you apply with my resume?', 'Yes. We fill each form with your resume and your saved answers.'],
     ['What if a form asks something new?', 'We answer from your profile, or with our best guess. Every answer is under Your answers, and you can change it.'],
-    ['What does it cost?', 'You only pay for applications we actually submit. Nothing is taken for jobs we skip.'],
+    ['What does it cost?', `₹${applicationPricePaise() / 100} per application. You pay only when we submit. Nothing is taken for jobs we skip.`],
     ['Can I stop a batch?', 'Yes. Pause or stop it any time. Money for applications we did not send stays in your wallet.'],
 ]
 
@@ -102,7 +103,7 @@ function ActivePack({ b }) {
 /** Top card: the balance and the two main actions. With too little money, "Add money" becomes the main one. */
 function HomeHero({ wallet, onAdd, config }) {
     const bal = wallet.data?.balance_paise
-    const empty = bal != null && bal < (wallet.data?.min_start_paise ?? config?.wallet?.rate_paise?.product ?? 1800)
+    const empty = bal != null && bal < (wallet.data?.min_start_paise ?? config?.wallet?.rate_paise?.product ?? AUTO_APPLY.wallet.rate_paise.product)
     const start = (
         <Link to="/autoapply/buy" className={`aa-home-btn${empty ? '' : ' is-main'}`} onClick={() => track(TRACK.CTA_CLICK, { id: 'start_batch', section: 'autoapply' })}>
             Start batch

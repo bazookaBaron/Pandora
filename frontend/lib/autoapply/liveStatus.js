@@ -4,7 +4,7 @@
  *   engine:  the shared apply server (aa_worker_launches, started on demand by aa-control): 'off' | 'starting' | 'running'
  *   message: one sentence for the user
  */
-import { AUTO_APPLY } from "../../config/tiers.js";
+import { AUTO_APPLY, idleCloseHours } from "../../config/tiers.js";
 import { batchState, closedReasonText } from "./batchStates.js";
 
 const QUEUED = ["shortlisted", "queued"];
@@ -54,6 +54,8 @@ const rupeesText = (paise) => `₹${Math.round(paise / 100).toLocaleString("en-I
 const fmtTime = (iso) =>
   new Date(iso).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", hour: "numeric", minute: "2-digit", day: "numeric", month: "short" });
 
+const fmtDay = (iso) => new Date(iso).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "long" });
+
 /** batch: aa_batches row; counts: {status: n}; nextAt: earliest not_before of this batch's queued tasks (ISO|null);
  *  engine: 'off' | 'starting' | 'running'. */
 export function liveStatus({ batch, counts = {}, nextAt = null, engine = "off", dailyCapReached = false, now = new Date() }) {
@@ -64,7 +66,8 @@ export function liveStatus({ batch, counts = {}, nextAt = null, engine = "off", 
   const total = Number(batch && batch.credits_total) || 0;
   const used = Number(batch && batch.credits_used) || 0;
   const wallet = !!batch && batch.rate_paise != null;
-  const idleH = AUTO_APPLY.wallet.idle_close_hours;
+  const idleH = idleCloseHours(batch);
+  const staysOpen = idleH > AUTO_APPLY.wallet.idle_close_hours; // a batch with its own titles waits out its validity
   let phase = "waiting";
   let message;
 
@@ -124,7 +127,9 @@ export function liveStatus({ batch, counts = {}, nextAt = null, engine = "off", 
   } else if (b.queued > 0) {
     message = engineReason(info, now) || `Queued: applications start within about ${START_WITHIN_MIN} minutes.`;
   } else if (st === "waiting_supply") {
-    message = wallet
+    message = wallet && staysOpen
+      ? `Waiting for new matching jobs. We check every day and apply as they appear. This batch stays open ${batch.expires_at ? `until ${fmtDay(batch.expires_at)}` : `for ${AUTO_APPLY.wallet.batch_valid_days} days`}. You pay only when we submit.`
+      : wallet
       ? `Waiting for new matching jobs. We check new postings every day and widen the search. If nothing new turns up for ${idleH} hours we close the batch and return the unused money to your wallet.`
       : `Waiting for new matching jobs. We check new postings every day and widen the search; we keep going until all ${total} applications are submitted. If nothing new turns up for 3 days we close the batch; you can restart it any time.`;
   } else if (used >= total && total > 0) {

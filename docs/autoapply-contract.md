@@ -22,7 +22,7 @@ Shared Python helper: `cloud_hunter/saas/db.py` (connect via `SUPABASE_DB_URL`; 
 
 ```js
 AUTO_APPLY = {
-  plans: ['pro', 'max'],                // active Pro/Max required to buy
+  plans: ['pro', 'max'],                // plans that may start a batch while AUTO_APPLY_REQUIRES_PLAN is on (env, default 1; 0 = every account)
   monthly_cap: 1000,                    // applications per account per IST calendar month (purchase + claim checks)
   daily_cap: 60,                        // applied per user per IST day
   per_company_7d: 3,                    // applied per user per company_key in rolling 7 days
@@ -109,7 +109,8 @@ Workers wait for codes with `LISTEN aa_mail` on the MAIL database (`AA_MAIL_DB_U
 
 | Method + path | Body / query | Response |
 |---|---|---|
-| `GET /api/autoapply/me` | | `{eligible, plan, onboarding_done, profile, prefs, email: {mode, alias, address, contact_email}, alert_prefs: {email, push}, review_before_apply, usage: {month_purchased, month_applied, monthly_cap, remaining_purchasable, today_applied, daily_cap}, profile_check: {ok, missing: [{key, label}]} (same rules as the gate), readiness: {ok, pct, done, total, missing: [{key, label, fix}]} (same items as a %, `fix` = Setup link), is_admin, config: AUTO_APPLY (packs, limits)}` |
+| `GET /api/autoapply/me` | | `{eligible, requires_plan, plan, onboarding_done, profile, prefs, email: {mode, alias, address, contact_email}, alert_prefs: {email, push}, review_before_apply, usage: {month_purchased, month_applied, monthly_cap, remaining_purchasable, today_applied, daily_cap}, profile_check: {ok, missing: [{key, label}]} (same rules as the gate), readiness: {ok, pct, done, total, missing: [{key, label, fix}]} (same items as a %, `fix` = Setup link), is_admin, config: AUTO_APPLY (packs, limits)}` |
+| `GET /api/autoapply/public` | no sign-in | `{requires_plan, all_roles, price_paise}` |
 | `PUT /api/autoapply/profile` | `{profile?, prefs?, email_mode?, contact_email?, alert_prefs?: {email?, push?}, review_before_apply?, consent?: true, onboarding_done?}` | `{ok, profile row}`; creates `apply_alias` on first save |
 | `POST /api/autoapply/resume` | multipart `resume` (pdf/docx <= 5 MB) | `{resume_path, parsed: {profile draft}}` |
 | `GET /api/autoapply/answers` / `PUT` | PUT `{answers: {key: value}}` | see above |

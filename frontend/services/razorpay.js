@@ -129,6 +129,8 @@ export async function listRefunds(paymentId) {
 //   RAZORPAY_SUBSCRIPTIONS_ENABLED=true            (kill switch, default OFF)
 //   RAZORPAY_PLAN_{PRO,MAX}_{MONTHLY,YEARLY}       INR plans (match price_inr)
 //   RAZORPAY_PLAN_{PRO,MAX}_{MONTHLY,YEARLY}_USD   USD plans (match price)
+//   RAZORPAY_LEGACY_PLAN_IDS                       retired plan ids that still renew, e.g.
+//     plan_x=pro:monthly:INR,plan_y=pro:yearly:INR (existing subscribers keep plan + price)
 //   RAZORPAY_WEBHOOK_SECRET
 // Each plan must be created in the Razorpay dashboard (Subscriptions -> Plans)
 // in the matching currency, period and amount from config/tiers.js.
@@ -152,7 +154,35 @@ export function planId(plan, period, currency = "INR", env = process.env) {
   return env[planEnvName(plan, period, currency)] || null;
 }
 
-/** Reverse lookup: Razorpay plan id -> { plan, period, currency } (or null). */
+let _legacyRaw = null;
+let _legacyMap = new Map();
+
+/**
+ * RAZORPAY_LEGACY_PLAN_IDS -> Map(plan id -> { plan, period, currency }). Plan ids that are no longer sold but
+ * still bill existing subscribers. Bad entries are skipped and logged once (they must never break a webhook).
+ */
+export function legacyPlanIds(env = process.env) {
+  const raw = String(env.RAZORPAY_LEGACY_PLAN_IDS || "");
+  if (raw === _legacyRaw) return _legacyMap;
+  const map = new Map();
+  for (const part of raw.split(",")) {
+    const entry = part.trim();
+    if (!entry) continue;
+    const [id, target = ""] = entry.split("=").map((x) => x.trim());
+    const [plan, period, currency = "INR"] = target.split(":").map((x) => x.trim());
+    const cur = currency.toUpperCase();
+    if (!id || !PLAN_KEYS.some(([p, per]) => p === plan && per === period) || !CURRENCIES.includes(cur)) {
+      console.error("[razorpay] RAZORPAY_LEGACY_PLAN_IDS: ignored a bad entry (expected plan_x=pro:monthly:INR)");
+      continue;
+    }
+    map.set(id, { plan, period, currency: cur });
+  }
+  _legacyRaw = raw;
+  _legacyMap = map;
+  return map;
+}
+
+/** Reverse lookup: Razorpay plan id (sold now, or legacy) -> { plan, period, currency } (or null). */
 export function planFromRazorpayPlanId(rzpPlanId, env = process.env) {
   if (!rzpPlanId) return null;
   for (const currency of CURRENCIES) {
@@ -160,7 +190,94 @@ export function planFromRazorpayPlanId(rzpPlanId, env = process.env) {
       if (env[planEnvName(plan, period, currency)] === rzpPlanId) return { plan, period, currency };
     }
   }
-  return null;
+  const legacy = legacyPlanIds(env).get(String(rzpPlanId));
+  return legacy ? { ...legacy } : null;
+}
+
+// ── Plan price guard ──────────────────────────────────────────────
+// The amount charged is fixed inside the Razorpay plan; the amount shown comes from config/tiers.js. Checkout is
+// refused unless both agree, so nobody is ever charged a different amount than the one displayed.
+
+/** Fetch a Razorpay plan ({ period, interval, item: { amount, currency } }), or null. */
+export async function fetchPlan(rzpPlanId) {
+  try {
+    return await client().plans.fetch(String(rzpPlanId));
+  } catch (err) {
+    console.error("[razorpay] fetchPlan failed:", redact((err && (err.error?.description || err.message)) || String(err)));
+    return null;
+  }
+}
+
+const PLAN_TTL_MS = 6 * 60 * 60 * 1000;
+const withTimeout = (p, ms) => {
+  let t;
+  return Promise.race([p, new Promise((r) => { t = setTimeout(() => r(null), ms); })]).finally(() => clearTimeout(t));
+};
+
+/**
+ * Cached plan prices. A plan is immutable at Razorpay, so a found price is kept for 6 hours; a failed lookup is
+ * not cached for checkout. `fetchPlan` is injectable for tests.
+ */
+export function createPlanPrices({ fetch = fetchPlan, now = () => Date.now(), timeoutMs = 8000, missMs = 60_000 } = {}) {
+  const cache = new Map(); // id -> { price, exp }
+  const misses = new Map(); // id -> exp (display lookups only)
+
+  async function lookup(id, ms) {
+    const hit = cache.get(id);
+    if (hit && hit.exp > now()) return hit.price;
+    const plan = await withTimeout(Promise.resolve(fetch(id)).catch(() => null), ms);
+    const amount = Number(plan && plan.item && plan.item.amount);
+    if (!Number.isInteger(amount) || amount <= 0) return null;
+    const every = Number(plan.interval) || 1;
+    const period =
+      (plan.period === "monthly" && every === 1) ? "monthly"
+      : (plan.period === "yearly" && every === 1) || (plan.period === "monthly" && every === 12) ? "yearly"
+      : `${every}x${plan.period}`;
+    const price = { amount, currency: String(plan.item.currency || "").toUpperCase(), period };
+    cache.set(id, { price, exp: now() + PLAN_TTL_MS });
+    return price;
+  }
+
+  /** What a plan id really charges, for display: { amount, currency, period } or null (unknown). Never throws. */
+  async function planPrice(id) {
+    if (!id || (misses.get(id) || 0) > now()) return null;
+    const p = await lookup(String(id), 2500);
+    if (!p) misses.set(String(id), now() + missMs);
+    return p;
+  }
+
+  /** Throws unless Razorpay charges exactly `amount` `currency` per `period` for this plan id. Fails closed. */
+  async function assertPlanPrice({ planIdValue, amount, currency, period }) {
+    const p = await lookup(String(planIdValue), timeoutMs);
+    if (!p) {
+      console.error(`[razorpay] plan price could not be checked (${period} ${currency}); checkout refused`);
+      throw Object.assign(new Error("price_unverified"), { status: 503, code: "price_unverified" });
+    }
+    if (p.amount !== amount || p.currency !== currency || p.period !== period) {
+      console.error(
+        `[razorpay] PLAN PRICE MISMATCH for ${planIdValue}: Razorpay charges ${p.amount} ${p.currency} ${p.period}, the site shows ${amount} ${currency} ${period}; checkout refused`,
+      );
+      throw Object.assign(new Error("price_mismatch"), { status: 409, code: "price_mismatch" });
+    }
+    return p;
+  }
+
+  return { planPrice, assertPlanPrice };
+}
+
+const _planPrices = createPlanPrices();
+export const planPrice = _planPrices.planPrice;
+export const assertPlanPrice = _planPrices.assertPlanPrice;
+
+/**
+ * The price the browser had on screen ({ amount, currency }, optional) must be the one we are about to charge:
+ * a tab left open across a price change is refused instead of being charged the new amount.
+ */
+export function assertShownPrice(shown, { amount, currency }) {
+  if (shown === undefined || shown === null) return;
+  if (Number(shown.amount) !== amount || String(shown.currency) !== currency) {
+    throw Object.assign(new Error("price_changed"), { status: 409, code: "price_changed" });
+  }
 }
 
 /** The kill switch alone (RAZORPAY_SUBSCRIPTIONS_ENABLED). */

@@ -56,7 +56,7 @@ export const CTA = {
 export const GLOSSARY = {
     pack: {
         term: 'Pack',
-        short: 'A pack is a set of job applications you buy, like 50 or 100. We find matching jobs and apply to them for you.',
+        short: 'A pack is a set of job applications, like 50 or 100. We find matching jobs and apply to them for you.',
     },
     answersNeeded: {
         term: 'Answers needed',
@@ -100,7 +100,7 @@ export const GLOSSARY = {
     },
     plan: {
         term: 'Plan',
-        short: 'Free works for most things. Pro and Max unlock more practice, AI help and Auto Apply.',
+        short: 'Free works for most things. Pro and Max unlock more practice and AI help.',
     },
 }
 

@@ -1,3 +1,4 @@
+import { AUTO_APPLY } from '../../../config/tiers.js'
 import { useState } from 'react'
 import { Sheet } from '../../components/ui'
 import { errorText } from '../../components/shared/states'
@@ -8,7 +9,7 @@ import { useTopupOrder, useVerifyTopup } from '../../lib/useAutoApply'
 import { rupees } from './ui'
 import './wallet.css'
 
-const FALLBACK = { min_topup_paise: 30000, max_topup_paise: 5000000, topup_presets_paise: [50000, 100000, 200000] }
+const FALLBACK = AUTO_APPLY.wallet
 
 /**
  * "Add money" sheet: presets + custom amount (min ₹300), one-time Razorpay checkout, then POST /wallet/topup/verify.

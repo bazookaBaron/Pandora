@@ -7,7 +7,7 @@ import { ErrorState, errorText } from '../../components/shared/states'
 import { HelpChip, PageHeader, Row, Sheet, StatusBanner } from '../../components/ui'
 import { track, TRACK } from '../../lib/track'
 import { useAutoApplyMe, useStartBatch, useSupply, useWallet } from '../../lib/useAutoApply'
-import { TIERS } from '../../../config/tiers.js'
+import { AUTO_APPLY, TIERS } from '../../../config/tiers.js'
 import { AALayout, BATCH_SIZES, PRICE_LINE, fmtDate, matchShown, rupees, setupLinkFor } from './ui'
 import WalletTopUp from './WalletTopUp'
 import './buy.css'
@@ -123,7 +123,7 @@ export default function BuyPage() {
     const onboarded = !!me.data?.onboarding_done
     const check = me.data?.profile_check
     const profileMissing = check && !check.ok ? check.missing || [] : []
-    const minStart = wallet.data?.min_start_paise ?? config.wallet?.rate_paise?.product ?? 1800
+    const minStart = wallet.data?.min_start_paise ?? config.wallet?.rate_paise?.product ?? AUTO_APPLY.wallet.rate_paise.product
     const balance = wallet.data?.balance_paise
     const shortfall = balance == null ? 0 : Math.max(0, minStart - balance)
     const needsFunds = balance != null && shortfall > 0

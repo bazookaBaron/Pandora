@@ -33,6 +33,7 @@ import {
   getUserPlan,
   getUserCountry,
   getEntitlementsSummary,
+  withPaidPrice,
   invalidateUser,
 } from "./lib/entitlements.js";
 import { reduceSubscriptionEvent, HANDLED_EVENTS } from "./lib/subscriptionEvents.js";
@@ -581,7 +582,7 @@ app.get("/api/health", (_req, res) => {
 app.get("/api/entitlements/me", requireAuth, async (req, res) => {
   try {
     const summary = await getEntitlementsSummary(req.user.id);
-    res.json(summary);
+    res.json(await withPaidPrice(summary, req.user.id, razorpay.planPrice));
   } catch (err) {
     fail(res, err, "entitlements/me", "Failed to load entitlements.");
   }
@@ -4485,6 +4486,25 @@ async function userCurrency(userId) {
   return currencyForCountry(await getUserCountry(userId));
 }
 
+const PRICE_ERRORS = {
+  price_mismatch: "We can't open checkout right now because of a pricing problem on our side. You have not been charged.",
+  price_unverified: "We could not confirm the price with the payment provider. You have not been charged. Please try again in a minute.",
+  price_changed: "The price has changed. Reload the page to see it.",
+};
+/** Answer a refused price check (services/razorpay.js). -> true when handled */
+function sendPriceError(res, err) {
+  const message = err && PRICE_ERRORS[err.code];
+  if (!message) return false;
+  res.status(err.status).json({ error: err.code, message });
+  return true;
+}
+/** Razorpay's fixed plan amount, the site price and the price on the user's screen must all agree. */
+async function assertCheckoutPrice({ planIdValue, plan, period, currency, shown }) {
+  const amount = expectedAmountFor(currency, plan, period);
+  razorpay.assertShownPrice(shown, { amount, currency });
+  await razorpay.assertPlanPrice({ planIdValue, amount, currency, period });
+}
+
 // GET /api/subscriptions/status -> { enabled, configured, currency, keyId }
 //   enabled    : kill switch (RAZORPAY_SUBSCRIPTIONS_ENABLED)
 //   configured : enabled AND keys + the 4 plan ids for THIS user's currency
@@ -4499,7 +4519,7 @@ app.get("/api/subscriptions/status", requireAuth, async (req, res) => {
   });
 });
 
-// POST /api/subscriptions/create  body: { plan:'pro'|'max', billingPeriod:'monthly'|'yearly' }
+// POST /api/subscriptions/create  body: { plan:'pro'|'max', billingPeriod:'monthly'|'yearly', shown?:{amount,currency} }
 //   -> { subscription_id, short_url, keyId, currency }
 app.post(
   "/api/subscriptions/create",
@@ -4517,6 +4537,7 @@ app.post(
       }
       const rzpPlanId = razorpay.planId(plan, billingPeriod, currency);
       if (!rzpPlanId) return res.status(400).json({ error: "plan_not_configured" });
+      await assertCheckoutPrice({ planIdValue: rzpPlanId, plan, period: billingPeriod, currency, shown: req.body.shown });
 
       // Prevent double subscriptions: any live paid access (recurring, legacy
       // term, coupon, grant) blocks a new one until it ends or is changed.
@@ -4614,6 +4635,7 @@ app.post(
         currency,
       });
     } catch (err) {
+      if (sendPriceError(res, err)) return;
       const status = Number(err && err.status) || 500;
       if (status === 400) return res.status(400).json({ error: err.message || "Invalid request." });
       if (status === 503) return res.status(503).json({ error: "subscriptions_unconfigured" });
@@ -4760,6 +4782,7 @@ app.post("/api/subscriptions/change", requireAuth, checkoutLimiter, async (req, 
     const cur = resolveRzpPlan(row.provider_plan_id) || { period: row.billing_period, currency: row.currency || "INR" };
     const target = razorpay.planId(plan, cur.period, cur.currency);
     if (!target) return res.status(409).json({ error: "change_unsupported" });
+    await assertCheckoutPrice({ planIdValue: target, plan, period: cur.period, currency: cur.currency, shown: req.body.shown });
     await razorpay.scheduleSubscriptionPlanChange(subId, target);
     const { error } = await supabaseAdmin
       .from("subscriptions")
@@ -4770,6 +4793,7 @@ app.post("/api/subscriptions/change", requireAuth, checkoutLimiter, async (req, 
     invalidateUser(req.user.id);
     res.json({ ok: true, pending_plan: plan, effective_at: row.current_period_end });
   } catch (err) {
+    if (sendPriceError(res, err)) return;
     const status = Number(err && err.status) || 500;
     if (status === 400) return res.status(400).json({ error: err.message || "Invalid request." });
     if (status === 409) return res.status(409).json({ error: "change_unsupported", message: "Your payment method can't switch plans in place. Cancel at period end and subscribe to the other plan after it ends." });

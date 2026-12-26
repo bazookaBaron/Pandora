@@ -23,7 +23,7 @@ const GOALS = [
     ...(AUTOAPPLY_ON ? [{
         id: 'autoapply',
         title: 'AutoApply',
-        blurb: 'We apply to matching jobs for you (Pro or Max).',
+        blurb: 'We apply to matching jobs for you. ₹25 per application, only when we submit.',
         next: 'Set up once (resume, answers, preferences); the AutoApply page shows each next step.',
         cta: { to: '/autoapply', label: 'Set up AutoApply' },
     }] : []),

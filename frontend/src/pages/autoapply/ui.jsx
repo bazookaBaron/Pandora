@@ -459,7 +459,7 @@ export function writeSetupStep(id) {
 
 // ── wallet (sql/55): one price line for everyone, no company-kind split on the start screens ────
 export const BATCH_SIZES = [25, 50, 100]
-/** "₹12–₹18" from config.wallet.rate_paise */
+/** "₹25" (or "₹20–₹25" if the two rates ever differ) from config.wallet.rate_paise */
 export function rateRange(config) {
     const r = config?.wallet?.rate_paise
     if (!r) return null
@@ -467,4 +467,4 @@ export function rateRange(config) {
     const hi = Math.max(r.product, r.service)
     return lo === hi ? rupees(lo) : `${rupees(lo)}–${rupees(hi)}`
 }
-export const PRICE_LINE = (config) => (rateRange(config) ? `${rateRange(config)} per application · charged only after we apply` : 'Charged per application, only after we apply')
+export const PRICE_LINE = (config) => (rateRange(config) ? `${rateRange(config)} per application. You pay only when we submit` : 'You pay only when we submit')

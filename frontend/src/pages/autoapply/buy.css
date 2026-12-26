@@ -3,7 +3,7 @@
 
 .buy-size { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; padding: 4px; margin-bottom: 12px; border: 1px solid var(--subtle); border-radius: 10px; background: var(--surface); }
 .buy-size-opt {
-    min-height: 40px; border: 0; border-radius: 7px; background: none; color: var(--muted);
+    min-height: 44px; border: 0; border-radius: 7px; background: none; color: var(--muted);
     font: inherit; font-size: var(--text-sm); font-weight: var(--fw-strong); cursor: pointer;
 }
 .buy-size-opt[aria-checked="true"] { background: var(--pop); color: var(--surface); }
@@ -60,3 +60,5 @@ html[data-nav-compact] .buy-bar { padding-bottom: calc(12px + var(--safe-b)); }
 
 .buy-overlay { position: fixed; inset: 0; z-index: 200; display: grid; place-items: center; background: var(--overlay); backdrop-filter: blur(2px); }
 .buy-overlay-box { display: flex; flex-direction: column; align-items: center; gap: 12px; color: var(--bright); font-size: var(--fs-small); font-weight: var(--fw-strong); }
+.buy-bar .buy-bar-btn { min-height: 44px; }
+.buy-plan a { display: inline-flex; align-items: center; min-height: 44px; }

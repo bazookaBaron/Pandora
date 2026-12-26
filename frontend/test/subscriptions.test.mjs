@@ -1,8 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { reduceSubscriptionEvent, GRACE_MS } from "../lib/subscriptionEvents.js";
-import { effectivePlanFromRow, planAtLeast, subscriptionView } from "../lib/entitlements.js";
-import { planId, planFromRazorpayPlanId, subscriptionsConfigured, subscriptionsEnabled } from "../services/razorpay.js";
+import { priceInrPaise } from "../config/tiers.js";
+import { effectivePlanFromRow, planAtLeast, subscriptionView, withPaidPrice } from "../lib/entitlements.js";
+import { assertShownPrice, createPlanPrices, legacyPlanIds, planId, planFromRazorpayPlanId, subscriptionsConfigured, subscriptionsEnabled } from "../services/razorpay.js";
 import { trustProxyHops, shouldRedetectCountry, countryFromHeaders } from "../lib/geo.js";
 
 const NOW = Date.parse("2026-06-15T00:00:00Z");
@@ -187,4 +188,101 @@ test("geo: proxy hops configurable; header only when trusted; re-detect unless u
   assert.equal(shouldRedetectCountry({ country: "US", country_source: null }), true);
   assert.equal(shouldRedetectCountry({ country: "US", country_source: "user" }), false);
   assert.equal(shouldRedetectCountry({ country: null }), true);
+});
+
+// ── price change: retired plan ids, price guard, the price a subscriber really pays ──
+const ENV2 = { ...ENV, RAZORPAY_PLAN_PRO_MONTHLY: "plan_new", RAZORPAY_LEGACY_PLAN_IDS: "plan_pm=pro:monthly:INR, plan_py=pro:yearly:INR" };
+
+test("legacy plan ids: parsed, never sold again, bad entries skipped", () => {
+  assert.deepEqual(planFromRazorpayPlanId("plan_pm", ENV2), { plan: "pro", period: "monthly", currency: "INR" });
+  assert.deepEqual(planFromRazorpayPlanId("plan_new", ENV2), { plan: "pro", period: "monthly", currency: "INR" });
+  assert.equal(planId("pro", "monthly", "INR", ENV2), "plan_new");
+  assert.equal(planFromRazorpayPlanId("plan_other", ENV2), null);
+  const err = console.error;
+  console.error = () => {};
+  try {
+    const m = legacyPlanIds({ RAZORPAY_LEGACY_PLAN_IDS: "x, a=gold:monthly:INR, b=pro:weekly:INR, c=pro:monthly:EUR, =pro:monthly:INR, d=max:yearly:usd,," });
+    assert.deepEqual([...m], [["d", { plan: "max", period: "yearly", currency: "USD" }]]);
+  } finally {
+    console.error = err;
+  }
+});
+
+test("renewal of an existing 199 subscriber on the old plan id keeps Pro", () => {
+  const r = reduceSubscriptionEvent({
+    event: "subscription.charged", now: NOW, subscriptionId: "sub_B",
+    resolvePlan: (id) => planFromRazorpayPlanId(id, ENV2),
+    stored: row(),
+    entity: { id: "sub_B", plan_id: "plan_pm", current_end: sec("2026-07-20T00:00:00Z") },
+    payment: { id: "pay_old", order_id: "order_old", amount: 19900, currency: "INR" },
+  });
+  assert.equal(r.action, "patch");
+  assert.equal(r.patch.plan, "pro");
+  assert.equal(r.patch.status, "active");
+  assert.equal(r.patch.billing_period, "monthly");
+  assert.equal(r.patch.provider_plan_id, "plan_pm");
+  assert.equal(effectivePlanFromRow({ ...row(), ...r.patch }, NOW), "pro");
+});
+
+const rzpPlan = (amount, o = {}) => ({ period: "monthly", interval: 1, ...o, item: { amount, currency: "INR", ...o.item } });
+const quiet = async (fn) => {
+  const err = console.error;
+  const lines = [];
+  console.error = (...a) => lines.push(a.join(" "));
+  try { await fn(); } finally { console.error = err; }
+  return lines;
+};
+
+test("price guard: equal passes and is cached; a different amount, currency or period is refused and logged", async () => {
+  const plans = { ok: rzpPlan(29900), old: rzpPlan(19900), usd: rzpPlan(29900, { item: { currency: "USD" } }), week: rzpPlan(29900, { period: "weekly" }), y12: rzpPlan(299000, { interval: 12 }) };
+  let calls = 0;
+  let t = NOW;
+  const g = createPlanPrices({ fetch: async (id) => { calls += 1; return plans[id]; }, now: () => t });
+  const want = { amount: priceInrPaise("pro", "monthly"), currency: "INR", period: "monthly" };
+  await g.assertPlanPrice({ planIdValue: "ok", ...want });
+  await g.assertPlanPrice({ planIdValue: "ok", ...want });
+  assert.equal(calls, 1, "cached");
+  t += 7 * 3600_000;
+  await g.assertPlanPrice({ planIdValue: "ok", ...want });
+  assert.equal(calls, 2, "checked again after 6 h");
+  const lines = await quiet(async () => {
+    for (const id of ["old", "usd", "week"]) {
+      await assert.rejects(g.assertPlanPrice({ planIdValue: id, ...want }), (e) => e.code === "price_mismatch" && e.status === 409, id);
+    }
+  });
+  assert.equal(lines.length, 3);
+  assert.match(lines[0], /MISMATCH.*19900.*29900/);
+  await g.assertPlanPrice({ planIdValue: "y12", amount: 299000, currency: "INR", period: "yearly" });
+});
+
+test("price guard fails closed when Razorpay cannot be read, and recovers on the next try", async () => {
+  let up = false;
+  const g = createPlanPrices({ fetch: async () => { if (!up) throw new Error("down"); return rzpPlan(29900); }, now: () => NOW });
+  const want = { planIdValue: "p", amount: 29900, currency: "INR", period: "monthly" };
+  await quiet(() => assert.rejects(g.assertPlanPrice(want), (e) => e.code === "price_unverified" && e.status === 503));
+  up = true;
+  await g.assertPlanPrice(want);
+  const hung = createPlanPrices({ fetch: () => new Promise(() => {}), timeoutMs: 20 });
+  await quiet(() => assert.rejects(hung.assertPlanPrice(want), (e) => e.code === "price_unverified"));
+});
+
+test("a tab that still shows the old price is refused", () => {
+  const now = { amount: 29900, currency: "INR" };
+  assertShownPrice(undefined, now);
+  assertShownPrice({ amount: 29900, currency: "INR" }, now);
+  assert.throws(() => assertShownPrice({ amount: 19900, currency: "INR" }, now), (e) => e.code === "price_changed" && e.status === 409);
+  assert.throws(() => assertShownPrice({ amount: 29900, currency: "USD" }, now), (e) => e.code === "price_changed");
+});
+
+test("your plan shows what the subscriber really pays, or no price", async () => {
+  const summary = { plan: "pro", subscription: { plan: "pro", recurring: true } };
+  const g = createPlanPrices({ fetch: async (id) => (id === "plan_pm" ? rzpPlan(19900) : null) });
+  const withRow = (r) => withPaidPrice(summary, "u1", g.planPrice, async () => r);
+  assert.deepEqual((await withRow({ provider_plan_id: "plan_pm" })).subscription.price, { amount: 19900, currency: "INR", period: "monthly" });
+  assert.equal((await withRow({ provider_plan_id: "gone" })).subscription.price, null);
+  assert.equal((await withRow({})).subscription.price, null);
+  assert.equal(summary.subscription.price, undefined, "the cached summary is not changed");
+  const coupon = { subscription: { plan: "pro", recurring: false } };
+  assert.equal((await withPaidPrice(coupon, "u1", g.planPrice, async () => { throw new Error("not read"); })).subscription.price, null);
+  assert.deepEqual(await withPaidPrice({ subscription: null }, "u1", g.planPrice), { subscription: null });
 });
