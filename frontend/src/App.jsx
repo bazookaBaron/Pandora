@@ -16,6 +16,10 @@ import { AUTOAPPLY_ENABLED } from './lib/sections'
 import { usePlanChangeRefetch } from './lib/useEntitlements'
 import { trackPageview } from './lib/analytics'
 import { createMutationCache } from './lib/mutationCache'
+import { useAuth } from './contexts/AuthContext'
+import { useOnboarding } from './lib/allRoles'
+import { rememberExperience, rememberedExperience } from './lib/homeRoute'
+import { hasOwnChrome, homeFor } from './pages/apply/paths'
 
 // Phase 1.5: every page component is code-split behind React.lazy so the
 // production entry chunk no longer ships reactflow / monaco / jszip /
@@ -43,13 +47,17 @@ const JobsPage = lazy(() => import('./pages/jobs/JobsPage'))
 const JobsCompanyPage = lazy(() => import('./pages/jobs/JobsCompanyPage'))
 const AutoApplyLanding = lazy(() => import('./pages/autoapply/AutoApplyLanding'))
 const AutoApplyAccount = lazy(() => import('./pages/autoapply/AccountPage'))
-const AutoApplyBuy = lazy(() => import('./pages/autoapply/BuyPage'))
+const AutoApplyBuy = lazy(() => import('./pages/apply/BuyRoute'))
 const AutoApplyBatchDetail = lazy(() => import('./pages/autoapply/BatchDetailPage'))
 const AutoApplyBatchAnswers = lazy(() => import('./pages/autoapply/AnswersReviewPage'))
 const AutoApplyNeedsYou = lazy(() => import('./pages/autoapply/NeedsYouPage'))
 const AutoApplySavedAnswers = lazy(() => import('./pages/autoapply/SavedAnswersPage'))
 const AutoApplyInbox = lazy(() => import('./pages/autoapply/InboxPage'))
 const AutoApplyHealth = lazy(() => import('./pages/autoapply/HealthPage'))
+// all-roles pages: every one of them goes to "/" while the server switch is off
+const WelcomePage = lazy(() => import('./pages/welcome/WelcomePage'))
+const ApplyApp = lazy(() => import('./pages/apply/ApplyApp'))
+const LandingPreview = lazy(() => import('./pages/preview/LandingPreview'))
 
 const TermsPage = lazy(() => import('./pages/LegalPages').then(m => ({ default: m.TermsPage })))
 const PrivacyPage = lazy(() => import('./pages/LegalPages').then(m => ({ default: m.PrivacyPage })))
@@ -155,6 +163,26 @@ function AppBottomNav() {
     return <BottomNav badges={AUTOAPPLY_ENABLED && answers ? { autoapply: answers } : undefined} />
 }
 
+// "/" and "/autoapply" open /apply for accounts that use the all-roles app; everyone else gets the page itself at once.
+function StartPage({ children }) {
+    const { user } = useAuth()
+    const { pathname } = useLocation()
+    const q = useOnboarding()
+    const uid = user?.id
+    const experience = q.data ? (q.data.enabled ? q.data.experience : null) : undefined
+    useEffect(() => { if (uid && experience !== undefined) rememberExperience(uid, experience) }, [uid, experience])
+    const to = uid && homeFor(pathname, q.data)
+    if (to) return <Navigate to={to} replace />
+    if (uid && q.isPending && !q.isError && rememberedExperience(uid) === 'all') return <RouteFallback />
+    return children
+}
+
+// The all-roles pages draw their own bars.
+function SiteChrome({ children }) {
+    const { pathname } = useLocation()
+    return hasOwnChrome(pathname) ? null : children
+}
+
 export default function App() {
     return (
         <QueryClientProvider client={queryClient}>
@@ -166,7 +194,7 @@ export default function App() {
                     <CommandPalette />
                     <SessionExpiredBanner />
                     <FirstRunHost />
-                    <FirstVisitPicker />
+                    <SiteChrome><FirstVisitPicker /></SiteChrome>
                     <RouteErrorBoundary>
                     <Suspense fallback={<RouteFallback />}>
                     <Routes>
@@ -174,7 +202,7 @@ export default function App() {
                         {/* Content is browsable logged-out (free-tier view); the
                             server applies free caps for anonymous requests. Only
                             /profile, /subscription/success stay behind auth. */}
-                        <Route path="/" element={<JobsPage />} />
+                        <Route path="/" element={<StartPage><JobsPage /></StartPage>} />
                         <Route path="/optimizer" element={<HomePage />} />
                         <Route path="/jobs" element={<JobsRedirect />} />
                         <Route path="/jobs/company/:slug" element={<JobsCompanyPage />} />
@@ -204,7 +232,7 @@ export default function App() {
                         <Route path="/hld/:id" element={<KeyedHLDWorkspace />} />
                         <Route path="/interview" element={<InterviewPage />} />
                         <Route path="/referrals" element={<ReferralsPage />} />
-                        <Route path="/autoapply" element={<ProtectedRoute><AutoApplyLanding /></ProtectedRoute>} />
+                        <Route path="/autoapply" element={<ProtectedRoute><StartPage><AutoApplyLanding /></StartPage></ProtectedRoute>} />
                         <Route path="/autoapply/account" element={<ProtectedRoute><AutoApplyAccount /></ProtectedRoute>} />
                         <Route path="/autoapply/setup" element={<RedirectKeep to="/autoapply/account" />} />
                         <Route path="/autoapply/profile" element={<RedirectKeep to="/autoapply/account" />} />
@@ -219,14 +247,18 @@ export default function App() {
                         <Route path="/autoapply/answers" element={<ProtectedRoute><AutoApplySavedAnswers /></ProtectedRoute>} />
                         <Route path="/autoapply/inbox" element={<ProtectedRoute><AutoApplyInbox /></ProtectedRoute>} />
                         <Route path="/autoapply/admin/health" element={<ProtectedRoute><AutoApplyHealth /></ProtectedRoute>} />
+                        <Route path="/welcome" element={<ProtectedRoute><WelcomePage /></ProtectedRoute>} />
+                        <Route path="/welcome/:step" element={<ProtectedRoute><WelcomePage /></ProtectedRoute>} />
+                        <Route path="/apply/*" element={<ApplyApp />} />
+                        <Route path="/preview/landing" element={<LandingPreview />} />
                         <Route path="*" element={<Navigate to="/" replace />} />
                     </Routes>
                     </Suspense>
                     </RouteErrorBoundary>
                     {/* Global footer — appears under every route. */}
-                    <Footer />
+                    <SiteChrome><Footer /></SiteChrome>
                     {/* Phone tab bar (< 768px, CSS-hidden above). Body padding keeps content clear of it. */}
-                    <AppBottomNav />
+                    <SiteChrome><AppBottomNav /></SiteChrome>
                 </AuthProvider>
             </BrowserRouter>
         </QueryClientProvider>
