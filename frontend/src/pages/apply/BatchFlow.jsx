@@ -229,7 +229,7 @@ function FewStep({ paths, data }) {
     const upTo = c.same ? '' : 'up to '
     const bits = [!data.profile.remote && 'remote jobs', more.length > 0 && `these titles: ${more.join(', ')}`].filter(Boolean).join(' and ')
     const options = [
-        { value: 'wait', label: total ? `Apply to ${total === 1 ? 'this 1' : `these ${total}`}, then wait` : 'Start and wait for new jobs', sub: 'We add new matches as they appear. If none come for a few days the batch stops, and you can restart it.' },
+        { value: 'wait', label: total ? `Apply to ${total === 1 ? 'this 1' : `these ${total}`}, then wait` : 'Start and wait for new jobs', sub: 'We add new matches as they appear. If none come for 30 days the batch stops, and money you did not use goes back to your wallet.' },
         ...(canWiden ? [{ value: 'wider', label: 'Search wider', sub: `Adds ${bits}${wideN != null ? `. ${plural(wideN, 'match', 'matches')}` : wide.isPending ? '. Counting…' : ''}` }] : []),
         ...(total ? [{ value: 'only', label: `Apply to ${total} only`, sub: 'The batch ends there' }] : []),
     ]
