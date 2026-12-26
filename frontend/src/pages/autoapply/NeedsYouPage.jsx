@@ -42,7 +42,7 @@ export function fieldError(field, raw) {
     return r.ok ? null : r.message
 }
 
-function Control({ field, value, onChange, error }) {
+export function Control({ field, value, onChange, error }) {
     const id = `ny-f-${field.id}`
     const common = { id, name: field.id, 'aria-describedby': `${id}-h${error ? ` ${id}-e` : ''}`, 'aria-invalid': !!error }
     const opts = field.options || []
