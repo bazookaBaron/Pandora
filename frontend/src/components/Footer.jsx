@@ -57,6 +57,7 @@ export default function Footer() {
     const isMobile = useMediaQuery('(max-width: 767px)')
     return (
         <footer
+            className="app-footer"
             style={{
                 borderTop: '1px solid var(--subtle)',
                 background: 'var(--surface)',

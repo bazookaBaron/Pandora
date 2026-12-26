@@ -1,3 +1,4 @@
+import ExperienceSwitch from '../components/onboarding/ExperienceSwitch'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Bell, CreditCard, Eye, EyeOff, LifeBuoy, LogOut, UserRound } from 'lucide-react'
@@ -170,6 +171,7 @@ export default function ProfilePage() {
                             chevron={false} disabled={signingOut} onClick={handleLogout} className="me-signout" />
                     </li>
                 </ul>
+                <ExperienceSwitch />
             </PageContainer>
 
             {/* Profile: details, referral profile, progress, password */}

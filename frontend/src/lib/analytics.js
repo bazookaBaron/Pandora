@@ -22,6 +22,17 @@ export const EVENTS = {
     CHECKOUT_STARTED: 'checkout_started',
     CHECKOUT_COMPLETED: 'checkout_completed',
     REFERRAL_REQUEST_POSTED: 'referral_request_posted',
+    // all-roles onboarding and app (behind the server switch). Ids and counts only, never a typed role or name.
+    ONBOARDING_STEP_VIEWED: 'onboarding_step_viewed',
+    ONBOARDING_STEP_SAVED: 'onboarding_step_saved',
+    ONBOARDING_SKIPPED: 'onboarding_skipped',
+    ONBOARDING_COMPLETED: 'onboarding_completed',
+    ONBOARDING_CHOICE: 'onboarding_choice',
+    APPLY_SETUP_STEP: 'apply_setup_step',
+    TITLES_CONFIRMED: 'titles_confirmed',
+    BATCH_TOO_FEW: 'batch_too_few',
+    BATCH_STARTED: 'batch_started',
+    NEEDS_YOU_SAVED: 'needs_you_saved',
 }
 
 const ALLOWED = new Set(Object.values(EVENTS))

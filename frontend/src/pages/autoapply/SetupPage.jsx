@@ -10,6 +10,8 @@ import {
 import { CopyButton, SETUP_LABELS, SETUP_ORDER, writeSetupStep } from './ui'
 import NotifyButton from './NotifyButton'
 import { toast } from '../../lib/toast'
+import { allRolesKnownOn } from '../../lib/allRoles'
+import { completedDegree, HIGHEST_BY_LEVEL, LEVEL } from '../apply/resumeFacts'
 import {
     APPLY_COUNTRY_OPTIONS, BRANCHES, DEGREES, DEGREE_NAMES, EMAIL_RE, GRAD_YEARS, LOCATION_OPTIONS, anywhereFor, locationUiOptions,
     MAX_LOCATIONS, MAX_SKILLS, MAX_TITLES, PAGE_GROUPS, PHONE_CODES, PROFILE_KEYS, SCHEMA_BY_KEY, SKILLS, TITLE_OPTIONS,
@@ -37,7 +39,7 @@ const PAGE_TITLES = {
 const MAX_RESUME_BYTES = 5 * 1024 * 1024
 const TEXT_MAX = 200
 
-function profileJson(me) {
+export function profileJson(me) {
     const p = me?.profile
     if (p && typeof p === 'object' && p.profile && typeof p.profile === 'object') return p.profile
     return p && typeof p === 'object' ? p : {}
@@ -55,22 +57,6 @@ const DEGREE_OPTIONS = [...new Set([...DEGREE_NAMES, ...DEGREES])]
 const yearOptions = () => GRAD_YEARS().map((o) => o.value)
 
 // ── education helpers: the degree you HAVE (highest completed) fills the form answers ──
-const LEVEL = (d) => {
-    const t = String(d || '')
-    if (/ph\.?\s?d|doctor/i.test(t)) return 6
-    if (/^(m|integrated m|dual)|master|pg|mba|mca|llm/i.test(t)) return 5
-    if (/^(b|bachelor)|mbbs|llb|^ba\b/i.test(t)) return 4
-    if (/diploma|iti/i.test(t)) return 3
-    if (/12/.test(t)) return 2
-    return 1
-}
-const HIGHEST_BY_LEVEL = { 6: 'phd', 5: 'master', 4: 'bachelor', 3: 'diploma', 2: 'high_school', 1: 'high_school' }
-function completedDegree(eds) {
-    const list = (Array.isArray(eds) ? eds : []).filter((e) => e && typeof e === 'object' && e.degree)
-    const done = list.filter((e) => !e.pursuing).sort((a, b) => LEVEL(b.degree) - LEVEL(a.degree))
-    return done[0] || list[0] || null
-}
-
 /** A parsed / default value -> the stored form of that question ('' when it does not fit). Dropdowns take the closest option. */
 const firstOption = (q, raw) => {
     if (raw === null || raw === undefined || raw === '') return ''
@@ -81,7 +67,7 @@ const firstOption = (q, raw) => {
 }
 
 /** Pre-fill empty answers from the resume draft, the question defaults and legacy prefs. */
-function seedAnswers(saved, draft, questions, prefs = {}, geo = {}) {
+export function seedAnswers(saved, draft, questions, prefs = {}, geo = {}) {
     const base = { ...(saved || {}) }
     for (const [key, raw] of Object.entries(base)) {
         const q = SCHEMA_BY_KEY.get(key)
@@ -177,7 +163,7 @@ function PhoneInput({ id, value, onChange, onBlur, invalid, describedBy, require
 
 const WIDE = new Set(['facts.languages', 'facts.work_authorized_in', 'fields.address_line1', 'facts.disciplinary_action'])
 
-function AnswerInput({ q, value, values, onChange, onBlur, error, warning }) {
+export function AnswerInput({ q, value, values, onChange, onBlur, error, warning }) {
     const id = `ans-${q.key}`
     const req = isRequired(q, values || {})
     const describedBy = [q.help && `${id}-help`, error && `${id}-err`, !error && warning && `${id}-warn`].filter(Boolean).join(' ') || undefined
@@ -277,7 +263,13 @@ function RoleStep({ me, onNext, draft }) {
     const answersQ = useAnswers()
     const saveAns = useSaveAnswers(INLINE)
     const p0 = prefsJson(me)
-    const [titles, setTitles] = useState(() => keepListed(p0.titles, TITLE_OPTIONS).slice(0, MAX_TITLES))
+    // roles typed or picked in onboarding are saved too, although this list does not have them
+    const [titleOptions] = useState(() => {
+        const listed = new Set(TITLE_OPTIONS.map((o) => o.value.toLowerCase()))
+        const extra = (allRolesKnownOn() && Array.isArray(p0.titles) ? p0.titles : []).filter((t) => typeof t === 'string' && !listed.has(t.toLowerCase()))
+        return extra.length ? [...extra.map((t) => ({ value: t, label: t })), ...TITLE_OPTIONS] : TITLE_OPTIONS
+    })
+    const [titles, setTitles] = useState(() => keepListed(p0.titles, titleOptions).slice(0, MAX_TITLES))
     // the country Auto Apply applies in (US / IN / EU): only its jobs are matched, and the location list follows it
     const [country, setCountry] = useState(() => me?.apply_country || applyCountryOf(p0, {}, me?.profile_country))
     const locOptions = locationUiOptions(country)
@@ -327,7 +319,7 @@ function RoleStep({ me, onNext, draft }) {
             <div className="aa-form2">
                 <div className={`aa-field is-wide${shown('titles') ? ' is-invalid' : ''}`}>
                     <label className="field-label" htmlFor="pf-titles">Job titles<span className="aa-req" aria-hidden> *</span></label>
-                    <Dropdown id="pf-titles" multiple max={MAX_TITLES} options={TITLE_OPTIONS} value={titles} onChange={setTitles}
+                    <Dropdown id="pf-titles" multiple max={MAX_TITLES} options={titleOptions} value={titles} onChange={setTitles}
                         placeholder="Choose job titles" searchPlaceholder="Search roles, e.g. backend, analyst, product" invalid={!!shown('titles')} describedBy="pf-titles-hint" />
                     <div id="pf-titles-hint" className="field-hint">Up to {MAX_TITLES}. We only apply to these roles and other names for them (SDE, Developer).</div>
                 </div>
