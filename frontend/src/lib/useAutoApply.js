@@ -403,11 +403,12 @@ export function useUploadResume({ meta } = {}) {
     })
 }
 
-export function useSaveAnswers({ meta } = {}) {
+/** `part`: the page shows only some questions of a group, so the server must not ask for the others yet. */
+export function useSaveAnswers({ meta, part } = {}) {
     const qc = useQueryClient()
     const uid = useUid()
     return useMutation({
-        mutationFn: (answers) => aa('/answers', { method: 'PUT', json: { answers } }),
+        mutationFn: (answers) => aa('/answers', { method: 'PUT', json: part ? { answers, part: true } : { answers } }),
         meta,
         onSuccess: (d) => {
             // this user's setup answers only: ['aa','answers','learned',uid] is a different list

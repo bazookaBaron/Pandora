@@ -163,6 +163,12 @@ test("answers GET/PUT", async () => {
   const partial = await call("PUT", "/api/autoapply/answers", { body: { answers: { "fields.city": "Bengaluru" } } });
   assert.equal(partial.status, 400);
   assert.deepEqual(Object.keys(partial.json.error.fields).sort(), ["fields.country", "fields.phone", "fields.state"]);
+  // the all-roles setup shows part of a group per page: only what it sends (and what that switches on) is checked
+  const pageAns = { "fields.first_name": "Asha", "fields.last_name": "Rao", "fields.phone": "9876543210" };
+  assert.equal((await call("PUT", "/api/autoapply/answers", { body: { answers: pageAns } })).status, 400);
+  assert.equal((await call("PUT", "/api/autoapply/answers", { body: { answers: pageAns, part: true } })).status, 200);
+  const partEmp = await call("PUT", "/api/autoapply/answers", { body: { answers: { "facts.currently_employed": "yes" }, part: true } });
+  assert.deepEqual(Object.keys(partEmp.json.error.fields).sort(), ["fields.current_company", "fields.current_title"]);
   const contact = { "fields.phone": "9876543210", "fields.city": "Bengaluru", "fields.state": "Karnataka", "fields.country": "India" };
   const auth = { "facts.work_authorized_in": "IN", "facts.visa_status": "none", "facts.needs_sponsorship": "No" };
   const p = await call("PUT", "/api/autoapply/answers", { body: { answers: { ...contact, ...auth } } });

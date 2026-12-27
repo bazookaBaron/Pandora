@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { EMAIL_RE, SCHEMA_BY_KEY, checkAnswer, splitOptionalErrors } from '../../../lib/autoapply/setupOptions.js'
+import { EMAIL_RE, SCHEMA_BY_KEY, checkAnswer } from '../../../lib/autoapply/setupOptions.js'
 import { checkFieldAnswer } from '../../../lib/autoapply/fieldQuestions.js'
 import { useAuth } from '../../contexts/AuthContext'
 import { EVENTS, track } from '../../lib/analytics'
@@ -10,7 +10,7 @@ import { useAnswers, useAutoApplyMe, useSaveAnswers, useSaveProfile } from '../.
 import { AnswerInput, profileJson, seedAnswers } from '../autoapply/SetupPage'
 import { setupLinkFor } from '../autoapply/ui'
 import { Btn, Err, Failed, Heading, Segmented, Skeleton } from './kit'
-import { MUST_STATE, SETUP_GROUPS, firstOpenGroup, linkForMissing, mustAnswer, questionsOf } from './setupGroups'
+import { SETUP_GROUPS, firstOpenGroup, linkForMissing, mustAnswer, questionsOf, startAnswers, unasked, withAnswer } from './setupGroups'
 import { FlowPage } from './Shell'
 
 const INLINE = { meta: { inlineError: true, success: null } }
@@ -87,8 +87,7 @@ export function SetupPage() {
 function Setup({ me, saved }) {
     const [params] = useSearchParams()
     const seeded = useMemo(() => seedAnswers(saved, profileJson(me), [...SCHEMA_BY_KEY.values()], me.prefs || {}, { applyCountry: me.apply_country, profileCountry: me.profile_country }), []) // eslint-disable-line react-hooks/exhaustive-deps
-    // no pre-filled answer about disciplinary action or criminal charges: only the user can state that
-    const [values, setValues] = useState(() => ({ ...seeded, [MUST_STATE]: saved[MUST_STATE] || '' }))
+    const [values, setValues] = useState(() => startAnswers(seeded, saved))
     const [start] = useState(() => firstOpenGroup(saved, { done: me.onboarding_done }))
     const id = SETUP_GROUPS.some((g) => g.id === params.get('step')) ? params.get('step') : start
     const i = SETUP_GROUPS.findIndex((g) => g.id === id)
@@ -101,26 +100,27 @@ function Setup({ me, saved }) {
 
 function Group({ group, n, next, back, edit, values, setValues, saved }) {
     const navigate = useNavigate()
-    const save = useSaveAnswers(INLINE)
+    const save = useSaveAnswers({ ...INLINE, part: true })
     const extra = useFieldForm()
     const [errors, setErrors] = useState({})
     const [note, setNote] = useState(null)
     const qs = questionsOf(group, values)
     const need = qs.filter((q) => mustAnswer(q, values))
-    const opt = qs.filter((q) => !need.includes(q))
+    // a question that another one opens stays right under it, not in the other list
+    const top = need.filter((q) => !q.showIf)
+    const opt = qs.filter((q) => !top.includes(q))
     const checkOne = (q, vals = values) => { const r = checkAnswer(q, vals[q.key], { answers: vals }); return !r.ok ? r.message : !r.value && need.includes(q) ? q.requiredMsg || 'Required.' : undefined }
-    const set = (k, v) => { setValues((s) => ({ ...s, [k]: v })); setErrors((e) => ({ ...e, [k]: undefined })) }
+    const set = (k, v) => { setValues((s) => withAnswer(s, k, v)); setErrors((e) => ({ ...e, [k]: undefined })) }
 
     async function go() {
         setNote(null)
         const found = Object.fromEntries(qs.map((q) => [q.key, checkOne(q)]).filter(([, m]) => m))
-        const { blocking } = splitOptionalErrors(found, values)
-        const all = { ...blocking, ...Object.fromEntries(['fields.linkedin', MUST_STATE].filter((k) => found[k]).map((k) => [k, found[k]])) }
-        if (Object.keys(all).length) { setErrors(all); focusFirst(); return }
+        // an optional answer that is wrong stops here too: saving it empty would lose it without a word
+        if (Object.keys(found).length) { setErrors(found); focusFirst(); return }
         const out = {}
         for (const k of group.keys) {
             const q = SCHEMA_BY_KEY.get(k)
-            const v = qs.includes(q) && !found[k] ? checkAnswer(q, values[k], { answers: values }).value : ''
+            const v = qs.includes(q) ? checkAnswer(q, values[k], { answers: values }).value : unasked(k, values)
             if (v) out[k] = v
             else if (saved[k]) out[k] = null
         }
@@ -139,13 +139,13 @@ function Group({ group, n, next, back, edit, values, setValues, saved }) {
             focusFirst()
         }
     }
-    const input = (q) => <AnswerInput key={q.key} q={q.key === 'fields.linkedin' ? { ...q, required: false, requiredIf: undefined, label: 'LinkedIn profile URL', help: 'Many job forms require it. Leave it empty if you do not have one.' } : q} value={values[q.key]} values={values} error={errors[q.key]}
+    const input = (q) => <AnswerInput key={q.key} q={q.key === 'facts.date_of_birth' ? { ...q, required: true, help: 'Some job forms do not go through without it.' } : need.includes(q) ? { ...q, required: true, requiredIf: undefined } : q.key === 'fields.linkedin' ? { ...q, required: false, requiredIf: undefined, label: 'LinkedIn profile URL', help: 'Many job forms require it. Leave it empty if you do not have one.' } : q} value={values[q.key]} values={values} error={errors[q.key]}
         onChange={(v) => set(q.key, v)} onBlur={() => setValues((cur) => { const m = cur[q.key] ? checkOne(q, cur) : undefined; setErrors((e) => ({ ...e, [q.key]: m })); return cur })} />
     return (
         <FlowPage wide back={back} n={n} of={edit ? undefined : SETUP_GROUPS.length} foot={<><Err>{note}</Err><Btn onClick={go} busy={save.isPending || extra.busy}>{edit ? 'Save' : 'Continue'}</Btn></>}>
             <div className="vr-head"><Heading focusKey={group.id}>{group.title}</Heading>{(group.sub || n === 1) && <p className="vr-sub">{group.sub || 'Job forms ask these every time. You answer once.'}</p>}</div>
-            {need.length > 0 && <div className="vr-form is-two">{need.map(input)}</div>}
-            {opt.length > 0 && <div className="vr-form is-two">{!group.field && need.length > 0 && <h2 className="is-wide">Optional</h2>}{opt.map(input)}</div>}
+            {top.length > 0 && <div className="vr-form is-two">{top.map(input)}</div>}
+            {opt.length > 0 && <div className="vr-form is-two">{!group.field && top.length > 0 && <h2 className="is-wide">Optional</h2>}{opt.map(input)}</div>}
             {group.field && <><div className="vr-form is-two">{extra.ui}</div><p className="vr-small">Everything on this page is optional. The more you fill in, the better your applications match what the job asks.</p></>}
         </FlowPage>
     )

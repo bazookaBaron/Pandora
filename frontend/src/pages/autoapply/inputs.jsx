@@ -1,4 +1,5 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { ChevronDown } from 'lucide-react'
 import { useCompanySuggest } from '../../lib/useAutoApply'
 import { COMPANIES_COMMON, CURRENT_TITLE_OPTIONS, DEGREES, MONTH_NAMES, ORG_RE, fmtNum, parseNumber } from '../../../lib/autoapply/setupOptions.js'
 
@@ -40,6 +41,33 @@ function rankMatches(options, needle, limit) {
 }
 
 /**
+ * Where an open list goes: a layer over the page, under its box, or above it when there is more room there. It never
+ * grows past the visible part of the screen (the phone keyboard counts). -> { up, room }
+ */
+function useLayer(ref, open, want = 340) {
+    const [at, setAt] = useState({ up: false, room: want })
+    useLayoutEffect(() => {
+        if (!open) return undefined
+        const vv = window.visualViewport
+        const place = () => {
+            const r = ref.current?.getBoundingClientRect()
+            if (!r) return
+            const top = vv ? vv.offsetTop : 0
+            const below = top + (vv ? vv.height : window.innerHeight) - r.bottom - 14
+            const above = r.top - top - 14
+            const up = below < Math.min(want, 240) && above > below
+            setAt({ up, room: Math.max(140, Math.min(want, up ? above : below)) })
+        }
+        place()
+        const box = vv || window
+        box.addEventListener('resize', place)
+        return () => box.removeEventListener('resize', place)
+    }, [ref, open, want])
+    return at
+}
+const layerStyle = ({ up, room }) => ({ position: 'absolute', zIndex: 40, left: 0, right: 0, maxHeight: room, ...(up ? { bottom: 'calc(100% + 4px)', top: 'auto', marginTop: 0 } : { top: 'calc(100% + 4px)', marginTop: 0 }) })
+
+/**
  * Searchable single select for long lists (cities, degrees, branches ...). Type to filter, arrows + Enter to pick.
  * allowOther: text that matches no option is kept as the answer (validated by `check`), like the old "Other".
  */
@@ -49,6 +77,8 @@ export function SearchSelect({ id, value, onChange, options, invalid, describedB
     const [open, setOpen] = useState(false)
     const [typed, setTyped] = useState(false)
     const [hi, setHi] = useState(-1)
+    const box = useRef(null)
+    const layer = layerStyle(useLayer(box, open, 260))
     const listId = useId()
     useEffect(() => { if (!open) { setText(labelOf(value)); setTyped(false) } }, [value, open]) // eslint-disable-line react-hooks/exhaustive-deps
     // the whole list until the user types: the current answer's text must not filter it away
@@ -73,7 +103,7 @@ export function SearchSelect({ id, value, onChange, options, invalid, describedB
         onBlur?.()
     }
     return (
-        <div style={{ position: 'relative' }}>
+        <div ref={box} style={{ position: 'relative' }}>
             <input id={id} className="input-field aa-ss" value={text} placeholder={placeholder} autoComplete="off" role="combobox"
                 aria-expanded={open} aria-controls={listId} aria-autocomplete="list" aria-required={required} aria-invalid={invalid || !!err} aria-describedby={describedBy}
                 onChange={(e) => { setText(e.target.value); setTyped(true); setOpen(true); setHi(-1) }}
@@ -86,12 +116,12 @@ export function SearchSelect({ id, value, onChange, options, invalid, describedB
                     else if (e.key === 'Enter' && open) { e.preventDefault(); e.stopPropagation(); if (hi >= 0 && shown[hi]) pick(shown[hi]); else if (shown.length === 1) pick(shown[0]); else close() }
                 }} />
             {open && shown.length === 0 && !(allowOther && text.trim()) && (
-                <div id={listId} className="aa-multi-opts aa-ss-list" role="listbox" aria-label="Options">
+                <div id={listId} className="aa-multi-opts aa-ss-list" role="listbox" aria-label="Options" style={layer}>
                     <div className="aa-ss-empty">No match. Clear the box to see every option.</div>
                 </div>
             )}
             {open && (shown.length > 0 || (allowOther && text.trim())) && (
-                <div id={listId} className="aa-multi-opts aa-ss-list" role="listbox" aria-label="Options">
+                <div id={listId} className="aa-multi-opts aa-ss-list" role="listbox" aria-label="Options" style={layer}>
                     {shown.map((o, i) => (
                         <button key={o.value} type="button" role="option" aria-selected={o.value === value} className={`aa-opt${i === hi ? ' is-hi' : ''}`}
                             onMouseDown={(e) => e.preventDefault()} onClick={() => pick(o)}>{o.label}</button>
@@ -110,6 +140,8 @@ export function SearchSelect({ id, value, onChange, options, invalid, describedB
 /** A typeahead: type to filter `options` (strings); pick one, or keep what you typed ("Other"). */
 export function ListCombo({ id, value, onChange, options, placeholder, maxLength = 120, invalid, describedBy, onBlur, pattern, onType }) {
     const [open, setOpen] = useState(false)
+    const box = useRef(null)
+    const layer = layerStyle(useLayer(box, open, 260))
     const listId = useId()
     const needle = String(value || '').trim().toLowerCase()
     const matches = useMemo(() => rankMatches(options, needle, 40), [options, needle])
@@ -117,7 +149,7 @@ export function ListCombo({ id, value, onChange, options, placeholder, maxLength
     const exact = options.some((o) => o.toLowerCase() === needle)
     const typed = String(value || '').trim()
     return (
-        <div style={{ position: 'relative' }}>
+        <div ref={box} style={{ position: 'relative' }}>
             <input id={id} className="input-field" value={value ?? ''} maxLength={maxLength} placeholder={placeholder} autoComplete="off"
                 role="combobox" aria-expanded={open} aria-controls={listId} aria-autocomplete="list" aria-invalid={invalid} aria-describedby={describedBy}
                 pattern={pattern}
@@ -132,7 +164,7 @@ export function ListCombo({ id, value, onChange, options, placeholder, maxLength
                 }} />
             {open && (matches.length > 0 || (typed && !exact)) && (
                 <div id={listId} className="aa-multi-opts" role="listbox" aria-label="Suggestions"
-                    style={{ position: 'absolute', zIndex: 20, left: 0, right: 0, top: '100%', marginTop: 4, padding: 8, background: 'var(--surface, #0b1a1f)', border: '1px solid var(--border, #1f3a42)', borderRadius: 8, maxHeight: 260, overflowY: 'auto' }}>
+                    style={{ ...layer, padding: 8, boxSizing: 'border-box', background: 'var(--surface, #0b1a1f)', border: '1px solid var(--border, #1f3a42)', borderRadius: 8, overflowY: 'auto', boxShadow: '0 8px 24px rgba(0, 0, 0, .35)' }}>
                     {matches.map((o, i) => (
                         <button key={o} type="button" role="option" aria-selected={i === hi || o.toLowerCase() === needle} className={`aa-opt${i === hi ? ' is-hi' : ''}`}
                             onMouseDown={(e) => e.preventDefault()} onClick={() => { onChange(o); onType?.(o); setOpen(false) }}>{o}</button>
@@ -350,7 +382,7 @@ export function groupIndian(n) {
 }
 
 /**
- * CTC: ₹ prefix, a "LPA / ₹ per year" toggle and a live preview ("25,49,000 → ₹25.49 LPA").
+ * CTC: ₹ prefix, a "LPA / ₹ per year" toggle and the same amount in the other unit ("= ₹25,49,000 a year").
  * The stored value is always LPA (a plain number string); in rupee mode the box shows Indian grouping after blur.
  */
 export function CtcInput({ id, value, onChange, onBlur, invalid, describedBy, required }) {
@@ -382,7 +414,7 @@ export function CtcInput({ id, value, onChange, onBlur, invalid, describedBy, re
         setMode(m)
         if (lpa !== null) setText(m === 'rupees' ? groupIndian(lpa * 100000) : fmtNum(lpa, 2))
     }
-    const preview = lpa !== null && String(text).trim() ? `${groupIndian(lpa * 100000)} → ₹${fmtNum(lpa, 2)} LPA` : ''
+    const preview = lpa ? (mode === 'lpa' ? `= ₹${groupIndian(lpa * 100000)} a year` : `= ₹${fmtNum(lpa, 2)} LPA`) : ''
     return (
         <div>
             <span className="aa-affix has-prefix">
@@ -428,12 +460,15 @@ export function DaysChips({ id, value, onChange, onBlur, invalid, describedBy, c
 }
 
 // ── Dropdown: one collapsible, searchable picker for every list in setup ──────────────
-// Collapsed it is one line (the choice, or chips for a multi-pick). Open, it expands IN the page (never floats over
-// the sticky Continue bar) with a search box and a scrollable list of every option.
+// Collapsed it is one line (the choice, or chips for a multi-pick). Open, it is a layer over the page (nothing below
+// moves) with a scrollable list of every option, and a search box when the list is long or typed text is allowed.
 // options: [{value,label}] or strings. multiple: value is an array. allowOther: typed text is kept as the answer.
 // loadOptions(q) -> Promise<string[]> for very long server lists (colleges).
 const toOpt = (o) => (typeof o === 'string' ? { value: o, label: o } : o)
 const RENDER_CAP = 400
+const SHORT = 8
+// a finger opens a list to look at it: focusing the search box would raise the keyboard over it
+const isTouch = () => typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)').matches
 
 export function Dropdown({
     id, value, onChange, options = [], multiple = false, max, placeholder = 'Choose…', searchPlaceholder = 'Type to search',
@@ -444,21 +479,47 @@ export function Dropdown({
     const [remote, setRemote] = useState(null)
     const [loading, setLoading] = useState(false)
     const wrap = useRef(null)
+    const anchor = useRef(null)
+    const listRef = useRef(null)
     const searchRef = useRef(null)
+    const layer = layerStyle(useLayer(anchor, open))
     const listId = useId()
     const staticOpts = useMemo(() => options.map(toOpt), [options])
     const opts = loadOptions ? (remote || []).map(toOpt) : staticOpts
     const vals = multiple ? (Array.isArray(value) ? value : String(value || '').split(',').map((s) => s.trim()).filter(Boolean)) : []
     const labelOf = (v) => staticOpts.find((o) => o.value === v)?.label ?? opts.find((o) => o.value === v)?.label ?? v
 
+    const hasSearch = !!loadOptions || allowOther || staticOpts.length > SHORT
+    function close(back) {
+        setOpen(false); setQ(''); onBlur?.()
+        if (back) anchor.current?.querySelector('button')?.focus()
+    }
+
     useEffect(() => {
         if (!open) return undefined
-        const onDoc = (e) => { if (wrap.current && !wrap.current.contains(e.target)) { setOpen(false); onBlur?.() } }
-        document.addEventListener('mousedown', onDoc)
-        document.addEventListener('touchstart', onDoc)
-        setTimeout(() => searchRef.current?.focus(), 0)
-        return () => { document.removeEventListener('mousedown', onDoc); document.removeEventListener('touchstart', onDoc) }
+        const onDoc = (e) => { if (wrap.current && !wrap.current.contains(e.target)) close() }
+        document.addEventListener('pointerdown', onDoc)
+        const list = listRef.current
+        const on = list?.querySelector('[aria-selected="true"]')
+        if (on) list.scrollTop = on.offsetTop - list.offsetTop - 40
+        const t = setTimeout(() => {
+            if (hasSearch) { if (!isTouch() || loadOptions) searchRef.current?.focus({ preventScroll: true }) }
+            else (on || list?.querySelector('button'))?.focus({ preventScroll: true })
+        }, 0)
+        return () => { document.removeEventListener('pointerdown', onDoc); clearTimeout(t) }
     }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
+
+    function onKeys(e) {
+        if (e.key === 'Escape' && open) { e.stopPropagation(); close(true); return }
+        if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
+        if (!open) { if (anchor.current?.contains(e.target)) { e.preventDefault(); setOpen(true) } return }
+        const all = [...(listRef.current?.querySelectorAll('button:not(:disabled)') || [])]
+        if (!all.length) return
+        e.preventDefault()
+        const i = all.indexOf(document.activeElement)
+        if (i <= 0 && e.key === 'ArrowUp' && searchRef.current) { searchRef.current.focus(); return }
+        all[Math.min(all.length - 1, Math.max(0, i + (e.key === 'ArrowDown' ? 1 : -1)))].focus()
+    }
 
     useEffect(() => {
         if (!loadOptions || !open) return undefined
@@ -487,9 +548,8 @@ export function Dropdown({
             if (!has && full) return
             onChange(has ? vals.filter((x) => x !== v) : [...vals, v])
             setQ('')
-            searchRef.current?.focus()
         } else {
-            onChange(v); setOpen(false); setQ(''); onBlur?.()
+            onChange(v); close(true)
         }
     }
 
@@ -498,7 +558,8 @@ export function Dropdown({
         : value ? labelOf(value) : null
 
     return (
-        <div className={`aa-dd${open ? ' is-open' : ''}${invalid ? ' is-invalid' : ''}`} ref={wrap}>
+        <div className={`aa-dd${open ? ' is-open' : ''}${invalid ? ' is-invalid' : ''}`} ref={wrap} onKeyDown={onKeys}
+            onBlur={(e) => { if (open && e.relatedTarget && !wrap.current?.contains(e.relatedTarget)) close() }}>
             {multiple && vals.length > 0 && (
                 <div className="aa-chips aa-dd-chips">
                     {vals.map((v) => (
@@ -506,17 +567,18 @@ export function Dropdown({
                     ))}
                 </div>
             )}
+            <div className="aa-dd-anchor" ref={anchor}>
             <button id={id} type="button" className="input-field aa-dd-btn" aria-haspopup="listbox" aria-expanded={open} aria-controls={listId}
                 aria-invalid={invalid || undefined} aria-required={required || undefined} aria-describedby={describedBy}
-                onClick={() => { setOpen((o) => !o); if (open) onBlur?.() }}>
+                onClick={() => { if (open) close(); else setOpen(true) }}>
                 <span className={summary || (multiple && vals.length) ? 'aa-dd-val' : 'aa-dd-ph'}>
                     {multiple ? (vals.length ? `${vals.length} selected${max ? ` (max ${max})` : ''} · add more` : placeholder) : summary || placeholder}
                 </span>
-                <span className="aa-dd-caret" aria-hidden="true">{open ? '▴' : '▾'}</span>
+                <ChevronDown className="aa-dd-caret" size={16} aria-hidden="true" />
             </button>
             {open && (
-                <div className="aa-dd-panel" onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); setOpen(false); onBlur?.() } }}>
-                    <input ref={searchRef} className="input-field aa-dd-search" type="search" value={q} placeholder={searchPlaceholder} autoComplete="off"
+                <div className="aa-dd-panel" style={layer}>
+                    {hasSearch && <input ref={searchRef} className="input-field aa-dd-search" type="search" value={q} placeholder={searchPlaceholder} autoComplete="off"
                         aria-label="Search options" aria-controls={listId}
                         onChange={(e) => setQ(e.target.value)}
                         onKeyDown={(e) => {
@@ -524,14 +586,14 @@ export function Dropdown({
                             e.preventDefault(); e.stopPropagation()
                             if (shown.length === 1) pick(shown[0].value)
                             else if (typedOther && !otherErr) pick(q.trim())
-                        }} />
-                    <div id={listId} className="aa-dd-list" role="listbox" aria-multiselectable={multiple || undefined}>
+                        }} />}
+                    <div id={listId} ref={listRef} tabIndex={-1} className="aa-dd-list" role="listbox" aria-multiselectable={multiple || undefined}>
                         {loading && !shown.length && <div className="aa-ss-empty">Searching…</div>}
                         {!loading && !shown.length && !typedOther && <div className="aa-ss-empty">{emptyHint || (needle ? 'No match. Try fewer letters.' : 'Type to search.')}</div>}
                         {shown.map((o) => {
                             const on = multiple ? vals.includes(o.value) : o.value === value
                             return (
-                                <button key={o.value} type="button" role="option" aria-selected={on} className={`aa-dd-opt${on ? ' is-on' : ''}`}
+                                <button key={o.value} type="button" role="option" aria-selected={on} tabIndex={-1} className={`aa-dd-opt${on ? ' is-on' : ''}`}
                                     disabled={multiple && !on && full} onMouseDown={(e) => e.preventDefault()} onClick={() => pick(o.value)}>
                                     {multiple && <span className="aa-dd-box" aria-hidden="true">{on ? '✓' : ''}</span>}
                                     <span>{o.label}</span>
@@ -539,7 +601,7 @@ export function Dropdown({
                             )
                         })}
                         {typedOther && (
-                            <button type="button" role="option" aria-selected="false" className="aa-dd-opt" disabled={!!otherErr}
+                            <button type="button" role="option" aria-selected="false" tabIndex={-1} className="aa-dd-opt" disabled={!!otherErr}
                                 onMouseDown={(e) => e.preventDefault()} onClick={() => pick(q.trim())}>
                                 <span>Use &ldquo;{q.trim().slice(0, 60)}&rdquo;</span>
                             </button>
@@ -549,11 +611,15 @@ export function Dropdown({
                     {multiple && (
                         <div className="aa-dd-foot">
                             <span className="aa-faint">{vals.length}{max ? `/${max}` : ''} selected</span>
-                            <button type="button" className="aa-btn" onClick={() => { setOpen(false); onBlur?.() }}>Done</button>
+                            <button type="button" className="aa-btn" onClick={() => close(true)}>Done</button>
                         </div>
+                    )}
+                    {!multiple && required === false && !!value && (
+                        <div className="aa-dd-foot"><button type="button" className="aa-btn" onClick={() => { onChange(''); close(true) }}>Clear</button></div>
                     )}
                 </div>
             )}
+            </div>
         </div>
     )
 }

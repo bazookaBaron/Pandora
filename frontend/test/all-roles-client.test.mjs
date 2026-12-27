@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import { START, firstRun, guardStep, openStep, resumePath } from '../src/pages/welcome/flow.js'
 import { canAdd, searchFields, searchRoles } from '../src/lib/roleSearch.js'
 import { activeTab, batchCost, hasOwnChrome, homeFor, sizeOf } from '../src/pages/apply/paths.js'
-import { SETUP_GROUPS, firstOpenGroup, questionsOf } from '../src/pages/apply/setupGroups.js'
+import { SETUP_GROUPS, firstOpenGroup, mustAnswer, questionsOf, startAnswers, unasked, withAnswer } from '../src/pages/apply/setupGroups.js'
 import { SCHEMA_BY_KEY, isRequired, validateSetupAnswers } from '../lib/autoapply/setupOptions.js'
 
 const cat = JSON.parse(readFileSync(new URL('../config/roleCatalog.json', import.meta.url), 'utf8'))
@@ -104,4 +104,29 @@ test('setup asks every required question once and starts at the first open scree
 test('an empty LinkedIn answer is accepted once it is stored as "no profile"', () => {
     assert.ok(validateSetupAnswers({ 'facts.has_linkedin': 'yes' }).errors['fields.linkedin'])
     assert.ok(!validateSetupAnswers({ 'facts.has_linkedin': 'no' }).errors['fields.linkedin'])
+})
+
+test('setup outside India: no Indian state, PIN code or nationality, and the state is still saved', () => {
+    const home = SETUP_GROUPS.find((g) => g.id === 'home')
+    const keys = (v) => questionsOf(home, v).map((q) => q.key)
+    const us = startAnswers({ 'fields.country': 'United States', 'facts.nationality': 'indian' })
+    assert.ok(!keys(us).includes('fields.state') && !keys(us).includes('fields.postal_code'))
+    assert.equal(us['facts.nationality'], '')
+    assert.equal(unasked('fields.state', us), 'Outside India')
+    assert.equal(startAnswers({ ...us, 'facts.nationality': 'indian' }, { 'facts.nationality': 'indian' })['facts.nationality'], 'indian', 'their own answer stays')
+    const india = startAnswers({ 'fields.country': 'India', 'facts.nationality': 'indian', 'facts.disciplinary_action': 'no' })
+    assert.ok(keys(india).includes('fields.state') && keys(india).includes('fields.postal_code'))
+    assert.equal(india['facts.nationality'], 'indian')
+    assert.equal(india['facts.disciplinary_action'], '', 'never pre-filled')
+    // moving abroad and back leaves no answer that does not fit
+    const lived = { ...india, 'fields.state': 'Karnataka', 'fields.city': 'Bengaluru' }
+    const away = withAnswer(lived, 'fields.country', 'Germany')
+    assert.equal(away['fields.city'], '')
+    assert.equal(withAnswer(away, 'fields.country', 'India')['fields.state'], '')
+    assert.equal(withAnswer(lived, 'fields.state', 'Kerala')['fields.city'], '')
+    assert.equal(withAnswer(lived, 'fields.state', 'Karnataka')['fields.city'], 'Bengaluru')
+})
+
+test('setup asks for the date of birth: no form that needs it goes through without', () => {
+    assert.ok(mustAnswer(SCHEMA_BY_KEY.get('facts.date_of_birth'), {}))
 })

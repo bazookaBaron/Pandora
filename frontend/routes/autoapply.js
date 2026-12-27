@@ -719,9 +719,9 @@ export function createAutoApplyRouter(deps = {}) {
       // a standard answer cannot be cleared while it is still required
       for (const k of deletes) if (!errors[k] && isRequiredKey(k, merged)) errors[k] = "This answer is required.";
       // and a save cannot leave a required answer of the groups it touches blank (setup saves one group per
-      // Continue), nor one that a saved answer switches on (Currently employed = Yes -> employer and title)
+      // Continue; `part: true` = the page shows only some questions of a group), nor one that a saved answer switches on (Currently employed = Yes -> employer and title)
       const stdKeys = keys.filter((k) => QUESTION_BY_KEY.has(k));
-      for (const [k, msg] of Object.entries(missingRequired(stdKeys, merged))) if (!errors[k]) errors[k] = msg === "Required." ? "This answer is required." : msg;
+      for (const [k, msg] of Object.entries(missingRequired(stdKeys, merged, { whole: req.body.part !== true }))) if (!errors[k]) errors[k] = msg === "Required." ? "This answer is required." : msg;
       // relevant experience cannot exceed total, checked on the saved result (either one may be in this request)
       const REL = "facts.relevant_experience_years", TOT = "facts.total_experience_years";
       if ((keys.includes(REL) || keys.includes(TOT)) && !errors[REL] && !errors[TOT]) {

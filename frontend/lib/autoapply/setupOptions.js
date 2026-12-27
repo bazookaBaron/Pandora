@@ -642,11 +642,12 @@ export function isRequired(question, answers = {}) {
  * step saves one group per Continue) and any question whose requiredIf a saved key switches on.
  * Role-step questions (step: "role") are saved on their own and are checked by themselves.
  * `keys`: the standard keys in the request; `merged`: the stored answers with the request applied.
+ * `whole: false`: the page shows only part of a group (all-roles setup), so only what was sent, and what it switches on, counts.
  * -> { key: "Required." }
  */
-export function missingRequired(keys = [], merged = {}) {
+export function missingRequired(keys = [], merged = {}, { whole = true } = {}) {
   const sent = keys.map((k) => SCHEMA_BY_KEY.get(k)).filter(Boolean);
-  const groups = new Set(sent.filter((x) => x.step !== "role").map((x) => x.group));
+  const groups = new Set(!whole ? [] : sent.filter((x) => x.step !== "role").map((x) => x.group));
   const out = {};
   for (const question of QUESTIONS) {
     const inScope = sent.includes(question)

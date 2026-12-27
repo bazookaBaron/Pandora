@@ -397,6 +397,12 @@ html.vr-full .sys-bnav, html.vr-full .app-footer { display: none; }
 .vr .aa-field .field-label { margin-bottom: 6px; font-size: 13px; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--bright); }
 .vr .aa-field .field-hint { font-size: 12.5px; }
 @media (min-width: 768px) { .vr .aa-field .input-field { font-size: 14px; } .vr .aa-field button, .vr .aa-opt, .vr .ny-seg-opt { min-height: 36px; font-size: 13px; } }
+/* the list scrolls inside itself, so the ring of an option is drawn inside it */
+.vr .aa-dd-opt:focus-visible { outline-offset: -2px; }
+/* a field reached with the keyboard is never left under the top bar or the Continue bar */
+.vr-form :is(input, button, select) { scroll-margin: 72px 0 96px; }
+.vr .aa-dd-chips .aa-chip { padding: 0 0 0 10px; gap: 0; min-height: 36px; border-radius: 6px; font-size: 13px; }
+.vr .aa-dd-chips .aa-chip button { min-width: 36px; min-height: 36px; font-size: 16px; }
 /* 4.5:1 on the light theme for parts shared with the rest of the site */
 .vr a.sys-bnav-tab.is-on { color: var(--vr-link); }
 .vr .sys-bnav-badge { background: color-mix(in srgb, var(--warm) 88%, var(--bright)); }

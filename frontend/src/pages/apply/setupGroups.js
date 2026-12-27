@@ -2,7 +2,7 @@ import { SCHEMA_BY_KEY, isRequired, isShown } from '../../../lib/autoapply/setup
 
 // The common job-form questions, a few per screen. GitHub and website are left out: other fields rarely have them.
 const GROUPS = [
-    { id: 'you', title: 'About you', keys: ['fields.first_name', 'fields.last_name', 'fields.preferred_name', 'fields.phone', 'facts.gender', 'facts.date_of_birth'] },
+    { id: 'you', title: 'About you', keys: ['fields.first_name', 'fields.last_name', 'fields.preferred_name', 'fields.phone', 'facts.date_of_birth', 'facts.gender'] },
     { id: 'home', title: 'Where you live', keys: ['fields.country', 'fields.state', 'fields.city', 'fields.address_line1', 'fields.postal_code', 'facts.nationality', 'facts.languages'] },
     { id: 'work', title: 'Your work now', keys: ['facts.currently_employed', 'fields.current_company', 'fields.current_title', 'facts.serving_notice', 'facts.last_working_day', 'facts.total_experience_years', 'facts.relevant_experience_years'] },
     { id: 'pay', title: 'Notice period and salary', keys: ['facts.notice_period_days', 'facts.earliest_start_days', 'facts.current_ctc_lpa', 'facts.expected_ctc_lpa', 'facts.last_bonus_lpa'] },
@@ -14,7 +14,9 @@ const GROUPS = [
 const LEFT_OUT = new Set(['fields.github', 'fields.website', 'facts.has_linkedin'])
 // The applier answers "No" when this is empty, so the user must state it here; it is never pre-filled.
 export const MUST_STATE = 'facts.disciplinary_action'
-export const mustAnswer = (q, values) => q.key === MUST_STATE || (q.key !== 'fields.linkedin' && isRequired(q, values))
+// Never guessed by the applier either: a job form that requires it could not be submitted.
+const DOB = 'facts.date_of_birth'
+export const mustAnswer = (q, values) => q.key === MUST_STATE || q.key === DOB || (q.key !== 'fields.linkedin' && isRequired(q, values))
 const placed = new Set(GROUPS.flatMap((g) => g.keys))
 // a question added to the schema later still gets asked
 const rest = [...SCHEMA_BY_KEY.keys()].filter((k) => !placed.has(k) && !LEFT_OUT.has(k))
@@ -22,7 +24,34 @@ export const SETUP_GROUPS = [...GROUPS.map((g) => (g.id === 'forms' ? { ...g, ke
 
 // "Current employer" is not asked of someone who said they are not employed
 const applies = (q, values) => !q.requiredIf || LEFT_OUT.has(q.requiredIf.key) || String(values[q.requiredIf.key] ?? '').toLowerCase() === String(q.requiredIf.equals).toLowerCase()
-export const questionsOf = (group, values) => group.keys.map((k) => SCHEMA_BY_KEY.get(k)).filter((q) => q && isShown(q, values) && applies(q, values))
+// The state list and the PIN code rule are India's: nobody else is asked for them
+const INDIA_ONLY = new Set(['fields.state', 'fields.postal_code'])
+const abroad = (values) => !!values['fields.country'] && values['fields.country'] !== 'India'
+export const questionsOf = (group, values) => group.keys.map((k) => SCHEMA_BY_KEY.get(k)).filter((q) => q && isShown(q, values) && applies(q, values) && !(INDIA_ONLY.has(q.key) && abroad(values)))
+
+const OUTSIDE = 'Outside India'
+/** One changed answer, with the ones that no longer fit it: another state empties the city, a country abroad has no Indian state. */
+export function withAnswer(values, key, v) {
+    const out = { ...values, [key]: v }
+    if (key === 'fields.state' && values[key] && values[key] !== v) out['fields.city'] = ''
+    if (key === 'fields.country' && v !== values[key]) {
+        const was = values['fields.state'] || ''
+        const state = abroad(out) ? OUTSIDE : was === OUTSIDE ? '' : was
+        if (state !== was) { out['fields.state'] = state; if (was) out['fields.city'] = '' }
+    }
+    return out
+}
+/** The starting answers: what only the user can state is never pre-filled, and nobody abroad is taken for an Indian national. */
+export function startAnswers(seeded, saved = {}) {
+    const out = { ...seeded, [MUST_STATE]: saved[MUST_STATE] || '' }
+    if (abroad(out)) {
+        if (!saved['facts.nationality']) out['facts.nationality'] = ''
+        if (!out['fields.state']) out['fields.state'] = OUTSIDE
+    }
+    return out
+}
+/** What a screen saves for one key: the state is not asked abroad, but job forms and the readiness check still need one. */
+export const unasked = (key, values) => (key === 'fields.state' && abroad(values) ? OUTSIDE : '')
 /** The first screen that still misses a required answer in what is SAVED (guesses do not count). */
 export function firstOpenGroup(saved, { done } = {}) {
     const g = SETUP_GROUPS.find((x) => questionsOf(x, saved).some((q) => mustAnswer(q, saved) && !saved[q.key]))

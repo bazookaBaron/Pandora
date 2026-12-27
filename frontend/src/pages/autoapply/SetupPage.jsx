@@ -140,9 +140,9 @@ function YesNo({ id, value, onChange, options, invalid, describedBy }) {
 }
 
 /** Mobile number: country-code dropdown + digits only. Value: '+<code> <digits>' ('' while no digits). */
-function PhoneInput({ id, value, onChange, onBlur, invalid, describedBy, required }) {
+function PhoneInput({ id, value, onChange, onBlur, invalid, describedBy, required, country }) {
     const parts = splitPhone(value)
-    const [cc, setCc] = useState(parts.cc)
+    const [cc, setCc] = useState(() => (!value && country && PHONE_CODES.find((c) => c.label.startsWith(country))?.cc) || parts.cc)
     useEffect(() => { if (value) setCc(splitPhone(value).cc) }, [value])
     const digits = value ? parts.digits : ''
     const emit = (code, d) => onChange(d ? `+${code} ${d}` : '')
@@ -211,7 +211,7 @@ export function AnswerInput({ q, value, values, onChange, onBlur, error, warning
     } else if (q.suggest === 'companies') {
         input = <CompanyCombo id={id} value={value ?? ''} onChange={onChange} onBlur={onBlur} maxLength={q.max || 80} invalid={!!error} describedBy={describedBy} />
     } else if (q.widget === 'phone') {
-        input = <PhoneInput {...common} value={value ?? ''} onChange={onChange} onBlur={onBlur} />
+        input = <PhoneInput {...common} country={values?.['fields.country']} value={value ?? ''} onChange={onChange} onBlur={onBlur} />
     } else {
         const isUrl = /linkedin|github|website/.test(q.key)
         input = (
