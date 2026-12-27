@@ -549,7 +549,7 @@ function signed(body, ts = Math.floor(Date.now() / 1000)) {
   return { raw, headers: { "Content-Type": "application/json", "X-AA-Timestamp": String(ts), "X-AA-Signature": signInbound(INBOUND_SECRET, String(ts), raw) } };
 }
 
-test("inbound email: HMAC, alias -> user, mail db row with category, never forwarded, push only for important", async () => {
+test("inbound email: HMAC, alias -> user, mail db row with category, not forwarded while forwarding is off, push only for important", async () => {
   const mail = { to: `${alias}.acme@apply.vloombox.in`, from: "no-reply@myworkday.com", from_name: "Acme Careers", subject: "Verify your account", received_at: new Date().toISOString(), codes: ["482913"], links: ["https://acme.wd3.myworkdayjobs.com/verify"], is_human: false, text_excerpt: "code 482913", raw_key: "mail/x.eml", reply_to: null, message_id: "<m1>", auth: { spf: "pass", dkim: "pass", dmarc: "pass", dkim_domains: ["myworkday.com"] } };
   const s = signed(mail);
   const r = await call("POST", "/api/inbound/email", { user: null, raw: s.raw, headers: s.headers });

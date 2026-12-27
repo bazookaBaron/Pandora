@@ -15,6 +15,7 @@ import { Btn, Card, Chevron, Err, Pill, Tile, plural } from './kit'
 import { COUNTRY, useReady } from './data'
 import { SETUP_GROUPS, linkForMissing, openIn, summaryOf } from './setupGroups'
 import { useResumeFile } from './useResumeFile'
+import ForwardCard from './ForwardCard'
 import { Page } from './Shell'
 
 const PLAN = { pro: 'Pro', max: 'Max' }
@@ -181,6 +182,7 @@ export default function MePage({ state }) {
                         <input id="me-cv" className="sys-sr" type="file" accept=".pdf,.docx" disabled={file.busy} aria-label={file.onFile ? 'Replace your resume' : 'Upload your resume'} onChange={(e) => { file.pick(e.target.files?.[0]); e.target.value = '' }} />
                         <Err>{file.error}</Err>
                     </Card>
+                    <ForwardCard always />
                     <Card flush title="Activity">
                         <ul className="vr-list">
                             <Row to="/autoapply/answers" icon={MessageSquareText} title="Answers we gave" />

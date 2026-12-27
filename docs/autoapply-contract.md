@@ -84,7 +84,9 @@ The body also carries `"has_attachments": true|false` (the mail had a real, non-
 
 Alias resolution: local part before `@`; the user's alias is the first two dot-separated parts (`first.k7q2`); anything after is a per-company tag. The alias is resolved against the MAIN db (`aa_profiles`). The API classifies the mail, inserts it into the MAIL db's `aa_mail_events` (user_id NULL if unknown) with `category`, `kind`, `company`, `from_name`, `read_at` NULL and `expires_at`; for an interview mail it also inserts an `aa_interviews` row (`lib/autoapply/interview.js`, pure + unit tested). Then `rpc('aa_notify_mail', {p_user, p_event})` on the mail db. Respond `200 {ok:true}` fast.
 
-**Mail is never forwarded** (no Resend relay, no auto-forward). It is read only on the Vloombox inbox page.
+**Whose address goes where.** Application forms carry the user's own email (`aa_profiles.contact_email`); the alias is used to create accounts and sign in on company sites. One exception: when Greenhouse mails a code to the address on the form, the bot fills that form again with the alias, because it can only read codes sent there (task evidence `own_email_on_form: false`). So replies to an application normally go straight to the user, and the alias gets account mail, codes and whatever a site sends to the account.
+
+**Forwarding** (`lib/autoapply/emailForward.js`, `sql/77_email_forward.sql`). The answer is `200 {ok:true, forward_to?: "<user's own email>"}`; the worker then calls Cloudflare's `message.forward()`, so the original mail (attachments included) arrives in the user's mailbox. `forward_to` is set only when the user verified the address with Cloudflare, the category is not `code` (the bot signs in with those) and `auth_ok` is true. Every mail stays in the Vloombox inbox too. Not forwarded: mail parked in D1 (the original is gone), and a mail that already carries `X-Vloombox-Forwarded` (loop guard). Limits: 200 destination addresses per Cloudflare account (they raise it on request), 90 characters per address.
 
 ### Categories and retention (`lib/autoapply/classify.js`, pure + unit tested)
 
@@ -112,6 +114,8 @@ Workers wait for codes with `LISTEN aa_mail` on the MAIL database (`AA_MAIL_DB_U
 | `GET /api/autoapply/me` | | `{eligible, requires_plan, plan, onboarding_done, profile, prefs, email: {mode, alias, address, contact_email}, alert_prefs: {email, push}, review_before_apply, usage: {month_purchased, month_applied, monthly_cap, remaining_purchasable, today_applied, daily_cap}, profile_check: {ok, missing: [{key, label}]} (same rules as the gate), readiness: {ok, pct, done, total, missing: [{key, label, fix}]} (same items as a %, `fix` = Setup link), is_admin, config: AUTO_APPLY (packs, limits)}` |
 | `GET /api/autoapply/public` | no sign-in | `{requires_plan, all_roles, price_paise}` |
 | `PUT /api/autoapply/profile` | `{profile?, prefs?, email_mode?, contact_email?, alert_prefs?: {email?, push?}, review_before_apply?, consent?: true, onboarding_done?}` | `{ok, profile row}`; creates `apply_alias` on first save |
+| `GET /api/autoapply/email-forward` | | `{forward: {status: off\|none\|pending\|verified, address, resend_at?}}`; a pending address is checked with Cloudflare. `/me` has the same object (unchecked) as `email.forward` |
+| `POST /api/autoapply/email-forward` | | `{forward}`; Cloudflare mails the user its verification link (again = a new link, after 2 min, 6 per hour); 409 `address_in_use`, 429 `rate_limited`, 502 `forward_failed`, 503 `forward_off` |
 | `POST /api/autoapply/resume` | multipart `resume` (pdf/docx <= 5 MB) | `{resume_path, parsed: {profile draft}}` |
 | `GET /api/autoapply/answers` / `PUT` | PUT `{answers: {key: value}}` | see above |
 | `GET /api/autoapply/supply` | `?kind=service|product&window_days=1..30` | `{kind, window_days, count, by_ats: {workday: n, ...}, sample: [{company, title, location, posted_at}]}` (from `aa_jobs` matched to the user's prefs) |
@@ -145,7 +149,7 @@ Browser live updates: Supabase Realtime `postgres_changes` on `aa_tasks` and `aa
 
 ## Environment variables
 
-Web/API (Railway): `AA_VAULT_KEY`, `AA_INBOUND_SECRET`, `AA_MAIL_DOMAIN=apply.vloombox.in`, existing `RAZORPAY_*`, `RESEND_API_KEY`, `SUPABASE_*`, `APP_BASE_URL` (links in alert emails), optional `AA_MAIL_GEMINI_KEY` (the inbox mail reader; must be a key from a Google project WITHOUT billing so reading mail is always free; unset = keyword rules with evidence only), plus:
+Web/API (Railway): `CF_ACCOUNT_ID` and `CF_EMAIL_ROUTING_TOKEN` (API token with only Account > Email Routing Addresses > Edit; both unset = forwarding off), `AA_VAULT_KEY`, `AA_INBOUND_SECRET`, `AA_MAIL_DOMAIN=apply.vloombox.in`, existing `RAZORPAY_*`, `RESEND_API_KEY`, `SUPABASE_*`, `APP_BASE_URL` (links in alert emails), optional `AA_MAIL_GEMINI_KEY` (the inbox mail reader; must be a key from a Google project WITHOUT billing so reading mail is always free; unset = keyword rules with evidence only), plus:
 - `AA_MAIL_SUPABASE_URL`, `AA_MAIL_SUPABASE_SERVICE_ROLE_KEY`: the separate mail project (unset -> falls back to the main project).
 - `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT=mailto:support.vloombox@gmail.com`: web push (unset -> push off). Generate once with `npx web-push generate-vapid-keys` (in `frontend/`). Also used by the interview reminder cron (every 5 min: push 24 h and 1 h before `aa_interviews.starts_at`; needs `reminder_24h_at` / `reminder_1h_at`, sql/mail/04 + sql/26).
 - `AA_ADMIN_EMAILS`, `AA_ADMIN_USER_IDS`: comma-separated admin allowlist for `/autoapply/admin/health` (unset -> nobody).

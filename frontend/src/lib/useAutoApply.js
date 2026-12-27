@@ -31,6 +31,7 @@ async function aa(path, opts) {
 export const aaKeys = {
     all: ['aa'],
     me: ['aa', 'me'],
+    forward: ['aa', 'email-forward'],
     answers: ['aa', 'answers'],
     supply: (kind, windowDays) => ['aa', 'supply', kind, windowDays],
     wallet: ['aa', 'wallet'],
@@ -380,6 +381,34 @@ export function useSaveProfile({ meta } = {}) {
             patchMe(qc, mePatchFromRow(src), Object.keys(emailPatch).length ? emailPatch : null)
             // the cache is already patched from the response: refresh /me in the background so Continue is instant
             void qc.invalidateQueries({ queryKey: aaKeys.me })
+        },
+    })
+}
+
+/** Company mail to the user's own email: status, and "send me the link". Polls while a link is waiting to be tapped. */
+export function useEmailForward() {
+    const uid = useUid()
+    const me = useAutoApplyMe()
+    const first = me.data?.email?.forward
+    return useQuery({
+        queryKey: [...aaKeys.forward, uid],
+        queryFn: async () => (await aa('/email-forward')).forward,
+        enabled: !!uid && first?.status === 'pending',
+        refetchInterval: (q) => ((q.state.data || first)?.status === 'pending' ? 15_000 : false),
+        refetchOnWindowFocus: 'always',
+        placeholderData: first,
+    })
+}
+
+export function useRequestForward({ meta } = {}) {
+    const qc = useQueryClient()
+    const uid = useUid()
+    return useMutation({
+        mutationFn: async () => (await aa('/email-forward', { method: 'POST', json: {} })).forward,
+        meta,
+        onSuccess: (forward) => {
+            qc.setQueryData([...aaKeys.forward, uid], forward)
+            qc.setQueryData([...aaKeys.me, uid], (me) => (me?.email ? { ...me, email: { ...me.email, forward } } : me))
         },
     })
 }

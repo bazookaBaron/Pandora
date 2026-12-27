@@ -4053,7 +4053,7 @@ if (process.env.SUPABASE_SERVICE_ROLE_KEY) {
   cron.schedule("20 4 * * *", () => cleanupOldTasks({ db: supabaseAdmin }).then((r) => console.log("[autoapply] task retention", r)), { timezone: "Asia/Kolkata" });
 }
 
-// AutoApply mail (mail lives only inside Vloombox; see docs/autoapply-contract.md).
+// AutoApply mail (mail lives in Vloombox and is forwarded to the user's verified email; see docs/autoapply-contract.md).
 // Daily cleanup deletes expired rows from the mail db (it also keeps a free Supabase mail project from
 // pausing); the daily alert sends ONE short email per user with new important mail (Resend free tier: max
 // 100 sends per run, leftovers go to the next run).

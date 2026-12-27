@@ -724,10 +724,10 @@ function AnswersPage({ page, me, draft, onNext, onBack, done, go }) {
                     <h3 className="aa-sec-title">Alerts</h3>
                     <div className="aa-form2">
                         <div className={`aa-field${tried && emailErr ? ' is-invalid' : ''}`}>
-                            <label className="field-label" htmlFor="em-contact">Send alerts to<span className="aa-req" aria-hidden> *</span></label>
+                            <label className="field-label" htmlFor="em-contact">Your email<span className="aa-req" aria-hidden> *</span></label>
                             <input id="em-contact" type="email" className="input-field" value={contact} maxLength={254} onChange={(e) => setContact(e.target.value)}
                                 placeholder="you@example.com" autoComplete="email" aria-required="true" aria-invalid={!!(tried && emailErr)} aria-describedby="em-contact-hint" />
-                            <div id="em-contact-hint" className="field-hint">We email you when interviews or tests arrive.</div>
+                            <div id="em-contact-hint" className="field-hint">We put it on your applications, so companies write to you directly.</div>
                         </div>
                         <div className="aa-field">
                             <span className="field-label" id="em-alert-lab">Daily email alert</span>
@@ -740,7 +740,7 @@ function AnswersPage({ page, me, draft, onNext, onBack, done, go }) {
                     <details className="aa-more">
                         <summary>Your apply address and phone alerts</summary>
                         <div className="aa-stack" style={{ marginTop: 10 }}>
-                            <p className="aa-muted" style={{ margin: 0 }}>Companies write to this address. Mail shows in your Inbox.</p>
+                            <p className="aa-muted" style={{ margin: 0 }}>We use this address to make accounts on company sites. Its mail shows in your Inbox.</p>
                             {address ? (
                                 <div className="aa-row">
                                     <code className="aa-code" style={{ flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}>{address}</code>

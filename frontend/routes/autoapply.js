@@ -33,6 +33,7 @@ import { autoApplyRequiresPlan, isEligiblePlan, usageFor } from "../lib/autoappl
 import { AAError, createAutoApplyOrder, quoteAutoApplyCoupon, verifyAutoApplyPayment, handleAutoApplyWebhook, expirePendingOrders } from "../lib/autoapply/orders.js";
 import { assertActivePlan, createTopupOrder, handleWalletWebhook, notifyWaitingFunds, remindWaitingFunds, retriggerFor, startBatch, verifyTopup, walletSummary } from "../lib/autoapply/wallet.js";
 import { verifyInbound, storeInbound, settleMail, settlePendingMail } from "../lib/autoapply/inbound.js";
+import { cloudflareAddresses, forwardState, forwardTarget, refreshForward, requestForward } from "../lib/autoapply/emailForward.js";
 import { INSTANT_KINDS, mailReader } from "../lib/autoapply/mailAi.js";
 import { mailDb as realMailDb } from "../lib/autoapply/mailDb.js";
 import { sendPushForMail, sendPushToUser, vapidConfig, isAllowedPushEndpoint } from "../lib/autoapply/push.js";
@@ -387,6 +388,20 @@ export function createAutoApplyRouter(deps = {}) {
       handler: (_req, res) =>
         res.status(429).json({ error: { code: "rate_limited", message: "Too many restarts; try again in an hour." } }),
     });
+  // each request can make Cloudflare mail someone, so few per user
+  const forwardLimiter =
+    limiters.forward ||
+    rateLimit({
+      windowMs: 60 * 60 * 1000,
+      limit: 6,
+      standardHeaders: true,
+      legacyHeaders: false,
+      keyGenerator: (req) => `aa-forward:${req.user && req.user.id}`,
+      validate: false,
+      handler: (_req, res) =>
+        res.status(429).json({ error: { code: "rate_limited", message: "Too many tries; try again in an hour." } }),
+    });
+  const cf = deps.cloudflare !== undefined ? deps.cloudflare : cloudflareAddresses(getEnv);
   const now = deps.now || (() => new Date());
   const vaultKey = deps.vaultKey; // undefined -> AA_VAULT_KEY
   // Pack buying is retired (wallet, sql/55). Only tests of the old purchase / verify code pass legacyPacks: true.
@@ -501,6 +516,7 @@ export function createAutoApplyRouter(deps = {}) {
           alias: alias || null,
           address: alias ? `${alias}@${mailDomain()}` : null,
           contact_email: (prof && prof.contact_email) || req.user.email || null,
+          forward: forwardState(prof, { enabled: !!cf, loginEmail: req.user.email }),
         },
         alert_prefs: normAlertPrefs(prof && prof.alert_prefs),
         review_before_apply: false, // no approval step any more (sql/62): batches start applying once matched
@@ -553,9 +569,11 @@ export function createAutoApplyRouter(deps = {}) {
         patch.alert_prefs = { email: b.alert_prefs.email ?? cur.email, push: b.alert_prefs.push ?? cur.push };
       }
       if (b.contact_email !== undefined) {
-        if (b.contact_email === null || b.contact_email === "") patch.contact_email = null;
+        // never empty: it is the email on every application form
+        if (b.contact_email === null || b.contact_email === "") patch.contact_email = req.user.email || null;
         else if (typeof b.contact_email === "string" && EMAIL_RE.test(b.contact_email.trim()) && b.contact_email.length <= 320) {
           patch.contact_email = b.contact_email.trim();
+          if (patch.contact_email.toLowerCase().endsWith(`@${mailDomain().toLowerCase()}`)) throw bad("Use your own email address.");
         } else throw bad("contact_email must be a valid email address.");
       }
       // no approval step any more (sql/62): an older client may still send the toggle; it is accepted and kept off
@@ -592,6 +610,35 @@ export function createAutoApplyRouter(deps = {}) {
       }
       if (!row) throw new AAError(500, "alias_failed", "Could not allocate an apply address; retry.");
       res.json({ ok: true, profile: row });
+    }),
+  );
+
+  // Company mail to the user's own email (lib/autoapply/emailForward.js). GET asks Cloudflare whether a pending
+  // address was verified; POST sends the link (again = a new link).
+  const forwardErr = (e) => (e && e.forward ? new AAError(e.status, e.code, e.message) : e);
+  router.get(
+    "/email-forward",
+    wrap("email-forward", async (req, res) => {
+      let prof = await getProfile(req.user.id);
+      try {
+        prof = await refreshForward({ db, cf, prof, loginEmail: req.user.email, now });
+      } catch (e) {
+        console.warn("[autoapply/forward] status check failed:", (e && e.message) || String(e));
+      }
+      res.json({ forward: forwardState(prof, { enabled: !!cf, loginEmail: req.user.email }) });
+    }),
+  );
+  router.post(
+    "/email-forward",
+    writeLimiter,
+    forwardLimiter,
+    wrap("email-forward", async (req, res) => {
+      try {
+        const prof = await requestForward({ db, cf, prof: await getProfile(req.user.id), loginEmail: req.user.email, mailDomain: mailDomain(), now });
+        res.json({ forward: forwardState(prof, { enabled: true, loginEmail: req.user.email }) });
+      } catch (e) {
+        throw forwardErr(e);
+      }
     }),
   );
 
@@ -1823,6 +1870,7 @@ export function createInboundHandler(deps = {}) {
   const getSecret = deps.getSecret || (() => process.env.AA_INBOUND_SECRET);
   const nowS = deps.nowS || (() => Math.floor(Date.now() / 1000));
   const sendPush = deps.sendPush || sendPushForMail;
+  const forwardOn = !!cloudflareAddresses(deps.env || process.env);
   // tests inject their own db and get the keyword rules unless they pass a reader
   const reader = deps.reader !== undefined ? deps.reader : deps.db ? null : mailReader();
 
@@ -1846,12 +1894,15 @@ export function createInboundHandler(deps = {}) {
       return res.status(400).json({ error: { code: "invalid_json", message: "Body must be JSON." } });
     }
     try {
-      const { event, profile, duplicate, pending } = await storeInbound({ db, mailDb, payload, reader });
+      const { event, profile, duplicate, pending, category, auth_ok } = await storeInbound({ db, mailDb, payload, reader });
       // A retried delivery of a mail already stored: 200 so the worker stops retrying, and no second push.
-      if (duplicate) return res.status(200).json({ ok: true, duplicate: true });
-      res.status(200).json({ ok: true });
+      // forward_to: the user's own verified address; the worker forwards the original mail there
+      const forwardTo = await forwardTarget({ db, userId: profile && profile.user_id, category, authOk: auth_ok, mailDomain: mailDomain(), enabled: forwardOn });
+      const fwd = forwardTo ? { forward_to: forwardTo } : {};
+      if (duplicate) return res.status(200).json({ ok: true, duplicate: true, ...fwd });
+      res.status(200).json({ ok: true, ...fwd });
       // After the response. With the AI reader: read the mail, label it, and announce only a confirmed interview / test /
-      // offer / request (the rest is in the daily summary). Mail is never forwarded anywhere.
+      // offer / request (the rest is in the daily summary).
       if (reader) {
         if (!pending) return;
         const p = settleMail({ mailDb, event, mail: pending, reader })

@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom'
 import { BarChart3, CalendarCheck, CheckCircle2, ChevronRight, History, Inbox, KeyRound, ListChecks, MailOpen, Plus, UserCog } from 'lucide-react'
 import { ErrorState, LoadingState } from '../../components/shared/states'
 import { HelpChip, PageHeader, Row, Sheet, StatusBanner } from '../../components/ui'
+import ForwardBanner from './ForwardBanner'
 import { CTA, TERMS } from '../../lib/copy'
 import { track, TRACK } from '../../lib/track'
 import {
@@ -205,7 +206,7 @@ function Dashboard({ batches, needCount, me, wallet, onAdd, guide }) {
         <>
             <div className="aa-home">
                 <div className="aa-home-col">
-                    {banner}
+                    {banner || <ForwardBanner />}
                     {(active.length > 0 || retrigger) && (
                         <ul className="sys-rows aa-batch-lines" aria-label="Runs">
                             {active.map((b) => <ActivePack key={b.id} b={b} />)}
