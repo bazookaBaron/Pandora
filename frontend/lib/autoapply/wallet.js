@@ -42,7 +42,8 @@ export function validateTopupAmount(amountPaise) {
 export function validateStartInput(body) {
   const b = body || {};
   const size = Number(b.size);
-  if (!W().batch_sizes.includes(size)) throw new AAError(400, "invalid_input", `size must be one of ${W().batch_sizes.join(", ")}.`);
+  const { min_size: min, max_size: max } = W();
+  if (!Number.isInteger(size) || size < min || size > max) throw new AAError(400, "invalid_input", `Choose ${min} to ${max} applications.`);
   const wd = b.window_days === undefined || b.window_days === null ? AUTO_APPLY.window_days_default : Number(b.window_days);
   if (!Number.isInteger(wd) || wd < 1 || wd > AUTO_APPLY.window_days_max) {
     throw new AAError(400, "invalid_input", `window_days must be an integer 1..${AUTO_APPLY.window_days_max}.`);
@@ -193,16 +194,17 @@ const monthlyCapError = (purchased) =>
 
 /**
  * Start a batch from the wallet. The caller passes the plan gate (open to everyone when AUTO_APPLY_REQUIRES_PLAN is
- * off, see routes/autoapply.js planGate). `titles` / `limit` come from routes/titles.js. -> { batch, wallet }
+ * off, see routes/autoapply.js planGate). `titles` / `wide` (close titles for when
+ * those run out) / `limit` come from routes/titles.js. -> { batch, wallet }
  */
-export async function startBatch({ db, requiresActivePlan, getUserPlan, userId, body, must = [], titles = null, limit = null, now = new Date() }) {
+export async function startBatch({ db, requiresActivePlan, getUserPlan, userId, body, must = [], titles = null, wide = [], limit = null, now = new Date() }) {
   const input = validateStartInput(body);
   const wanted = limit || input.size;                  // "apply to N only": fewer applications than the batch size
   await assertActivePlan({ requiresActivePlan, getUserPlan }, userId);
 
   const { data: prof, error: pErr } = await db.from("aa_profiles").select("consent_at").eq("user_id", userId).maybeSingle();
   if (pErr) throw pErr;
-  if (!(prof && prof.consent_at)) throw new AAError(403, "consent_required", "Accept the AutoApply terms (Setup, first step) before starting a batch.");
+  if (!(prof && prof.consent_at)) throw new AAError(403, "consent_required", "Accept the AutoApply terms (Setup, first step) before you start.");
 
   const purchased = await monthPurchased(db, userId, now);
   if (purchased + wanted > AUTO_APPLY.monthly_cap) {
@@ -219,7 +221,7 @@ export async function startBatch({ db, requiresActivePlan, getUserPlan, userId, 
     p_window_days: input.window_days,
     p_must: must,
     p_valid_days: W().batch_valid_days,
-    ...(titles ? { p_titles: titles, p_limit: limit } : {}),
+    ...(titles ? { p_titles: titles, p_limit: limit, p_wide: wide } : {}),
   });
   if (error) throw error;
   const r = data || {};
@@ -228,14 +230,14 @@ export async function startBatch({ db, requiresActivePlan, getUserPlan, userId, 
       const e = new AAError(
         402,
         "insufficient_balance",
-        `Add at least ₹${Math.ceil(r.shortfall_paise / 100)} to your wallet to start a batch.`,
+        `Add at least ₹${Math.ceil(r.shortfall_paise / 100)} to your wallet to start.`,
       );
       e.extra = { balance_paise: r.balance_paise, needed_paise: r.needed_paise, shortfall_paise: r.shortfall_paise };
       throw e;
     }
     // sql/75 counts the month again under the wallet lock: a second start sent at the same moment ends here
     if (r.reason === "monthly_cap") throw monthlyCapError(Number(r.purchased) || 0);
-    throw new AAError(400, "invalid_input", "Could not start the batch.");
+    throw new AAError(400, "invalid_input", "Could not start applying.");
   }
   const { data: batch, error: bErr } = await db.from("aa_batches").select("*").eq("id", r.batch_id).maybeSingle();
   if (bErr) throw bErr;
@@ -248,11 +250,9 @@ export function retriggerFor(batch) {
   const used = Number(batch && batch.credits_used) || 0;
   const remaining = Math.max(0, total - used);
   if (!remaining || !["finished_partial", "completed", "cancelled", "expired"].includes(batch && batch.status)) return null;
-  const sizes = W().batch_sizes;
-  const size = sizes.find((s) => s >= remaining) || sizes[sizes.length - 1];
   return {
     remaining,
-    size,
+    size: Math.min(remaining, W().max_size),
     window_days: Number(batch.window_days) || AUTO_APPLY.window_days_default,
     must_companies: Array.isArray(batch.must_companies) ? batch.must_companies : [],
   };
@@ -262,7 +262,7 @@ export function retriggerFor(batch) {
 export function fundsPushPayload(left) {
   return {
     title: "Wallet empty",
-    body: `Add money to continue: ${left} application${left === 1 ? "" : "s"} left in your batch. It resumes by itself after you top up.`,
+    body: `Add money to continue: ${left} application${left === 1 ? "" : "s"} left to send. We continue by itself after you top up.`,
     url: "/autoapply",
     tag: "aa-wallet-empty",
   };
@@ -305,7 +305,7 @@ export const FUNDS_REMINDER_HOURS = [24, 72];
 export function fundsReminderPayload(left, hours) {
   const n = `${left} application${left === 1 ? "" : "s"}`;
   return {
-    title: hours >= 72 ? "Your batch is still paused" : "Your batch is waiting for money",
+    title: hours >= 72 ? "Your applications are still paused" : "Your applications are waiting for money",
     body: `Add money to your wallet to continue: ${n} left. It resumes by itself after you top up.`,
     url: "/autoapply",
     tag: `aa-wallet-remind-${hours}h`,

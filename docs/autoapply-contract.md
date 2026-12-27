@@ -24,7 +24,7 @@ Shared Python helper: `cloud_hunter/saas/db.py` (connect via `SUPABASE_DB_URL`; 
 AUTO_APPLY = {
   plans: ['pro', 'max'],                // plans that may start a batch while AUTO_APPLY_REQUIRES_PLAN is on (env, default 1; 0 = every account)
   monthly_cap: 1000,                    // applications per account per IST calendar month (purchase + claim checks)
-  daily_cap: 60,                        // applied per user per IST day
+  daily_cap: 100,                       // applied per user per IST day
   per_company_7d: 3,                    // applied per user per company_key in rolling 7 days
   window_days_max: 30, window_days_default: 30,   // job posting age the user may choose (1..30)
   credit_validity_days: 90,

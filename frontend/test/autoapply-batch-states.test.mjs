@@ -207,7 +207,7 @@ test("liveStatus: a batch that stopped early says why, what is left and that it 
   const legacy = liveStatus({ batch: { status: "finished_partial", credits_total: 50, credits_used: 49, closed_reason: "idle" }, counts: { applied: 49 }, now });
   assert.match(legacy.message, /49 applications submitted/);
   assert.match(legacy.message, /Nothing moved for 2 days/);
-  assert.match(legacy.message, /1 application left in this batch/);
+  assert.match(legacy.message, /1 application left in this run/);
   assert.match(legacy.message, /restart/i);
   assert.doesNotMatch(legacy.message, /wallet/i, "a pack batch has no wallet to refund into");
   assert.equal(legacy.state.can_restart, true);

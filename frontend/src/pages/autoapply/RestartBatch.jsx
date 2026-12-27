@@ -9,7 +9,7 @@ import { num } from './ui'
 // The server decides what can restart (finished_partial / waiting_supply / waiting_profile / expired with credits left).
 
 export function RestartButton({ batch, className = 'aa-btn is-primary' }) {
-    const action = useBatchAction({ meta: { inlineError: true, success: 'Batch restarted. We are finding jobs again.' } })
+    const action = useBatchAction({ meta: { inlineError: true, success: 'Restarted. We are finding jobs again.' } })
     const [err, setErr] = useState(null)
     if (!batch?.state?.can_restart) return null
     return (
@@ -29,7 +29,7 @@ export function BatchStateLine({ batch }) {
     const s = batch?.state
     if (!s || !(s.can_restart || s.why)) return null
     return (
-        <div className="aa-stack" style={{ gap: 8 }} aria-label="Why this batch stopped">
+        <div className="aa-stack" style={{ gap: 8 }} aria-label="Why this run stopped">
             <p className="aa-pack-msg" style={{ margin: 0 }}>
                 <strong>{s.label}</strong>
                 {s.credits_left > 0 && <> · {num(s.credits_left)} application{s.credits_left === 1 ? '' : 's'} left</>}

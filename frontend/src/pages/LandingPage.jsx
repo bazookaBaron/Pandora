@@ -30,9 +30,9 @@ export default function LandingPage() {
                             <Link to="/pricing">See pricing</Link>
                         </p>
                     </div>
-                    <section className="vr-card" aria-label="Example of a batch">
+                    <section className="vr-card" aria-label="Example of a run">
                         <div className="vr-card-b">
-                            <div className="vr-sec-h"><h2>18 of 25 applied</h2><span className="vr-small">Example batch</span></div>
+                            <div className="vr-sec-h"><h2>18 of 25 applied</h2><span className="vr-small">Example</span></div>
                             <Meter applied={18} needs={2} doing={1} total={25} />
                         </div>
                         <ul className="vr-list" style={{ borderTop: '1px solid var(--border)' }}>

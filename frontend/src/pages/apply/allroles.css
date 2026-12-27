@@ -189,13 +189,6 @@ label.vr-row:has(input:checked) { background: var(--pop-tint); }
 .vr-drop.is-over { border-color: var(--pop); background: var(--pop-tint); }
 .vr-drop:has(+ input:focus-visible) { outline: 2px solid var(--vr-link); outline-offset: 2px; }
 
-.vr-size { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-.vr-size label { position: relative; padding: 10px 4px; display: grid; gap: 1px; text-align: center; border: 1px solid var(--subtle-strong); border-radius: var(--vr-r); background: var(--panel); cursor: pointer; }
-.vr-size b { font-size: 18px; line-height: 1.25; font-weight: 600; } .vr-size span { font-size: 12.5px; color: var(--muted); }
-.vr-size label.is-on { border-color: var(--pop); background: var(--pop-dim); }
-.vr-size label.is-on span { color: var(--accent); }
-.vr-size input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
-.vr-size label:has(input:focus-visible) { outline: 2px solid var(--vr-link); outline-offset: 2px; }
 
 /* ── parts ── */
 .vr-need { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 8px 14px; border: 1px solid color-mix(in srgb, var(--warm) 35%, transparent); border-radius: var(--vr-r); background: var(--warm-dim); }
@@ -321,8 +314,8 @@ label.vr-row:has(input:checked) { background: var(--pop-tint); }
     .vr-sheet.is-wide { max-width: 720px; }
     .vr-sheet .vr-body { flex: none; padding: 20px 24px 24px; }
     .vr-sheet .vr-prog { padding: 16px 24px 0; }
-    .vr-sheet :is(.vr-list, .vr-opt, .vr-cell, .vr-sum, .vr-size label) { background: var(--surface); }
-    .vr-sheet .vr-opt.is-on, .vr-sheet .vr-size label.is-on { background: var(--pop-dim); }
+    .vr-sheet :is(.vr-list, .vr-opt, .vr-cell, .vr-sum) { background: var(--surface); }
+    .vr-sheet .vr-opt.is-on { background: var(--pop-dim); }
     .vr-sheet .vr-cell:has(input:checked) { background: var(--pop-tint); }
     .vr .vr-foot { position: static; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px 16px; padding: 12px 24px; background: none; }
     .vr-foot .vr-btn { width: auto; min-width: 128px; }

@@ -1,14 +1,6 @@
 /* Buy page (375px first): size toggle, 2 stacked pack cards, rows to sheets, coupon link, sticky Pay bar.
    Brand tokens from src/index.css only. */
 
-.buy-size { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; padding: 4px; margin-bottom: 12px; border: 1px solid var(--subtle); border-radius: 10px; background: var(--surface); }
-.buy-size-opt {
-    min-height: 44px; border: 0; border-radius: 7px; background: none; color: var(--muted);
-    font: inherit; font-size: var(--text-sm); font-weight: var(--fw-strong); cursor: pointer;
-}
-.buy-size-opt[aria-checked="true"] { background: var(--pop); color: var(--surface); }
-.buy-size-opt:disabled { opacity: 0.4; cursor: not-allowed; }
-.buy-size-opt:focus-visible { outline: 2px solid var(--pop); outline-offset: 2px; }
 .buy-left { margin: -4px 0 12px; }
 
 .buy-cards { display: grid; gap: 10px; margin-bottom: 12px; }

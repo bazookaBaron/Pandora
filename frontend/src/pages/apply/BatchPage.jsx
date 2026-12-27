@@ -12,8 +12,8 @@ import WalletTopUp from '../autoapply/WalletTopUp'
 
 const PAUSABLE = ['shortlisting', 'review', 'running', 'waiting_supply', 'waiting_profile', 'waiting_funds', 'paid']
 const ASK = {
-    pause: ['Pause this batch?', 'Nothing new is sent until you resume.', 'Pause'],
-    cancel: ['Stop this batch for good?', 'Applications already sent stay charged. Nothing else is.', 'Stop batch'],
+    pause: ['Pause this run?', 'Nothing new is sent until you resume.', 'Pause'],
+    cancel: ['Stop this run for good?', 'Applications already sent stay charged. Nothing else is.', 'Stop run'],
 }
 
 /** What the server knows about the search so far. Only finished steps and real numbers are shown. */
@@ -40,7 +40,7 @@ function Actions({ batch, state }) {
     const canPause = PAUSABLE.includes(batch.status)
     const a = ask && ASK[ask]
     return (
-        <div className="vr-sec" role="group" aria-label="Manage this batch">
+        <div className="vr-sec" role="group" aria-label="Manage this run">
             <Err>{err}</Err>
             {a ? (
                 <div className="vr-sec" role="alertdialog" aria-labelledby="ask-t" aria-describedby="ask-d"><div><h2 id="ask-t">{a[0]}</h2><p className="vr-sub" id="ask-d">{a[1]}</p></div><div className="vr-bar"><Btn auto onClick={() => run(ask)} busy={act.isPending}>{a[2]}</Btn><Btn auto line onClick={() => setAsk(null)} disabled={act.isPending}>Keep going</Btn></div></div>
@@ -49,9 +49,9 @@ function Actions({ batch, state }) {
                     {batch.status === 'waiting_funds' && <Btn auto onClick={() => setTopup(1)}>Add money</Btn>}
                     {batch.status === 'waiting_profile' && <Btn auto to="/apply/setup">Finish your answers</Btn>}
                     {batch.status === 'paused' && <Btn auto onClick={() => run('resume')} busy={act.isPending}>Resume</Btn>}
-                    {state?.can_restart && <Btn auto onClick={() => run('restart')} busy={act.isPending}>Restart this batch</Btn>}
+                    {state?.can_restart && <Btn auto onClick={() => run('restart')} busy={act.isPending}>Restart this run</Btn>}
                     {canPause && <Btn auto line onClick={() => setAsk('pause')}>Pause</Btn>}
-                    {(canPause || batch.status === 'paused') && batch.rate_paise != null && <button type="button" className="vr-link is-quiet" onClick={() => setAsk('cancel')}>Stop batch</button>}
+                    {(canPause || batch.status === 'paused') && batch.rate_paise != null && <button type="button" className="vr-link is-quiet" onClick={() => setAsk('cancel')}>Stop run</button>}
                 </div>
             )}
             <WalletTopUp key={topup} open={!!topup} wallet={wallet.data} shortfallPaise={topup} onClose={() => setTopup(0)} />
@@ -63,12 +63,12 @@ export default function BatchPage() {
     const { id } = useParams()
     const q = useBatch(id)
     const wrap = (c, mid) => <FlowPage mid={mid}>{c}</FlowPage>
-    if (q.isError && !q.data) return wrap(q.error?.status === 404 ? <Empty title="Batch not found" action={<Btn to="/apply" line>Go to Home</Btn>} /> : <Failed err={q.error} onRetry={q.refetch} />)
+    if (q.isError && !q.data) return wrap(q.error?.status === 404 ? <Empty title="Run not found" action={<Btn to="/apply" line>Go to Home</Btn>} /> : <Failed err={q.error} onRetry={q.refetch} />)
     if (!q.data) return wrap(<Skeleton rows={6} />)
     const { batch: b, counts, live, state } = q.data
     const n = batchNumbers(b, counts)
     const { at, steps } = searchSteps(b, counts)
-    const mid = `Batch of ${num(n.total)}`
+    const mid = `Run of ${num(n.total)}`
     const looking = at < 3 && ['paid', 'shortlisting', 'review', 'running'].includes(b.status)
     if (looking) {
         return (
@@ -82,7 +82,7 @@ export default function BatchPage() {
                         </li>
                     ))}
                 </ol>
-                {titlesOf(b).length > 0 && <section className="vr-sec"><h2>Titles in this batch</h2><Tags list={titlesOf(b)} /></section>}
+                {titlesOf(b).length > 0 && <section className="vr-sec"><h2>Titles we search</h2><Tags list={titlesOf(b)} /></section>}
                 <Actions batch={b} state={state} />
             </FlowPage>
         )
@@ -104,7 +104,7 @@ export default function BatchPage() {
                 </div>
             </section>
             <Card flush title="Applications" action={n.applied > 0 && <Link className="vr-link" to={`/autoapply/batches/${b.id}/answers`} state={{ from: 'apply' }}>Your answers</Link>}>{tasks.length ? <TaskRows tasks={tasks} /> : <div className="vr-card-b"><p className="vr-sub">None yet.</p></div>}</Card>
-            {titlesOf(b).length > 0 && <Card title="Titles in this batch"><Tags list={titlesOf(b)} /></Card>}
+            {titlesOf(b).length > 0 && <Card title="Titles we search"><Tags list={titlesOf(b)} /></Card>}
         </FlowPage>
     )
 }

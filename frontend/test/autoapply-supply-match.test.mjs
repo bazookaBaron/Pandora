@@ -185,7 +185,8 @@ test("GET /supply: stops at the first step that reaches the pack size", async ()
   assert.equal(big.json.pack, 100);
   assert.equal(big.json.step, 0); // nothing on the ladder adds a service job, so the shown step stays 0
   assert.equal(big.json.count, 51);
-  assert.equal((await get(U, "kind=service&window_days=3&pack=80")).status, 400);
+  assert.equal((await get(U, "kind=service&window_days=3&pack=80")).json.pack, 80);
+  assert.equal((await get(U, "kind=service&window_days=3&pack=101")).status, 400);
 });
 
 test("GET /supply: no prefs falls back to the default engineering titles; only the window widens", async () => {

@@ -1,11 +1,12 @@
 /**
  * AI job titles and job index searches (sql/72_aa_role_index.sql), mounted at /api/titles.
  *
- *   POST /             the title list for the user's roles: stored, or made now (one AI call per profile hash)
+ *   POST /             the title list for the user's roles, at once: stored, or from the role catalogue while the AI makes a
+ *                      better one in the background (one call per profile hash); `pending` = ask again in a moment
  *   PUT  /             { hash, titles: [{ t, kind, on }] }   the user confirmed the list
- *   POST /search       { titles: [..], remote? }             asks the control service for counts -> { id }
- *   GET  /search/:id   { status: queued | done | failed, total, by_title, sample }
- *   POST /start        { hash, size, window_days?, limit?, remote? }  starts a batch with the confirmed titles
+ *   POST /search       { titles: [..], remote?, wide? }      asks the control service for counts -> { id }
+ *   (wide = whole country and remote) GET /search/:id   { status: queued | done | failed, total, by_title, sample }
+ *   POST /start        { hash, size, window_days?, limit?, remote?, wide? }  starts with the confirmed titles; wide: false = no close titles
  *
  * Signed-in users with the all-roles switch only. The AI sees roles, skills, years and level; never a name or contact.
  */
@@ -20,7 +21,7 @@ import { RouteError, missingTable, requireAllRoles, wrapRoute } from "../lib/aut
 import { FIELD_BY_ID, cleanRole, cleanRoles, isCareerChange, wantedField } from "../lib/autoapply/roleCatalog.js";
 import { YEAR_BAND } from "../lib/autoapply/onboardingData.js";
 import { applyCountryOf, COUNTRY_WIDE, GENERIC_ANYWHERE } from "../lib/autoapply/applyCountry.js";
-import { MAX_TITLES, buildTitleSet, cleanSkills, confirmTitles, profileHash } from "../lib/autoapply/titleSets.js";
+import { MAX_TITLES, buildTitleSet, cleanSkills, confirmTitles, fallbackTitles, profileHash, wideTitles } from "../lib/autoapply/titleSets.js";
 import { getOnboarding } from "./onboarding.js";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -100,21 +101,19 @@ export function createTitlesRouter({ db = supabaseAdmin, env = process.env, auth
   };
 
   const making = new Map();                            // `${uid}:${hash}` -> promise: two tabs or a double render make one call
-  async function makeSet(uid, p, hash, old) {
-    const since = new Date(now().getTime() - 24 * 3600 * 1000).toISOString();
-    const { data: today, error: cErr } = await db.from("aa_title_sets").select("profile_hash").eq("user_id", uid).gte("updated_at", since).limit(AI_LISTS_PER_DAY + 1);
-    if (cErr) throw cErr;
-    const set = await build({ roles: p.roles, skills: p.skills, years: p.years, fieldId: p.fieldId, change: p.change, currentField: p.currentField }, { useAi: (today || []).length < AI_LISTS_PER_DAY });
-    if (old && set.source === "catalog") {             // still no AI: keep the list, look again tomorrow
-      const { data, error } = await db.from("aa_title_sets").update({ updated_at: now().toISOString() }).eq("user_id", uid).eq("profile_hash", hash).select("*").single();
-      if (error) throw error;
-      return data;
-    }
-    const { data, error } = await db.from("aa_title_sets")
-      .upsert({ user_id: uid, profile_hash: hash, titles: set.titles, source: set.source, confirmed_at: null, updated_at: now().toISOString() }, { onConflict: "user_id,profile_hash" })
-      .select("*").single();
+  const tried = new Map();                             // same key -> when the AI was last asked (per process)
+  /** The AI list replaces the catalogue one, unless the user confirmed that in the meantime. */
+  async function improve(uid, p, hash) {
+    const set = await build({ roles: p.roles, skills: p.skills, years: p.years, fieldId: p.fieldId, change: p.change, currentField: p.currentField }, { useAi: true });
+    const patch = { updated_at: now().toISOString(), ...(set.source === "ai" ? { titles: set.titles, source: "ai" } : {}) };
+    const { error } = await db.from("aa_title_sets").update(patch).eq("user_id", uid).eq("profile_hash", hash).is("confirmed_at", null);
     if (error) throw error;
-    return data;
+  }
+  async function aiAllowed(uid, hash) {
+    const since = new Date(now().getTime() - 24 * 3600 * 1000).toISOString();
+    const { data, error } = await db.from("aa_title_sets").select("profile_hash").eq("user_id", uid).gte("updated_at", since).limit(AI_LISTS_PER_DAY + 1);
+    if (error) throw error;
+    return (data || []).filter((r) => r.profile_hash !== hash).length < AI_LISTS_PER_DAY;
   }
 
   router.post("/", makeLimit, wrapRoute("titles", async (req, res) => {
@@ -122,14 +121,20 @@ export function createTitlesRouter({ db = supabaseAdmin, env = process.env, auth
     const p = await searchProfile(db, uid);
     if (!p.roles.length) throw new RouteError(409, "roles_missing", "Choose the roles you want first.");
     const hash = profileHash(p);
+    const k = `${uid}:${hash}`;
     let set = await getSet(uid, hash);
-    const stale = set && set.source === "catalog" && !set.confirmed_at && now().getTime() - new Date(set.updated_at).getTime() > RETRY_AI_MS;
-    if (!set || stale) {
-      const k = `${uid}:${hash}`;
-      if (!making.has(k)) making.set(k, makeSet(uid, p, hash, set).finally(() => making.delete(k)));
-      set = await making.get(k);
+    if (!set) {
+      const { error } = await db.from("aa_title_sets").upsert({ user_id: uid, profile_hash: hash, titles: fallbackTitles(p), source: "catalog", confirmed_at: null, updated_at: now().toISOString() },
+        { onConflict: "user_id,profile_hash", ignoreDuplicates: true });
+      if (error) throw error;
+      set = await getSet(uid, hash);
     }
-    res.json({ set: publicSet(set), profile: publicProfile(p) });
+    if (set.source === "catalog" && !set.confirmed_at && !making.has(k) && !(now().getTime() - (tried.get(k) ?? -Infinity) < RETRY_AI_MS)) {
+      making.set(k, (async () => { if (await aiAllowed(uid, hash)) await improve(uid, p, hash); })()
+        .catch((e) => console.warn("[titles] list not improved:", String((e && e.message) || e).slice(0, 200)))
+        .finally(() => { making.delete(k); if (tried.size > 5000) tried.clear(); tried.set(k, now().getTime()); }));
+    }
+    res.json({ set: publicSet(set), profile: publicProfile(p), pending: making.has(k) });
   }));
 
   async function confirm(uid, hash, titles) {
@@ -164,7 +169,7 @@ export function createTitlesRouter({ db = supabaseAdmin, env = process.env, auth
     }
     titles.sort();
     const p = await searchProfile(db, uid);
-    const want = { titles, country: p.country, cities: [...p.cities].sort(), remote: b.remote === undefined ? p.remote : b.remote === true, years: p.yearsNumber };
+    const want = { titles, country: p.country, cities: b.wide === true ? [] : [...p.cities].sort(), remote: b.wide === true || (b.remote === undefined ? p.remote : b.remote === true), years: p.yearsNumber };
     const since = new Date(now().getTime() - REUSE_SEARCH_MS).toISOString();
     const { data: recent, error: rErr } = await db.from("aa_index_searches").select("*").eq("user_id", uid).gte("requested_at", since).order("requested_at", { ascending: false }).limit(20);
     if (rErr) throw rErr;
@@ -194,7 +199,7 @@ export function createTitlesRouter({ db = supabaseAdmin, env = process.env, auth
     const titles = set.titles.filter((x) => x.on).map((x) => x.t);
     if (!titles.length) throw bad("Tick at least one job title.");
     const limit = b.limit === undefined || b.limit === null ? null : Number(b.limit);
-    if (limit !== null && (!Number.isInteger(limit) || limit < 1 || limit >= Number(b.size))) throw bad("limit must be smaller than the batch size.");
+    if (limit !== null && (!Number.isInteger(limit) || limit < 1 || limit >= Number(b.size))) throw bad("limit must be smaller than size.");
     if (b.remote === true) {                           // "Search wider": remote jobs are added to the saved locations
       const { prefs } = await searchProfile(db, uid);
       if (Array.isArray(prefs.locations) && !prefs.locations.includes("Remote")) {
@@ -204,7 +209,7 @@ export function createTitlesRouter({ db = supabaseAdmin, env = process.env, auth
     }
 
     const gate = autoApplyRequiresPlan(env) ? { requiresActivePlan, getUserPlan } : { requiresActivePlan: async () => ({ ok: true }) };
-    const out = await startBatch({ db, ...gate, userId: uid, body: { size: b.size, window_days: b.window_days }, must: [], titles, limit, now: now() });
+    const out = await startBatch({ db, ...gate, userId: uid, body: { size: b.size, window_days: b.window_days }, must: [], titles, wide: b.wide === false ? [] : wideTitles(set.titles), limit, now: now() });
     res.json({ batch: out.batch, wallet: out.wallet });
   }));
 

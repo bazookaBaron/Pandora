@@ -135,10 +135,10 @@ test("pack buying is retired: POST /orders and /orders/coupon answer 410", async
   assert.equal((await call("POST", "/api/autoapply/orders/coupon", { body: {} })).status, 410);
 });
 
-test("top-up amount rules: whole rupees, min 300", () => {
-  assert.equal(validateTopupAmount(30000), 30000);
-  assert.throws(() => validateTopupAmount(29900), (e) => e.code === "amount_too_low");
-  assert.throws(() => validateTopupAmount(30050), (e) => e.code === "invalid_input");
+test("top-up amount rules: whole rupees, min 500", () => {
+  assert.equal(validateTopupAmount(50000), 50000);
+  assert.throws(() => validateTopupAmount(49900), (e) => e.code === "amount_too_low");
+  assert.throws(() => validateTopupAmount(50050), (e) => e.code === "invalid_input");
   assert.throws(() => validateTopupAmount(9999900), (e) => e.code === "amount_too_high");
 });
 
@@ -167,7 +167,7 @@ test("verify: bad signature, unpaid order and foreign order are refused; the cre
   assert.equal(wl(PRO).balance_paise, 50000, "replay never credits twice");
   const w = await call("GET", "/api/autoapply/wallet");
   assert.equal(w.json.balance_paise, 50000);
-  assert.deepEqual(w.json.rates, { product: 2500, service: 2500 });
+  assert.deepEqual(w.json.rates, { product: 3000, service: 3000 });
 });
 
 test("a partially paid order never credits", async () => {
@@ -178,38 +178,38 @@ test("a partially paid order never credits", async () => {
 });
 
 test("webhook order.paid credits once and is idempotent with verify; other events pass through", async () => {
-  const r = await call("POST", "/api/autoapply/wallet/topup", { user: OTHER, body: { amount_paise: 30000 } });
+  const r = await call("POST", "/api/autoapply/wallet/topup", { user: OTHER, body: { amount_paise: 50000 } });
   const id = r.json.order_id;
   pay(id);
-  const ev = (event) => ({ event, payload: { order: { entity: { ...orders.get(id) } }, payment: { entity: { id: "pay_w1", order_id: id, amount: 30000 } } } });
+  const ev = (event) => ({ event, payload: { order: { entity: { ...orders.get(id) } }, payment: { entity: { id: "pay_w1", order_id: id, amount: 50000 } } } });
   assert.equal(await handleWalletWebhook({ db, body: ev("payment.captured") }), null);
   const a = await handleWalletWebhook({ db, body: ev("order.paid") });
   assert.equal(a.credited, true);
-  assert.equal(wl(OTHER).balance_paise, 30000);
+  assert.equal(wl(OTHER).balance_paise, 50000);
   const b = await handleWalletWebhook({ db, body: ev("order.paid") });
   assert.equal(b.duplicate, true);
-  assert.equal(wl(OTHER).balance_paise, 30000);
+  assert.equal(wl(OTHER).balance_paise, 50000);
   const planOrder = { event: "order.paid", payload: { order: { entity: { id: "o_plan", notes: { plan: "pro" }, status: "paid" } }, payment: { entity: { id: "p" } } } };
   assert.equal(await handleWalletWebhook({ db, body: planOrder }), null);
   const unpaid = { event: "order.paid", payload: { order: { entity: { id: "o_x", notes: { kind: "wallet_topup", user_id: OTHER }, status: "attempted", amount: 50000, amount_paid: 0 } }, payment: { entity: { id: "p2" } } } };
   assert.match((await handleWalletWebhook({ db, body: unpaid })).note, /not fully paid/);
-  assert.equal(wl(OTHER).balance_paise, 30000);
+  assert.equal(wl(OTHER).balance_paise, 50000);
 });
 
 test("POST /batches: plan, consent, size, balance >= one application, then a wallet batch without any hold", async () => {
   assert.equal((await call("POST", "/api/autoapply/batches", { user: FREE, body: { size: 25 } })).json.error.code, "not_eligible");
   assert.equal((await call("POST", "/api/autoapply/batches", { user: NOCONSENT, body: { size: 25 } })).json.error.code, "consent_required");
-  assert.equal((await call("POST", "/api/autoapply/batches", { body: { size: 60 } })).status, 400);
+  for (const size of [0, 101, 2.5, -3]) assert.equal((await call("POST", "/api/autoapply/batches", { body: { size } })).status, 400, String(size));
   const broke = await call("POST", "/api/autoapply/batches", { user: OTHER, body: { size: 25 } });
-  assert.equal(broke.status, 201, "OTHER has 300 rupees");
+  assert.equal(broke.status, 201, "OTHER has 500 rupees");
   const before = wl(PRO).balance_paise;
-  const ok = await call("POST", "/api/autoapply/batches", { body: { size: 50, window_days: 7, must_companies: ["Stripe"] } });
+  const ok = await call("POST", "/api/autoapply/batches", { body: { size: 37, window_days: 7, must_companies: ["Stripe"] } });
   assert.equal(ok.status, 201, JSON.stringify(ok.json));
   const b = ok.json.batch;
   assert.equal(b.status, "shortlisting");
-  assert.equal(b.credits_total, 50);
-  assert.equal(b.rate_paise, 2500);
-  assert.equal(b.rate_service_paise, 2500);
+  assert.equal(b.credits_total, 37, "any number from 1 to 100");
+  assert.equal(b.rate_paise, 3000);
+  assert.equal(b.rate_service_paise, 3000);
   assert.equal(b.pack_kind, null, "not tied to one company kind");
   assert.equal(ok.json.wallet.balance_paise, before, "starting a batch moves no money");
   assert.deepEqual(b.must_companies || [], [], "must-apply companies are ignored: open-ended batch");
@@ -223,12 +223,12 @@ test("POST /batches: balance below one application -> 402 with the shortfall", a
   const r = await call("POST", "/api/autoapply/batches", { user: u, body: { size: 25 } });
   assert.equal(r.status, 402);
   assert.equal(r.json.error.code, "insufficient_balance");
-  assert.equal(r.json.error.shortfall_paise, 1500);
-  assert.equal(r.json.error.needed_paise, 2500);
+  assert.equal(r.json.error.shortfall_paise, 2000);
+  assert.equal(r.json.error.needed_paise, 3000);
 });
 
 test("stopping a wallet batch cancels it (no card refund); the admin card refund is refused", async () => {
-  const b = db.tables.aa_batches.find((x) => x.user_id === PRO && x.rate_paise === 2500);
+  const b = db.tables.aa_batches.find((x) => x.user_id === PRO && x.rate_paise === 3000);
   const stop = await call("POST", `/api/autoapply/batches/${b.id}/cancel`);
   assert.equal(stop.status, 200);
   assert.equal(stop.json.batch.status, "cancelled");
@@ -241,15 +241,15 @@ test("GET /batches/:id: finished_partial carries the retrigger pre-fill", async 
   const { data } = await db.from("aa_batches").insert({ user_id: PRO, pack_size: 50, price_paise: 0, status: "finished_partial", credits_total: 50, credits_used: 31, rate_paise: 1800, rate_service_paise: 1200, window_days: 14, must_companies: ["Acme"], purchased_at: now.toISOString() }).select("*").single();
   const r = await call("GET", `/api/autoapply/batches/${data.id}`);
   assert.equal(r.status, 200);
-  assert.deepEqual(r.json.retrigger, { remaining: 19, size: 25, window_days: 14, must_companies: ["Acme"] });
+  assert.deepEqual(r.json.retrigger, { remaining: 19, size: 19, window_days: 14, must_companies: ["Acme"] });
   assert.match(r.json.live.message, /unused money|back in your wallet/);
   const list = await call("GET", "/api/autoapply/batches");
   assert.equal(list.json.batches.find((x) => x.id === data.id).retrigger.remaining, 19);
 });
 
-test("retriggerFor: smallest size that covers the remaining, none when nothing is left or the batch is open", () => {
-  assert.equal(retriggerFor({ status: "finished_partial", credits_total: 100, credits_used: 30, window_days: 30 }).size, 100);
-  assert.equal(retriggerFor({ status: "finished_partial", credits_total: 100, credits_used: 99, window_days: 30 }).size, 25);
+test("retriggerFor: exactly the remaining number, none when nothing is left or the batch is open", () => {
+  assert.equal(retriggerFor({ status: "finished_partial", credits_total: 100, credits_used: 30, window_days: 30 }).size, 70);
+  assert.equal(retriggerFor({ status: "finished_partial", credits_total: 100, credits_used: 99, window_days: 30 }).size, 1);
   assert.equal(retriggerFor({ status: "completed", credits_total: 50, credits_used: 50 }), null);
   assert.equal(retriggerFor({ status: "running", credits_total: 50, credits_used: 5 }), null);
 });
@@ -291,7 +291,7 @@ test("the engine reason replaces the generic 40-minute line", () => {
   assert.match(run({ queued: 5 }, { engine: { state: "off", reason: "below_wake" } }).message, /few more applications/);
   assert.match(run({ queued: 5 }, { engine: { state: "off", stale: true } }).message, /has not checked in/);
   assert.match(run({ queued: 5 }, { engine: "starting" }).message, /Starting our application server/);
-  assert.match(run({ queued: 5 }, { dailyCapReached: true }).message, /Today's limit of 60 applications/);
+  assert.match(run({ queued: 5 }, { dailyCapReached: true }).message, /Today's limit of 100 applications/);
   assert.equal(engineReason({ reason: "working" }, now), null);
 });
 
@@ -335,22 +335,23 @@ test("wallet plan gate: requiresActivePlan blocks lapsed plans, getUserPlan fall
   await assert.rejects(() => assertActivePlan({ getUserPlan: async () => "free" }, "u1"));
 });
 
-test("price: flat ₹25, presets are 25 / 50 / 100 applications, minimum top-up stays ₹300", () => {
+test("price: flat ₹30, 1 to 100 applications, 100 a day, smallest top-up ₹500", () => {
   const w = AUTO_APPLY.wallet;
-  assert.deepEqual(w.rate_paise, { product: 2500, service: 2500 });
-  assert.equal(applicationPricePaise(), 2500);
-  assert.deepEqual(w.topup_presets_paise, [25, 50, 100].map((n) => n * 2500));
-  assert.equal(w.min_topup_paise, 30000);
+  assert.deepEqual(w.rate_paise, { product: 3000, service: 3000 });
+  assert.equal(applicationPricePaise(), 3000);
+  assert.deepEqual([w.min_size, w.max_size, AUTO_APPLY.daily_cap], [1, 100, 100]);
+  assert.equal(w.min_topup_paise, 50000);
+  assert.ok(w.topup_presets_paise.every((p) => p >= w.min_topup_paise));
 });
 
-test("sql/55 reserves and captures exactly the rate stored on the batch: ₹25 for every company kind", () => {
+test("sql/55 reserves and captures exactly the rate stored on the batch: ₹30 for every company kind", () => {
   const sql = readFileSync(new URL("../../sql/55_autoapply_wallet.sql", import.meta.url), "utf8");
   const amounts = [...sql.matchAll(/amt := CASE WHEN jkind = 'product' THEN (?:p_batch|b)\.rate_paise ELSE COALESCE\((?:p_batch|b)\.rate_service_paise, (?:p_batch|b)\.rate_paise\) END;/g)];
   assert.equal(amounts.length, 2, "reserve and capture use the same rule");
   assert.equal(/\b(1500|1800)\b/.test(sql.replace(/--.*$/gm, "")), false, "no hard-coded rate in the SQL");
-  const b = db.tables.aa_batches.find((x) => x.user_id === PRO && x.rate_paise === 2500);
+  const b = db.tables.aa_batches.find((x) => x.user_id === PRO && x.rate_paise === 3000);
   const amt = (kind) => (kind === "product" ? b.rate_paise : b.rate_service_paise ?? b.rate_paise);
-  for (const kind of ["product", "service", null]) assert.equal(amt(kind), 2500);
+  for (const kind of ["product", "service", null]) assert.equal(amt(kind), 3000);
 });
 
 test("AUTO_APPLY_REQUIRES_PLAN: on by default, off only for 0 / false / no / off", () => {
@@ -371,7 +372,7 @@ test("with the plan requirement off a free account can start a batch; the other 
     wl(FREE).balance_paise = 62500;
     const r = await call("POST", "/api/autoapply/batches", { user: FREE, body: { size: 25 } });
     assert.equal(r.status, 201, JSON.stringify(r.json));
-    assert.equal(r.json.batch.rate_paise, 2500);
+    assert.equal(r.json.batch.rate_paise, 3000);
     assert.equal((await call("POST", "/api/autoapply/batches", { user: NOCONSENT, body: { size: 25 } })).json.error.code, "consent_required");
     db.tables.aa_batches.find((b) => b.id === r.json.batch.id).status = "paused";
     assert.equal((await call("POST", `/api/autoapply/batches/${r.json.batch.id}/resume`, { user: FREE })).status, 200);
@@ -386,7 +387,7 @@ test("with the plan requirement off a free account can start a batch; the other 
 
 test("GET /public answers without sign-in and carries only the switches and the price", async () => {
   const get = async () => (await fetch(`${base}/api/autoapply/public`)).json();
-  assert.deepEqual(await get(), { requires_plan: true, all_roles: false, price_paise: 2500 });
+  assert.deepEqual(await get(), { requires_plan: true, all_roles: false, price_paise: 3000 });
   env.ALL_ROLES_ENABLED = "1";
   env.ALL_ROLES_EMAILS = "a@b.test";
   assert.equal((await get()).all_roles, false, "a test list is not everyone");
@@ -422,6 +423,17 @@ test("sql/75: the worker login must name itself, writes answers only for a task 
   assert.ok(core.includes(`cap constant integer := ${AUTO_APPLY.monthly_cap};`));
   assert.ok(core.includes("p_size NOT IN (25, 50, 100)"));
   assert.ok(!/GRANT EXECUTE ON FUNCTION public\.aa_wallet_start_batch_core/.test(sql));
+});
+
+test("sql/76: any number from 1 to 100, close titles saved, everything else of sql/75 kept", () => {
+  const read = (f) => readFileSync(new URL(`../../sql/${f}`, import.meta.url), "utf8").replace(/\r\n/g, "\n");
+  const core = (sql) => { const i = sql.indexOf("FUNCTION public.aa_wallet_start_batch_core("); return sql.slice(i, sql.indexOf("\nEND $", i)); };
+  const [a, b] = [core(read("75_worker_wallet_guards.sql")), core(read("76_any_size_close_titles.sql"))];
+  assert.ok(b.includes("BETWEEN 1 AND 100"));
+  assert.ok(b.includes(`cap constant integer := ${AUTO_APPLY.monthly_cap};`));
+  const rest = (s) => s.split("\n").map((l) => l.replace(/--.*$/, "").trim()).filter((l) => l && !/p_size (NOT IN|IS NULL|NOT BETWEEN|BETWEEN)/.test(l));
+  assert.deepEqual(rest(b), rest(a));
+  assert.match(read("76_any_size_close_titles.sql"), /p_wide text\[\] DEFAULT NULL/);
 });
 
 test("a start that loses the race for the monthly cap gets the usual 409", async () => {

@@ -74,21 +74,21 @@ export function liveStatus({ batch, counts = {}, nextAt = null, engine = "off", 
   if (st === "pending_payment") {
     message = "Waiting for the payment to be confirmed.";
   } else if (st === "waiting_profile") {
-    message = "Paused until your profile is complete. Finish setup and we start right away. If it stays incomplete for 3 days we stop the batch; you can restart it later.";
+    message = "Paused until your profile is complete. Finish setup and we start right away. If it stays incomplete for 3 days we stop; you can restart it later.";
   } else if (st === "paid" || st === "shortlisting") {
     phase = "preparing";
     message = wallet
-      ? "Your batch has started. We are picking the best matching jobs for you (usually within 30 minutes)."
+      ? "We have started. We are picking the best matching jobs for you (usually within 30 minutes)."
       : "Payment confirmed. We are picking the best matching jobs for you (usually within 30 minutes).";
   } else if (st === "waiting_funds") {
     const left = Math.max(0, total - used);
-    message = `Wallet empty. Add money to continue (${left} application${left === 1 ? "" : "s"} left in this batch). It resumes by itself after you top up.`;
+    message = `Wallet empty. Add money to continue (${left} application${left === 1 ? "" : "s"} left in this run). It resumes by itself after you top up.`;
   } else if (st === "review") {
     // older batches only (no approval step any more, sql/62): the scheduler queues them on its next pass
     message = "Jobs picked. Applying starts in a few minutes.";
   } else if (st === "paused") {
     message = wallet
-      ? "Paused. Resume any time; the money held for this batch stays reserved."
+      ? "Paused. Resume any time; the money held for this run stays reserved."
       : `Paused. Resume any time: we keep going until all ${total} applications are submitted.`;
   } else if (st === "completed" || st === "expired") {
     phase = "done";
@@ -99,7 +99,7 @@ export function liveStatus({ batch, counts = {}, nextAt = null, engine = "off", 
     const why = closedReasonText(batch && batch.closed_reason) || "We found no more matching jobs.";
     const tail = wallet
       ? `The unused money for ${left} application${left === 1 ? "" : "s"} is back in your wallet.`
-      : `${left} application${left === 1 ? "" : "s"} left in this batch.`;
+      : `${left} application${left === 1 ? "" : "s"} left in this run.`;
     message = `Finished: ${b.applied} application${b.applied === 1 ? "" : "s"} submitted. ${why} ${tail}${left > 0 ? " You can restart it any time." : ""}`;
   } else if (st === "refund_due" || st === "refunding" || st === "refunded") {
     // only payment-safety or admin refunds reach these states (a bought batch is never refunded automatically)
@@ -128,10 +128,10 @@ export function liveStatus({ batch, counts = {}, nextAt = null, engine = "off", 
     message = engineReason(info, now) || `Queued: applications start within about ${START_WITHIN_MIN} minutes.`;
   } else if (st === "waiting_supply") {
     message = wallet && staysOpen
-      ? `Waiting for new matching jobs. We check every day and apply as they appear. This batch stays open ${batch.expires_at ? `until ${fmtDay(batch.expires_at)}` : `for ${AUTO_APPLY.wallet.batch_valid_days} days`}. You pay only when we submit.`
+      ? `Waiting for new matching jobs. We check every day and apply as they appear. This run stays open ${batch.expires_at ? `until ${fmtDay(batch.expires_at)}` : `for ${AUTO_APPLY.wallet.batch_valid_days} days`}. You pay only when we submit.`
       : wallet
-      ? `Waiting for new matching jobs. We check new postings every day and widen the search. If nothing new turns up for ${idleH} hours we close the batch and return the unused money to your wallet.`
-      : `Waiting for new matching jobs. We check new postings every day and widen the search; we keep going until all ${total} applications are submitted. If nothing new turns up for 3 days we close the batch; you can restart it any time.`;
+      ? `Waiting for new matching jobs. We check new postings every day and widen the search. If nothing new turns up for ${idleH} hours we close this run and return the unused money to your wallet.`
+      : `Waiting for new matching jobs. We check new postings every day and widen the search; we keep going until all ${total} applications are submitted. If nothing new turns up for 3 days we close this run; you can restart it any time.`;
   } else if (used >= total && total > 0) {
     phase = "done";
     message = `All ${total} credits used.`;
@@ -139,7 +139,7 @@ export function liveStatus({ batch, counts = {}, nextAt = null, engine = "off", 
     message = "Almost done: the last applications need a few details from you. Open Needs you to fill one short form.";
   } else {
     message = wallet
-      ? "Looking for more matching jobs. Unused money returns to your wallet when the batch ends."
+      ? "Looking for more matching jobs. Unused money returns to your wallet when this run ends."
       : `Looking for more matching jobs. We keep going until all ${total} applications are submitted.`;
   }
   return { phase, engine, next_at: nextAt, buckets: b, message, state: batchState(batch) };

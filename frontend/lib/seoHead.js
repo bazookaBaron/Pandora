@@ -123,7 +123,7 @@ const FAQ_ITEMS = [
   },
   {
     q: "What does Auto Apply cost?",
-    a: "Auto Apply costs ₹25 per application, GST included, from your wallet. You pay only when we submit. It is not included in Pro or Max.",
+    a: "Auto Apply costs ₹30 per application, GST included, from your wallet. You pay only when we submit. It is not included in Pro or Max.",
   },
   {
     q: "How do I get help?",
@@ -229,7 +229,7 @@ function routeMeta({ key, base, path, post }) {
     return {
       title: "Pricing — Free, Pro & Max Plans | Vloombox",
       description:
-        "Auto Apply: ₹25 per application, you pay only when we submit. Interview prep: start free, or get Pro from ₹199 a month. Cancel anytime.",
+        "Auto Apply: ₹30 per application, you pay only when we submit. Interview prep: start free, or get Pro from ₹199 a month. Cancel anytime.",
       canonical: `${base}/pricing`,
       ogType: "website",
       ogImage: base + SITE.defaultOgImage,
@@ -293,7 +293,7 @@ function routeMeta({ key, base, path, post }) {
     return {
       title: "We Apply to Jobs for You | Vloombox",
       description:
-        "Upload your resume once. We find matching jobs on company career sites, fill in the forms and submit them. ₹25 per application, and you pay only when we submit.",
+        "Upload your resume once. We find matching jobs on company career sites, fill in the forms and submit them. ₹30 per application, and you pay only when we submit.",
       canonical: `${base}/`,
       ogType: "website",
       ogImage: base + SITE.defaultOgImage,

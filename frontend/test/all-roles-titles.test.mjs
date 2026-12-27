@@ -78,7 +78,7 @@ test("AI failure, wrong JSON or too few usable titles -> catalogue; a short AI l
   await assert.rejects(aiTitles(ACC, { fetchImpl: bad, apiKey: "", env: {} }));
   const s = await buildTitleSet(ACC, { ai: async () => same(["General Accountant", "Accounting Officer", "Accounts Officer"]), log: quiet });
   assert.equal(s.source, "ai");
-  assert.equal(s.titles.length, 10);
+  assert.equal(s.titles.length, 15);
   assert.ok(s.titles.filter((x) => x.on).every((x) => x.kind === "same"));
 });
 
@@ -149,11 +149,51 @@ test("title list: one AI call per profile, also for two requests at once; name n
   assert.equal((await call("POST", "/", {}, "nobody")).body.error.code, "roles_missing");
 });
 
+test("title list: the first answer does not wait for the AI; its list follows, but never over a confirmed one", async () => {
+  let finish;
+  const slow = (input, o) => new Promise((done) => { finish = () => done(buildTitleSet(input, { ...o, ai: async () => same(["General Accountant", "Accounting Officer", "Accounts Officer", "Staff Accountant"]), log: quiet })); });
+  const settle = () => new Promise((done) => setTimeout(done, 30));
+  const one = await app({ build: slow });
+  const first = (await one.call("POST", "/", {})).body;            // the AI has not answered yet
+  assert.equal(first.pending, true);
+  assert.equal(first.set.source, "catalog");
+  assert.ok(first.set.titles.length >= 5);
+  await settle(); finish(); await settle();
+  const later = (await one.call("POST", "/", {})).body;
+  assert.deepEqual([later.pending, later.set.source, later.set.hash], [false, "ai", first.set.hash]);
+
+  const two = await app({ build: slow });
+  const { set } = (await two.call("POST", "/", {})).body;
+  await two.call("PUT", "/", { hash: set.hash, titles: set.titles });
+  await settle(); finish(); await settle();
+  const kept = (await two.call("POST", "/", {})).body;
+  assert.equal(kept.set.source, "catalog");
+  assert.ok(kept.set.confirmed_at);
+});
+
+test("wide: the count covers the whole country, and unticked close titles go along unless the user says no", async () => {
+  const got = [];
+  const { call, db } = await app({ startBatch: async ({ wide, titles }) => { got.push({ wide, titles }); return { batch: { id: "b" }, wallet: {} }; } });
+  await call("POST", "/search", { titles: ["Accountant"], wide: true });
+  const row = db.rows("aa_index_searches")[0];
+  assert.deepEqual([row.country, row.cities, row.remote], ["IN", [], true]);
+  const { set } = (await call("POST", "/", {})).body;
+  const titles = [{ t: "Accountant", on: true }, { t: "Audit Associate", kind: "close", on: false }, { t: "Bookkeeper", kind: "same", on: false }];
+  await call("PUT", "/", { hash: set.hash, titles });
+  await call("POST", "/start", { hash: set.hash, size: 30 });
+  await call("POST", "/start", { hash: set.hash, size: 30, wide: false });
+  assert.deepEqual(got[0].titles, ["Accountant"]);
+  assert.ok(got[0].wide.includes("Audit Associate"));
+  assert.deepEqual(got[1].wide, []);
+});
+
 test("title list: after 10 new lists in a day the AI is not called again", async () => {
   const seed = { aa_title_sets: Array.from({ length: 10 }, (_, i) => ({ user_id: "u1", profile_hash: `hash${i}xxxx`, titles: [], source: "ai", updated_at: T0.toISOString() })) };
   const { call, seen } = await app({ seed });
-  await call("POST", "/", {});
-  assert.equal(seen[0].o.useAi, false);
+  const r = await call("POST", "/", {});
+  assert.ok(r.body.set.titles.length >= 5, "the catalogue list is there all the same");
+  await new Promise((done) => setTimeout(done, 20));
+  assert.equal(seen.length, 0);
 });
 
 test("search: queued, reused, answered, and reported as failed when nobody answers", async () => {

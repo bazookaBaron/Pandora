@@ -15,7 +15,7 @@ import { FIELD_BY_ID, RELATED, TOKEN_FIELDS, catalogRole, cleanRole, distinctive
 import { YEAR_BAND } from "./onboardingData.js";
 
 export const MAX_TITLES = 25;
-export const MIN_TITLES = 10;
+export const MIN_TITLES = 15;
 const HASH_VERSION = 2;
 const MODEL = "gemini-3.1-flash-lite";
 
@@ -249,6 +249,9 @@ export async function buildTitleSet(input, { ai = aiTitles, useAi = true, log = 
   return { titles: fallbackTitles(input), source: "catalog" };
 }
 
+/** Close titles the user did not tick: used only when the ticked ones run out, and never outside the country. */
+export const wideTitles = (titles) => (titles || []).filter((x) => x.kind === "close" && !x.on).map((x) => x.t).slice(0, MAX_TITLES);
+
 /** The list the user sends back after ticking, unticking, adding and removing -> { ok, titles } | { ok: false, message }. */
 export function confirmTitles(list, stored = []) {
   if (!Array.isArray(list)) return { ok: false, message: "Titles must be a list." };
@@ -259,7 +262,7 @@ export function confirmTitles(list, stored = []) {
     const c = cleanRole(item && item.t);
     if (!c.ok) return { ok: false, message: c.message };
     if (out.some((x) => x.t.toLowerCase() === c.value.toLowerCase())) continue;
-    out.push({ t: c.value, kind: kinds.get(c.value.toLowerCase()) || "same", on: !!(item && item.on) });
+    out.push({ t: c.value, kind: kinds.get(c.value.toLowerCase()) || (item.kind === "close" ? "close" : "same"), on: !!(item && item.on) });
   }
   if (!out.some((x) => x.on)) return { ok: false, message: "Tick at least one job title." };
   return { ok: true, titles: out };

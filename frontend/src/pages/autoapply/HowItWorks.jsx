@@ -17,7 +17,7 @@ export function TechOnlyBar() {
 
 const steps = (answersTo) => [
     { icon: Wallet, title: 'Add money to your wallet', text: `₹${applicationPricePaise() / 100} per application. You pay only when we submit.`, to: '/autoapply/buy', cta: 'Add money' },
-    { icon: Send, title: 'Start a batch', text: 'We find jobs that match you and apply. You can close the app.' },
+    { icon: Send, title: 'Start applying', text: 'We find jobs that match you and apply. You can close the app.' },
     { icon: Inbox, title: 'Check your inbox often', text: 'See the jobs we applied to and what companies reply.', to: '/autoapply/inbox', cta: 'Open inbox' },
     { icon: BellRing, title: 'Turn on notifications', text: 'Get an alert when a company sends a test, interview or offer.' },
     { icon: KeyRound, title: 'Log in to a company site', text: 'Use Job portal logins to open your profile there.', to: '/autoapply/account#sites', cta: 'See logins' },

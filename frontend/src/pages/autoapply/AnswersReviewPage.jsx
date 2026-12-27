@@ -68,12 +68,12 @@ export default function AnswersReviewPage() {
     return (
         <AALayout gate>
             <PageHeader section="autoapply" title="Your answers" subtitle="What we answered on your applications."
-                back={{ to: batchPath, label: 'Batch' }} />
+                back={{ to: batchPath, label: 'Run' }} />
             {q.isLoading ? <LoadingState label="Loading answers…" />
-                : q.isError ? <ErrorState err={q.error} onRetry={() => q.refetch()} title={q.error?.status === 404 ? 'Batch not found' : 'Could not load answers'} />
+                : q.isError ? <ErrorState err={q.error} onRetry={() => q.refetch()} title={q.error?.status === 404 ? 'Run not found' : 'Could not load answers'} />
                     : list.length === 0 ? (
-                        <EmptyState title="No answers yet" message="Questions show up here once we apply to jobs in this batch."
-                            action={<Link to={batchPath} className="aa-btn">Back to batch</Link>} />
+                        <EmptyState title="No answers yet" message="Questions show up here once we apply to jobs in this run."
+                            action={<Link to={batchPath} className="aa-btn">Back</Link>} />
                     ) : (
                         <>
                             <p className="aa-muted aa-gap" style={{ marginTop: 0 }}>Check our guesses first. Changes apply to your next applications.</p>

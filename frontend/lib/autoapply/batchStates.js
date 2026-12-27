@@ -43,10 +43,10 @@ const WHY = {
   no_new_matches_30d: "We found no new matching jobs for 30 days.",
   waiting_supply_30d: "We waited 30 days for new matching jobs and none came.",
   waiting_profile_72h: "We waited 3 days for you to finish your profile.",
-  batch_expired: "The batch reached its end date.",
-  batch_cancelled: "You stopped this batch.",
+  batch_expired: "This run reached its end date.",
+  batch_cancelled: "You stopped this run.",
   converted_to_wallet: "The unused credits were moved to your wallet.",
-  refund_blocked: "You stopped this batch.",
+  refund_blocked: "You stopped this run.",
 };
 
 export function closedReasonText(reason) {
@@ -87,15 +87,15 @@ export function cheapestRatePaise(batch) {
  */
 export async function restartBatch({ db, requiresActivePlan, getUserPlan, userId, batch, now = new Date() }) {
   if (!RESTARTABLE.includes(batch.status)) {
-    throw new AAError(409, "invalid_state", `Batch is '${batch.status}'; it can be restarted only from: ${RESTARTABLE.join(", ")}.`);
+    throw new AAError(409, "invalid_state", `This run is '${batch.status}'; it can be restarted only from: ${RESTARTABLE.join(", ")}.`);
   }
-  if (creditsLeft(batch) <= 0) throw new AAError(409, "nothing_left", "All applications of this batch are already used.");
+  if (creditsLeft(batch) <= 0) throw new AAError(409, "nothing_left", "All applications of this run are already used.");
   if (batch.rate_paise != null) {
     await assertActivePlan({ requiresActivePlan, getUserPlan }, userId);
     const need = cheapestRatePaise(batch);
     const { balance_paise: balance } = await getWallet(db, userId);
     if (balance < need) {
-      const e = new AAError(402, "insufficient_balance", `Add at least ₹${Math.ceil((need - balance) / 100)} to your wallet to restart this batch.`);
+      const e = new AAError(402, "insufficient_balance", `Add at least ₹${Math.ceil((need - balance) / 100)} to your wallet to restart this run.`);
       e.extra = { balance_paise: balance, needed_paise: need, shortfall_paise: need - balance };
       throw e;
     }
@@ -113,6 +113,6 @@ export async function restartBatch({ db, requiresActivePlan, getUserPlan, userId
   };
   const { data, error } = await db.from("aa_batches").update(patch).eq("id", batch.id).eq("user_id", userId).eq("status", batch.status).select("*");
   if (error) throw error;
-  if (!data || !data[0]) throw new AAError(409, "invalid_state", "Batch changed meanwhile; reload and retry.");
+  if (!data || !data[0]) throw new AAError(409, "invalid_state", "This run changed meanwhile; reload and retry.");
   return data[0];
 }

@@ -24,7 +24,7 @@ const FAQ = [
     ['Do you apply with my resume?', 'Yes. We fill each form with your resume and your saved answers.'],
     ['What if a form asks something new?', 'We answer from your profile, or with our best guess. Every answer is under Your answers, and you can change it.'],
     ['What does it cost?', `₹${applicationPricePaise() / 100} per application. You pay only when we submit. Nothing is taken for jobs we skip.`],
-    ['Can I stop a batch?', 'Yes. Pause or stop it any time. Money for applications we did not send stays in your wallet.'],
+    ['Can I stop it?', 'Yes. Pause or stop it any time. Money for applications we did not send stays in your wallet.'],
 ]
 
 // Live count from GET /supply (same broadening ladder as the buy page), the larger of the two pack kinds.
@@ -53,7 +53,7 @@ function SalesScreen({ me, guide }) {
     const saved = readSetupStep()
     const k = saved ? SETUP_ORDER.indexOf(saved) + 1 : 0
     const cta = data.onboarding_done
-        ? { label: 'Start a batch', to: '/autoapply/buy', id: 'start_batch' }
+        ? { label: 'Start applying', to: '/autoapply/buy', id: 'start_batch' }
         : k > 1
             ? { label: `Continue setup (step ${k} of ${SETUP_ORDER.length})`, to: `/autoapply/account?step=${saved}`, id: 'continue_setup' }
             : { label: CTA.getStarted, to: '/autoapply/account', id: 'get_started' }
@@ -90,8 +90,8 @@ function ActivePack({ b }) {
     const total = b.credits_total ?? b.pack_size ?? 0
     return (
         <li>
-            <Link to={`/autoapply/batches/${b.id}`} className="aa-batch-line" aria-label={`Batch, ${num(used)} of ${num(total)} applied. View`}>
-                <span className="aa-batch-name">Batch</span>
+            <Link to={`/autoapply/batches/${b.id}`} className="aa-batch-line" aria-label={`Run, ${num(used)} of ${num(total)} applied. View`}>
+                <span className="aa-batch-name">Run</span>
                 <span className="aa-batch-num">{num(used)}/{num(total)}</span>
                 <BatchStatusPill status={b.status} />
                 <ChevronRight size={16} aria-hidden="true" />
@@ -106,7 +106,7 @@ function HomeHero({ wallet, onAdd, config }) {
     const empty = bal != null && bal < (wallet.data?.min_start_paise ?? config?.wallet?.rate_paise?.product ?? AUTO_APPLY.wallet.rate_paise.product)
     const start = (
         <Link to="/autoapply/buy" className={`aa-home-btn${empty ? '' : ' is-main'}`} onClick={() => track(TRACK.CTA_CLICK, { id: 'start_batch', section: 'autoapply' })}>
-            Start batch
+            Start applying
         </Link>
     )
     const add = (
@@ -150,7 +150,7 @@ function RetriggerCard({ b }) {
     const q = new URLSearchParams({ size: String(r.size), days: String(r.window_days), from: b.id })
     return (
         <li className="aa-batch-line">
-            <Link to={`/autoapply/batches/${b.id}`} className="aa-batch-name" aria-label="View finished batch">Batch</Link>
+            <Link to={`/autoapply/batches/${b.id}`} className="aa-batch-name" aria-label="View finished run">Run</Link>
             <span className="aa-batch-num">{num(b.credits_used)}/{num(b.credits_total)}</span>
             <BatchStatusPill status={b.status} />
             <Link to={`/autoapply/buy?${q.toString()}`} className="aa-batch-again" aria-label={`Start again with the remaining ${num(r.remaining)}`}>Restart</Link>
@@ -160,7 +160,7 @@ function RetriggerCard({ b }) {
 
 function PastPacksSheet({ open, onClose, packs }) {
     return (
-        <Sheet open={open} onClose={onClose} title="Past batches">
+        <Sheet open={open} onClose={onClose} title="Past runs">
             {packs.length ? (
                 <ul className="sys-rows">
                     {packs.map((b) => (
@@ -170,7 +170,7 @@ function PastPacksSheet({ open, onClose, packs }) {
                         </li>
                     ))}
                 </ul>
-            ) : <p className="aa-muted">No finished batches yet.</p>}
+            ) : <p className="aa-muted">No finished runs yet.</p>}
         </Sheet>
     )
 }
@@ -194,7 +194,7 @@ function Dashboard({ batches, needCount, me, wallet, onAdd, guide }) {
     let banner = null
     if (waitingFunds) {
         const left = Math.max(0, (waitingFunds.credits_total ?? 0) - (waitingFunds.credits_used ?? 0))
-        banner = <StatusBanner tone="action" text={`Wallet empty. Add money to continue (${num(left)} application${left === 1 ? '' : 's'} left in this batch).`} action={{ label: 'Add money', onClick: onAdd }} />
+        banner = <StatusBanner tone="action" text={`Wallet empty. Add money to continue (${num(left)} application${left === 1 ? '' : 's'} left in this run).`} action={{ label: 'Add money', onClick: onAdd }} />
     } else if (needCount > 0) {
         banner = <StatusBanner tone="action" text={`${num(needCount)} question${needCount === 1 ? ' needs' : 's need'} your answer`} action={{ label: CTA.answerNow, to: '/autoapply/needs-you' }} />
     } else if (waitingProfile) {
@@ -207,7 +207,7 @@ function Dashboard({ batches, needCount, me, wallet, onAdd, guide }) {
                 <div className="aa-home-col">
                     {banner}
                     {(active.length > 0 || retrigger) && (
-                        <ul className="sys-rows aa-batch-lines" aria-label="Batches">
+                        <ul className="sys-rows aa-batch-lines" aria-label="Runs">
                             {active.map((b) => <ActivePack key={b.id} b={b} />)}
                             {retrigger && <RetriggerCard b={retrigger} />}
                         </ul>
@@ -226,7 +226,7 @@ function Dashboard({ batches, needCount, me, wallet, onAdd, guide }) {
                         <NotifyButton asRow />
                     </HomeGroup>
                     <HomeGroup id="aa-g-apps" title="Your applications">
-                        <li><Row leading={<History size={20} />} title="Past batches" meta={past.length ? num(past.length) : undefined} onClick={() => setPastOpen(true)} /></li>
+                        <li><Row leading={<History size={20} />} title="Past runs" meta={past.length ? num(past.length) : undefined} onClick={() => setPastOpen(true)} /></li>
                         {answersBatch && <li><Row leading={<ListChecks size={20} />} title="Your answers" sub="See or change what we filled in" to={`/autoapply/batches/${answersBatch.id}/answers`} /></li>}
                         <li><Row leading={<BarChart3 size={20} />} title={TERMS.results.one} to="/autoapply/account#stats" /></li>
                     </HomeGroup>
@@ -256,7 +256,7 @@ export default function AutoApplyLanding() {
     const answersBatch = batches.find((b) => !ACTIVE_BATCH.includes(b.status) && Number(b.credits_used) > 0)
     const active = batches.filter((b) => ACTIVE_BATCH.includes(b.status))
     const subtitle = bought
-        ? (active.length ? `${num(active.length)} ${active.length === 1 ? 'batch is' : 'batches are'} running` : 'No batch running right now')
+        ? (active.length ? `${num(active.length)} ${active.length === 1 ? 'run is' : 'runs are'} running` : 'Nothing running right now')
         : undefined
 
     const guide = <HowItWorks startOpen={!bought} answersTo={answersBatch ? `/autoapply/batches/${answersBatch.id}/answers` : null} linked={bought} />

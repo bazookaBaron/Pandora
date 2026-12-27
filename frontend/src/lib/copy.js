@@ -54,8 +54,8 @@ export const CTA = {
  */
 export const GLOSSARY = {
     pack: {
-        term: 'Pack',
-        short: 'A pack is a set of job applications, like 50 or 100. We find matching jobs and apply to them for you.',
+        term: 'Applications',
+        short: 'You choose how many applications you want, from 1 to 100. We find matching jobs and apply to them for you.',
     },
     answersNeeded: {
         term: 'Answers needed',

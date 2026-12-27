@@ -12,15 +12,17 @@ import './wallet.css'
 const FALLBACK = AUTO_APPLY.wallet
 
 /**
- * "Add money" sheet: presets + custom amount (min ₹300), one-time Razorpay checkout, then POST /wallet/topup/verify.
+ * "Add money" sheet: presets + custom amount (from the smallest top-up), one-time Razorpay checkout, then POST /wallet/topup/verify.
  * Money only enters the wallet after the server has checked the order is paid (and the webhook is the safety net).
- * `shortfallPaise` pre-selects the smallest preset that covers it.
+ * `shortfallPaise` puts the exact amount that is missing first, already selected.
  */
 export default function WalletTopUp({ open, onClose, wallet, shortfallPaise = 0, onDone }) {
     const { user } = useAuth()
     const cfg = { ...FALLBACK, ...(wallet ? { min_topup_paise: wallet.min_topup_paise, max_topup_paise: wallet.max_topup_paise, topup_presets_paise: wallet.presets_paise } : {}) }
-    const presets = cfg.topup_presets_paise || FALLBACK.topup_presets_paise
-    const suggested = presets.find((p) => p >= shortfallPaise) ?? presets[0]
+    const exact = shortfallPaise > 0 ? Math.min(cfg.max_topup_paise, Math.max(cfg.min_topup_paise, Math.ceil(shortfallPaise / 100) * 100)) : null
+    const base = cfg.topup_presets_paise || FALLBACK.topup_presets_paise
+    const presets = exact ? [exact, ...base.filter((p) => p > exact)].slice(0, 3) : base
+    const suggested = presets[0]
     const [picked, setPicked] = useState(null) // preset paise | 'custom'
     const [custom, setCustom] = useState('')
     const [stage, setStage] = useState('') // '' | 'order' | 'paying' | 'verifying'

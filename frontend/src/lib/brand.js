@@ -32,7 +32,7 @@ export const VLOOMBOX_FEATURES = [
     ['High-level design', 'System-design problems on a canvas, with an AI review of your design.'],
     ['Interview questions', 'Curated questions grouped by topic and difficulty.'],
     ['Résumé optimiser', 'AI tailoring and scoring of your résumé against a job description.'],
-    ['Auto Apply', 'We find matching jobs, fill in the forms and submit them. ₹25 per submitted application.'],
+    ['Auto Apply', 'We find matching jobs, fill in the forms and submit them. ₹30 per submitted application.'],
     ['Referral board', 'Request a referral for a target company, or give one when people target yours.'],
 ]
 

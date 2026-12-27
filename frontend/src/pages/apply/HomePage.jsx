@@ -83,13 +83,13 @@ function ActiveHome({ main, others, running, row }) {
                             {q.data ? <Meter {...n} /> : q.isError ? <Failed err={q.error} onRetry={q.refetch} /> : <Skeleton rows={2} h={24} />}
                         </div>
                         <div className="vr-card-f">
-                            {!running && <Btn auto to={startPath}>Start another batch</Btn>}
-                            <Btn auto line to={`/apply/batch/${b.id}`}>Batch details</Btn>
+                            {!running && <Btn auto to={startPath}>Apply to more jobs</Btn>}
+                            <Btn auto line to={`/apply/batch/${b.id}`}>Details</Btn>
                         </div>
                     </section>
                     {!wide && need}
                     <Card flush title="Latest" action={<Link className="vr-link" to="/apply/applications">See all</Link>}>
-                        {latest.length ? <TaskRows tasks={latest} /> : <div className="vr-card-b"><p className="vr-sub">{running ? 'The first applications appear here when they start.' : 'No applications in this batch.'}</p></div>}
+                        {latest.length ? <TaskRows tasks={latest} /> : <div className="vr-card-b"><p className="vr-sub">{running ? 'The first applications appear here when they start.' : 'No applications here.'}</p></div>}
                     </Card>
                     {others.length > 0 && (
                         <Card flush title="Also running">
@@ -129,7 +129,7 @@ function NewHome({ row }) {
     const known = jobs.total !== null
     const title = jobs.loading ? 'Looking for your jobs' : !known ? 'Your profile is saved' : jobs.total === 0 ? 'No matching jobs right now'
         : `${jobs.atLeast ? 'At least ' : ''}${num(jobs.total)} ${jobs.total === 1 ? 'job matches' : 'jobs match'} you today`
-    const place = `In ${row.cities?.length ? row.cities.join(', ') : COUNTRY[row.country]}${row.remote ? ' or remote' : ''}.`
+    const place = `Your roles and close titles, in all of ${COUNTRY[row.country] || 'your country'}.${row.cities?.length ? ` ${row.cities.join(', ')} first.` : ''}`
     const done = (hasCv ? 1 : 0) + (ready ? 1 : 0)
     return (
         <Page>
@@ -143,7 +143,7 @@ function NewHome({ row }) {
                         <Btn to={startPath}>{ready || !me.data ? 'Start applying' : 'Set up Auto Apply'}</Btn>
                         <p className="vr-small">{paise ? `${sameRate(src) ? '' : 'Up to '}${rupees(paise)} per application, charged` : 'You pay'} only after we submit it.</p>
                     </Card>
-                    <Card flush title="Before your first batch" action={me.data && <span className="vr-count">{done} of 2 done</span>}>
+                    <Card flush title="Before you start" action={me.data && <span className="vr-count">{done} of 2 done</span>}>
                         {me.isError && !me.data ? <Failed err={me.error} onRetry={me.refetch} /> : !me.data ? <div className="vr-card-b"><Skeleton rows={2} /></div> : (
                             <ul className="vr-list">
                                 <Todo done={hasCv} icon={FileText} title={hasCv ? 'Resume added' : 'Add your resume'} sub={hasCv ? 'We fill the forms from it' : 'PDF or DOCX, up to 5 MB'} to="/apply/me#resume" />

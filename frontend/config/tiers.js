@@ -132,7 +132,7 @@ export function deserializeLimit(value) {
 export const AUTO_APPLY = {
     plans: ['pro', 'max'],                // plans that may start a batch while AUTO_APPLY_REQUIRES_PLAN is on (default); off = every account
     monthly_cap: 1000,                    // applications per account per IST calendar month (purchase + claim checks)
-    daily_cap: 60,                        // applied per user per IST day
+    daily_cap: 100,                       // applied per user per IST day
     per_company_7d: 3,                    // applied per user per company_key in rolling 7 days
     window_days_max: 30, window_days_default: 30,   // job posting age the user may choose (1..30)
     credit_validity_days: 90,
@@ -141,11 +141,11 @@ export const AUTO_APPLY = {
     // Wallet (replaces packs, sql/55): users top up, a batch holds size x product rate at start and each SUBMITTED
     // application captures the rate of its job's company kind; the unused hold returns to the wallet at the end.
     wallet: {
-        batch_sizes: [25, 50, 100],
-        rate_paise: { product: 2500, service: 2500 },     // ₹25 flat per submitted application, GST inclusive. Running batches keep the rate stored on them
-        min_topup_paise: 30000,                           // 300 rupees
+        min_size: 1, max_size: 100,                       // applications per start, any number (slider); sql/76 checks the same range
+        rate_paise: { product: 3000, service: 3000 },     // ₹30 flat per submitted application, GST inclusive. Running batches keep the rate stored on them
+        min_topup_paise: 50000,                           // 500 rupees
         max_topup_paise: 5000000,                         // 50,000 rupees
-        topup_presets_paise: [62500, 125000, 250000],     // 25 / 50 / 100 applications
+        topup_presets_paise: [50000, 100000, 300000],     // the minimum, about 33, and 100 applications
         batch_valid_days: 30,                             // a wallet batch closes (unused money returns) after this
         idle_close_hours: 48,                             // waiting_supply with no new matches this long -> finished_partial (not for batches with their own titles, see idleCloseHours)
     },

@@ -23,9 +23,9 @@ const shortDate = (iso) => {
     return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })
 }
 const CONFIRM_COPY = {
-    pause: ['Pause this batch? Nothing new is sent until you resume. Unused applications stay saved.', 'Pause', 'neutral'],
-    resume: ['Resume applying for this batch?', 'Resume', 'neutral'],
-    cancel: ['Stop this batch for good? Applications already sent stay charged; nothing else is.', 'Stop batch', 'danger'],
+    pause: ['Pause this run? Nothing new is sent until you resume. Unused applications stay saved.', 'Pause', 'neutral'],
+    resume: ['Resume applying?', 'Resume', 'neutral'],
+    cancel: ['Stop this run for good? Applications already sent stay charged; nothing else is.', 'Stop run', 'danger'],
 }
 
 function Controls({ batch }) {
@@ -65,7 +65,7 @@ function Controls({ batch }) {
                 <div className="aa-row">
                     {can.pause && <button type="button" className="aa-btn" disabled={action.isPending} onClick={() => setPending('pause')}>Pause</button>}
                     {can.resume && <button type="button" className="aa-btn is-primary" disabled={action.isPending} onClick={() => setPending('resume')}>Resume</button>}
-                    {can.cancel && <button type="button" className="aa-btn" disabled={action.isPending} onClick={() => setPending('cancel')}>Stop batch</button>}
+                    {can.cancel && <button type="button" className="aa-btn" disabled={action.isPending} onClick={() => setPending('cancel')}>Stop run</button>}
                 </div>
             )}
             {err && <ErrorState compact message={errorText(err)} />}
@@ -158,7 +158,7 @@ function TaskSheet({ task, batchId, onClose }) {
 
 function ManageSheet({ open, onClose, batch, live }) {
     return (
-        <Sheet open={open} onClose={onClose} title="Manage batch">
+        <Sheet open={open} onClose={onClose} title="Manage this run">
             <div className="aa-stack" style={{ gap: 18 }}>
                 <dl className="aa-dl">
                     {batch.purchased_at && <div><dt>{batch.rate_paise != null ? 'Started' : 'Bought'}</dt><dd>{shortDate(batch.purchased_at)}</dd></div>}
@@ -196,12 +196,12 @@ export default function BatchDetailPage() {
     let banner = null
     if (batch) {
         if (params.get('new')) {
-            banner = <StatusBanner tone="ok" text={batch.status === 'waiting_profile' ? 'Batch started. Finish your profile to begin.' : 'Batch started. We are finding jobs now.'} />
+            banner = <StatusBanner tone="ok" text={batch.status === 'waiting_profile' ? 'Started. Finish your profile to begin.' : 'Started. We are finding jobs now.'} />
         } else if (needTasks.length) {
             banner = <StatusBanner tone="action" text={`${num(needTasks.length)} job${needTasks.length === 1 ? ' needs' : 's need'} your answer`} action={{ label: CTA.answerNow, to: '/autoapply/needs-you' }} />
         } else if (batch.status === 'waiting_funds') {
             const left = Math.max(0, (batch.credits_total ?? 0) - (batch.credits_used ?? 0))
-            banner = <StatusBanner tone="action" text={`Wallet empty. Add money to continue (${num(left)} application${left === 1 ? '' : 's'} left in this batch).`} action={{ label: 'Add money', onClick: () => setTopup(true) }} />
+            banner = <StatusBanner tone="action" text={`Wallet empty. Add money to continue (${num(left)} application${left === 1 ? '' : 's'} left in this run).`} action={{ label: 'Add money', onClick: () => setTopup(true) }} />
         } else if (batch.status === 'finished_partial' && q.data?.retrigger) {
             const r = q.data.retrigger
             const qs = new URLSearchParams({ size: String(r.size), days: String(r.window_days), from: batch.id })
@@ -212,7 +212,7 @@ export default function BatchDetailPage() {
             // older batches only: the scheduler moves them to applying on its next pass
             banner = <StatusBanner tone="info" text="Jobs picked. Applying starts in a few minutes." />
         } else if (ANSWERS_READY.includes(batch.status) && batch.credits_used > 0) {
-            banner = <StatusBanner tone="ok" text="Batch done. Check the answers we used." action={{ label: 'Your answers', to: `/autoapply/batches/${batch.id}/answers` }} />
+            banner = <StatusBanner tone="ok" text="All done. Check the answers we used." action={{ label: 'Your answers', to: `/autoapply/batches/${batch.id}/answers` }} />
         } else if (batch.status === 'waiting_supply') {
             banner = <StatusBanner tone="info" text="Waiting for new matching jobs" />
         }
@@ -263,14 +263,14 @@ export default function BatchDetailPage() {
                     </section>
 
                     <div className="aa-tabsbar">
-                        <SmallTabs idPrefix="pack" label="Batch jobs" section="autoapply" value={curTab} onChange={setTab}
+                        <SmallTabs idPrefix="pack" label="Jobs" section="autoapply" value={curTab} onChange={setTab}
                             items={[
                                 { value: 'applied', label: TERMS.applied.one, count: appliedTasks.length },
                                 { value: 'answers', label: TERMS.answersNeeded.one, count: needTasks.length },
                                 { value: 'skipped', label: TERMS.skipped.one, count: skippedCount },
                             ]} />
                         <HelpChip term="skipped" />
-                        <button type="button" className="aa-icon-only" onClick={() => setManage(true)} aria-label="Manage batch">
+                        <button type="button" className="aa-icon-only" onClick={() => setManage(true)} aria-label="Manage this run">
                             <Settings2 size={20} aria-hidden="true" />
                         </button>
                     </div>

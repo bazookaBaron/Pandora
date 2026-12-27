@@ -8,7 +8,8 @@ import { HelpChip, PageHeader, Row, Sheet, StatusBanner } from '../../components
 import { track, TRACK } from '../../lib/track'
 import { useAutoApplyMe, useStartBatch, useSupply, useWallet } from '../../lib/useAutoApply'
 import { AUTO_APPLY, TIERS } from '../../../config/tiers.js'
-import { AALayout, BATCH_SIZES, PRICE_LINE, fmtDate, matchShown, rupees, setupLinkFor } from './ui'
+import { AALayout, PRICE_LINE, fmtDate, matchShown, rupees, setupLinkFor } from './ui'
+import AmountSlider from '../../components/shared/AmountSlider'
 import WalletTopUp from './WalletTopUp'
 import './buy.css'
 import './wallet.css'
@@ -38,7 +39,7 @@ function widenedLine(d) {
 function MatchesSheet({ open, onClose, supply, size, loading, failed }) {
     const d = supply
     return (
-        <Sheet open={open} onClose={onClose} title="Matching jobs" description={d ? `${matchShown(d.count, size)} jobs fit your setup right now.` : undefined}>
+        <Sheet open={open} onClose={onClose} title="Matching jobs" description={d ? `${matchShown(d.count, AUTO_APPLY.wallet.max_size)} jobs fit your setup right now.` : undefined}>
             {d && Array.isArray(d.sample) && d.sample.length > 0 ? (
                 <ul className="sys-rows buy-matches">
                     {d.sample.map((j, i) => (
@@ -47,12 +48,12 @@ function MatchesSheet({ open, onClose, supply, size, loading, failed }) {
                 </ul>
             ) : <p className="aa-muted">{loading ? 'Finding matching jobs…' : failed ? 'Could not load matching jobs. Try again in a moment.' : 'No matching jobs yet.'}</p>}
             {widenedLine(d) && <p className="aa-muted" style={{ marginTop: 12 }}>{widenedLine(d)}</p>}
-            <p className="aa-muted" style={{ marginTop: 8 }}>We keep applying to matching jobs until the batch is done or no new matches turn up.</p>
+            <p className="aa-muted" style={{ marginTop: 8 }}>We keep applying to matching jobs until all your applications are sent or no new matches turn up.</p>
         </Sheet>
     )
 }
 
-/** Start a batch from the wallet: size 25 / 50 / 100, matching your profile. No up-front charge. */
+/** Start a batch from the wallet: 1 to 100 applications, matching your profile. No up-front charge. */
 export default function BuyPage() {
     const me = useAutoApplyMe()
     const wallet = useWallet()
@@ -63,11 +64,12 @@ export default function BuyPage() {
     const [sheet, setSheet] = useState(null) // 'matches'
 
     const config = me.data?.config || {}
-    const sizes = config.wallet?.batch_sizes || BATCH_SIZES
+    const minSize = config.wallet?.min_size || AUTO_APPLY.wallet.min_size
+    const maxSize = config.wallet?.max_size || AUTO_APPLY.wallet.max_size
     // "Start again with remaining" pre-fills size and window (?size=&days=)
     const qSize = Number(params.get('size'))
     const qDays = Number(params.get('days'))
-    const [size, setSize] = useState(BATCH_SIZES.includes(qSize) ? qSize : 50)
+    const [size, setSize] = useState(Number.isInteger(qSize) && qSize >= 1 && qSize <= AUTO_APPLY.wallet.max_size ? qSize : 25)
     const [windowDays, setWindowDays] = useState(Number.isInteger(qDays) && qDays >= 1 && qDays <= 30 ? qDays : null)
     const [note, setNote] = useState(null)
     const qc = useQueryClient()
@@ -100,8 +102,8 @@ export default function BuyPage() {
     const debouncedWd = useDebounced(wd, 350)
 
     const supplyWd = me.data && windowDays !== null && debouncedWd === wd ? debouncedWd : 0
-    const supplyService = useSupply('service', supplyWd, size)
-    const supplyProduct = useSupply('product', supplyWd, size)
+    const supplyService = useSupply('service', supplyWd, maxSize) // one count for every slider position
+    const supplyProduct = useSupply('product', supplyWd, maxSize)
     const supplyLoading = supplyService.isLoading || supplyProduct.isLoading
     const supplyData = supplyService.data || supplyProduct.data
         ? {
@@ -150,28 +152,22 @@ export default function BuyPage() {
     if (me.data && !onboarded) {
         banner = <StatusBanner tone="warn" text="Finish setup before you start" action={{ label: 'Finish setup', to: '/autoapply/account' }} />
     } else if (me.data && profileMissing.length > 0) {
-        banner = <StatusBanner tone="warn" text={`${profileMissing.length} profile item${profileMissing.length === 1 ? '' : 's'} left. The batch waits until done.`} action={{ label: 'Fix', to: setupLinkFor(profileMissing) }} />
+        banner = <StatusBanner tone="warn" text={`${profileMissing.length} profile item${profileMissing.length === 1 ? '' : 's'} left. We start when that is done.`} action={{ label: 'Fix', to: setupLinkFor(profileMissing) }} />
     }
 
     return (
         <AALayout>
-            <PageHeader section="autoapply" title="Start a batch" subtitle="We apply to jobs that match your profile." back={{ to: '/autoapply', label: 'Auto Apply' }}
+            <PageHeader section="autoapply" title="Start applying" subtitle="We apply to jobs that match your profile." back={{ to: '/autoapply', label: 'Auto Apply' }}
                 aside={<HelpChip term="pack" />} />
 
             {banner && <div className="aa-gap">{banner}</div>}
 
-            <div className="buy-size" role="radiogroup" aria-label="Batch size">
-                {sizes.map((s) => (
-                    <button key={s} type="button" role="radio" aria-checked={size === s} className="buy-size-opt" onClick={() => setSize(s)} disabled={busy}>
-                        {s} jobs
-                    </button>
-                ))}
-            </div>
+            <AmountSlider value={size} onChange={setSize} min={minSize} max={maxSize} disabled={busy} label="How many applications" />
 
-            <p className="wl-note" style={{ margin: '4px 0 12px' }}>
+            <p className="wl-note" style={{ margin: '10px 0 12px' }}>
                 {PRICE_LINE(config)}.{' '}
                 <span className={supplyData && supplyData.count < size ? 'buy-card-low' : 'buy-card-match'}>
-                    {supplyLoading && !supplyData ? 'Counting matching jobs…' : supplyData ? `${matchShown(supplyData.count, size)} matching jobs` : ''}
+                    {supplyLoading && !supplyData ? 'Counting matching jobs…' : supplyData ? `${matchShown(supplyData.count, maxSize)} matching jobs` : ''}
                 </span>
             </p>
 
@@ -205,7 +201,7 @@ export default function BuyPage() {
                     <button type="button" className="sys-tone-btn buy-bar-btn" onClick={() => setTopup(true)}>Add money</button>
                 ) : (
                     <button type="button" className="sys-tone-btn buy-bar-btn" onClick={begin} disabled={busy || !onboarded || balance == null} aria-busy={busy || undefined}>
-                        {busy ? 'Starting…' : `Start ${size} jobs`}
+                        {busy ? 'Starting…' : `Start ${size} application${size === 1 ? '' : 's'}`}
                     </button>
                 )}
             </div>

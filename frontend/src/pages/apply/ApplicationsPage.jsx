@@ -67,8 +67,8 @@ export default function ApplicationsPage() {
                 {rows.length ? byDay(rows, whenOf).map((g) => <Card flush key={g.day} title={g.day} action={<span className="vr-count">{g.list.length}</span>}><TaskRows tasks={g.list} /></Card>)
                     : term ? <Empty title="Nothing found">Try another company or job title.</Empty>
                         : f === 'needs' ? (!questions && <Empty title="Nothing needs you">When a job form asks something we do not know, it appears here.</Empty>)
-                            : <Empty title="No applications yet" action={!list.length && <Btn to="/apply/new">Start applying</Btn>}>{list.length ? 'Your batch is still looking for jobs.' : 'Every job we apply to appears here.'}</Empty>}
-                {f === 'all' && list.length > RECENT && <p className="vr-small">From your last {RECENT} batches. <Link to="/autoapply">Older batches</Link></p>}
+                            : <Empty title="No applications yet" action={!list.length && <Btn to="/apply/new">Start applying</Btn>}>{list.length ? 'Your run is still looking for jobs.' : 'Every job we apply to appears here.'}</Empty>}
+                {f === 'all' && list.length > RECENT && <p className="vr-small">From your last {RECENT} runs. <Link to="/autoapply">Older runs</Link></p>}
             </>
         )
     }

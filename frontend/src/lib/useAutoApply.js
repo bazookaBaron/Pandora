@@ -522,10 +522,10 @@ export function useSetMustCompanies({ meta: metaOverride } = {}) {
 const OPTIMISTIC_STATUS = { pause: 'paused', cancel: 'cancelled' }
 const ACTION_DONE = {
     approve: 'Approved. We start applying shortly.',
-    pause: 'Batch paused.',
-    resume: 'Batch resumed.',
-    cancel: 'Batch stopped. Unused money stays in your wallet.',
-    restart: 'Batch restarted. We are finding jobs again.',
+    pause: 'Paused.',
+    resume: 'Resumed.',
+    cancel: 'Stopped. Unused money stays in your wallet.',
+    restart: 'Restarted. We are finding jobs again.',
 }
 
 // action: 'approve' | 'pause' | 'resume' | 'cancel' | 'restart'

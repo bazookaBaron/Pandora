@@ -1,4 +1,4 @@
-import { useMatches, useIndexSearch } from '../../lib/allRoles'
+import { useMatches, useIndexSearch, useTitleSet } from '../../lib/allRoles'
 import { useAutoApplyMe, useWallet } from '../../lib/useAutoApply'
 
 /** Highest price of one application, in paise, from the server's config. null while unknown. */
@@ -45,12 +45,15 @@ export function useReady() {
 }
 
 /**
- * Jobs for these roles: the live index search (with sample jobs), or the daily counts per role when it does not answer.
+ * Jobs for these roles and the names close to them, in the whole country (what a run searches): the live index search
+ * (with sample jobs), or the daily counts per role when it does not answer.
  * total === null: we do not know, and the page says nothing about a number.
  */
 export function useJobCount(row) {
     const roles = row?.roles || []
-    const live = useIndexSearch(roles, { enabled: roles.length > 0 })
+    const set = useTitleSet({ enabled: roles.length > 0 })
+    const names = set.data?.set?.titles?.map((t) => t.t) || roles
+    const live = useIndexSearch(names, { wide: true, enabled: roles.length > 0 && !set.isPending })
     const daily = useMatches({ enabled: roles.length > 0 })
     if (live.data) return { loading: false, exact: true, total: live.data.total, byRole: roles.map((r) => ({ role: r, n: live.data.by_title?.[r] ?? null })), sample: live.data.sample || [], refetch: live.refetch }
     const settled = !roles.length || (live.isError && !daily.isLoading)

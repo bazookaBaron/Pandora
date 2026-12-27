@@ -301,7 +301,7 @@ const FAQ_ITEMS = [
     },
     {
         q: 'What does Auto Apply cost?',
-        a: 'Auto Apply costs ₹25 per application, GST included, from your wallet. You pay only when we submit. It is not included in Pro or Max.',
+        a: 'Auto Apply costs ₹30 per application, GST included, from your wallet. You pay only when we submit. It is not included in Pro or Max.',
     },
     {
         q: 'How do I get a refund?',

@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { START, firstRun, guardStep, openStep, resumePath } from '../src/pages/welcome/flow.js'
 import { canAdd, searchFields, searchRoles } from '../src/lib/roleSearch.js'
-import { activeTab, batchCost, hasOwnChrome, homeFor, sizeOf } from '../src/pages/apply/paths.js'
+import { activeTab, batchCost, hasOwnChrome, homeFor, mergeTitles, reachTitles, sizeOf } from '../src/pages/apply/paths.js'
 import { SETUP_GROUPS, firstOpenGroup, mustAnswer, questionsOf, startAnswers, unasked, withAnswer } from '../src/pages/apply/setupGroups.js'
 import { SCHEMA_BY_KEY, isRequired, validateSetupAnswers } from '../lib/autoapply/setupOptions.js'
 
@@ -84,7 +84,21 @@ test('batch cost and size', () => {
     assert.deepEqual(batchCost({ size: 25, ratePaise: 2500, balancePaise: 100000 }), { cost: 62500, add: 0, canStart: true })
     assert.equal(batchCost({ size: 25, ratePaise: 2500, balancePaise: 0 }).canStart, false)
     assert.equal(sizeOf('50'), 50)
-    assert.equal(sizeOf('7'), 25)
+    assert.equal(sizeOf('7'), 7)
+    for (const v of ['0', '101', '2.5', 'x', null]) assert.equal(sizeOf(v), 25, String(v))
+    // never less than the smallest top-up, and nothing when the wallet covers it
+    assert.equal(batchCost({ size: 1, ratePaise: 3000, balancePaise: 0, minTopupPaise: 50000 }).add, 50000)
+    assert.equal(batchCost({ size: 50, ratePaise: 3000, balancePaise: 30000, minTopupPaise: 50000 }).add, 120000)
+    assert.equal(batchCost({ size: 10, ratePaise: 3000, balancePaise: 30000, minTopupPaise: 50000 }).add, 0)
+})
+
+test('a better title list adds names and never removes a row or a tick', () => {
+    const cur = [{ t: 'Accountant', kind: 'same', on: false }, { t: 'My Own', kind: 'same', on: true }]
+    const next = [{ t: 'accountant', kind: 'same', on: true }, { t: 'Audit Associate', kind: 'close', on: false }]
+    assert.deepEqual(mergeTitles(cur, next), [...cur, next[1]])
+    assert.equal(mergeTitles(cur, [next[0]]), cur, 'nothing new: same list, no re-render')
+    assert.equal(mergeTitles(cur, Array.from({ length: 40 }, (_, i) => ({ t: `T${i}`, kind: 'close', on: false }))).length, 25)
+    assert.deepEqual(reachTitles(mergeTitles(cur, next)), ['My Own', 'Audit Associate'])
 })
 
 test('setup asks every required question once and starts at the first open screen', () => {

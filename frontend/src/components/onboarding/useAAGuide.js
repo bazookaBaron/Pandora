@@ -24,7 +24,7 @@ export const GUIDE_STEPS = [
     { id: 'prefs', label: 'Preferences' },
     { id: 'email', label: 'Email' },
     { id: 'consent', label: 'Consent' },
-    { id: 'buy', label: 'Start a batch' },
+    { id: 'buy', label: 'Start applying' },
     { id: 'review', label: 'Review' },
     { id: 'track', label: 'Track' },
 ]
@@ -105,22 +105,22 @@ export function useAAGuide() {
                 cta: { to: '/autoapply/account?step=consent', label: 'Confirm' },
             },
             buy: {
-                title: 'Start a batch',
-                text: '₹25 per application. You pay only when we submit.',
-                cta: { to: '/autoapply/buy', label: 'Start a batch' },
+                title: 'Start applying',
+                text: '₹30 per application. You pay only when we submit.',
+                cta: { to: '/autoapply/buy', label: 'Start applying' },
             },
             review: inReview ? {
                 title: 'Jobs picked',
                 text: 'We start applying in a few minutes.',
-                cta: { to: `/autoapply/batches/${inReview.id}`, label: 'Open batch' },
+                cta: { to: `/autoapply/batches/${inReview.id}`, label: 'Open' },
             } : waitingProfile ? {
-                title: 'Your batch is waiting for your profile',
+                title: 'Your applications wait for your profile',
                 text: 'Finish the missing profile items and we build your shortlist right away.',
-                cta: { to: `/autoapply/batches/${waitingProfile.id}`, label: 'Open batch' },
+                cta: { to: `/autoapply/batches/${waitingProfile.id}`, label: 'Open' },
             } : {
                 title: 'We are building your shortlist',
                 text: 'We start applying as soon as jobs match.',
-                cta: { to: building ? `/autoapply/batches/${building.id}` : '/autoapply', label: 'Open batch' },
+                cta: { to: building ? `/autoapply/batches/${building.id}` : '/autoapply', label: 'Open' },
             },
             track: needCount > 0 ? {
                 title: 'Some applications need you',
@@ -128,8 +128,8 @@ export function useAAGuide() {
                 cta: { to: '/autoapply/needs-you', label: `Open Needs you (${needCount})` },
             } : {
                 title: 'Track your applications',
-                text: 'Follow progress in Batches; replies, assessments and interview invites land in your Inbox.',
-                cta: { to: '/autoapply', label: 'Open batches' },
+                text: 'Follow progress in Auto Apply; replies, assessments and interview invites land in your Inbox.',
+                cta: { to: '/autoapply', label: 'Open Auto Apply' },
             },
         }
 

@@ -291,7 +291,7 @@ export const QUESTIONS = [
   q("facts.graduation_year", "Graduation year", G_EDU, { type: "select", options: "GRAD_YEARS" }),
 
   q("facts.work_authorized_in", "Countries you can work in", G_AUTH, { type: "multiselect", options: WORK_AUTH, maxItems: 10, joiner: ",", gate: true, default: "IN", help: "Without a new visa." }),
-  sel("facts.visa_status", "Visa status", G_AUTH, VISA_STATUS, { default: "none", help: "For other countries." }),
+  sel("facts.visa_status", "Visa status", G_AUTH, VISA_STATUS, { default: "citizen", help: "For other countries." }),
   yn("facts.needs_sponsorship", "Need visa sponsorship?", G_AUTH, { gate: true, default: "no" }),
 
   sel("facts.how_did_you_hear", "How did you hear about the job?", G_FORM, HOW_HEARD, { default: "LinkedIn" }),

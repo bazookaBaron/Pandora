@@ -426,7 +426,7 @@ export function UpgradeCard({ plan }) {
 // ── mobile-first helpers (plan 4.3) ─────────────────────────────────
 /** "Batch · 50" (wallet batches span both company kinds); legacy packs keep "Service pack · 50" */
 export const packTitle = (b) => (b?.rate_paise != null || !b?.pack_kind
-    ? `Batch · ${num(b?.credits_total ?? b?.pack_size ?? 0)}`
+    ? `Run · ${num(b?.credits_total ?? b?.pack_size ?? 0)}`
     : `${PACK_KINDS[b?.pack_kind]?.short || b?.pack_kind || 'Auto Apply'} pack · ${num(b?.credits_total ?? b?.pack_size ?? 0)}`)
 
 /** "₹12" per application from a pack price in paise (legacy packs) */
@@ -458,8 +458,7 @@ export function writeSetupStep(id) {
 }
 
 // ── wallet (sql/55): one price line for everyone, no company-kind split on the start screens ────
-export const BATCH_SIZES = [25, 50, 100]
-/** "₹25" (or "₹20–₹25" if the two rates ever differ) from config.wallet.rate_paise */
+/** "₹30" (or "₹25–₹30" if the two rates ever differ) from config.wallet.rate_paise */
 export function rateRange(config) {
     const r = config?.wallet?.rate_paise
     if (!r) return null

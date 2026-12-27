@@ -391,7 +391,7 @@ export function createAutoApplyRouter(deps = {}) {
   const vaultKey = deps.vaultKey; // undefined -> AA_VAULT_KEY
   // Pack buying is retired (wallet, sql/55). Only tests of the old purchase / verify code pass legacyPacks: true.
   const legacyPacks = deps.legacyPacks === true;
-  const packsRetired = () => new AAError(410, "packs_retired", "Packs are no longer sold. Add money to your wallet and start a batch.");
+  const packsRetired = () => new AAError(410, "packs_retired", "Packs are no longer sold. Add money to your wallet and start applying.");
 
   const router = express.Router();
 
@@ -441,20 +441,20 @@ export function createAutoApplyRouter(deps = {}) {
   };
 
   const ownBatch = async (userId, id) => {
-    if (!UUID_RE.test(String(id))) throw notFound("Batch not found.");
+    if (!UUID_RE.test(String(id))) throw notFound("Run not found.");
     const { data, error } = await db.from("aa_batches").select("*").eq("id", id).eq("user_id", userId).maybeSingle();
     if (error) throw error;
-    if (!data) throw notFound("Batch not found.");
+    if (!data) throw notFound("Run not found.");
     return data;
   };
 
   const updateBatchIf = async (batch, allowed, patch) => {
     if (!allowed.includes(batch.status)) {
-      throw new AAError(409, "invalid_state", `Batch is '${batch.status}'; this action needs one of: ${allowed.join(", ")}.`);
+      throw new AAError(409, "invalid_state", `This run is '${batch.status}'; this action needs one of: ${allowed.join(", ")}.`);
     }
     const { data, error } = await db.from("aa_batches").update(patch).eq("id", batch.id).eq("status", batch.status).select("*");
     if (error) throw error;
-    if (!data || !data[0]) throw new AAError(409, "invalid_state", "Batch changed meanwhile; reload and retry.");
+    if (!data || !data[0]) throw new AAError(409, "invalid_state", "This run changed meanwhile; reload and retry.");
     return data[0];
   };
 
@@ -805,7 +805,7 @@ export function createAutoApplyRouter(deps = {}) {
   );
 
   // GET /supply: the jobs the scheduler would shortlist for this user right now (same hard gates as
-  // saas/matching.py, ported in lib/autoapply/supplyMatch.js). When fewer than the pack size (?pack=50|100, default
+  // saas/matching.py, ported in lib/autoapply/supplyMatch.js). When fewer than the pack size (?pack=1..100, default
   // 50) match, it walks the scheduler's broadening ladder (scheduler.broaden_plan: 60 / 90 days, + Pan India +
   // Remote; never another role) and stops at the first step that reaches the pack size, or after the last step. The
   // scheduler applies the same ladder after purchase, so the count is what the pack really draws from.
@@ -816,10 +816,8 @@ export function createAutoApplyRouter(deps = {}) {
       if (!["service", "product"].includes(kind)) throw bad("kind must be 'service' or 'product'.");
       const wd = req.query.window_days === undefined ? AUTO_APPLY.window_days_default : Number(req.query.window_days);
       if (!Number.isInteger(wd) || wd < 1 || wd > AUTO_APPLY.window_days_max) throw bad(`window_days must be 1..${AUTO_APPLY.window_days_max}.`);
-      // wallet batch sizes (25 / 50 / 100) plus the retired pack sizes, so every size the Start page offers counts
-      const sizes = [...new Set([...((AUTO_APPLY.wallet && AUTO_APPLY.wallet.batch_sizes) || []), ...Object.keys(AUTO_APPLY.packs[kind] || {}).map(Number)])];
-      const pack = req.query.pack === undefined ? (sizes.includes(50) ? 50 : Math.min(...sizes)) : Number(req.query.pack);
-      if (!sizes.includes(pack)) throw bad(`pack must be one of ${sizes.join(", ")}.`);
+      const pack = req.query.pack === undefined ? 50 : Number(req.query.pack);
+      if (!Number.isInteger(pack) || pack < 1 || pack > AUTO_APPLY.wallet.max_size) throw bad(`pack must be 1..${AUTO_APPLY.wallet.max_size}.`);
       const [prof0, answers, profileCountry] = await Promise.all([getProfile(req.user.id), getAnswers(req.user.id), getProfileCountry(req.user.id)]);
       const prof = prof0 ? { ...prof0, profile_country: profileCountry } : { profile_country: profileCountry };
       // only jobs of the user's apply country (US / IN / EU), as the scheduler reads them
@@ -1151,16 +1149,16 @@ export function createAutoApplyRouter(deps = {}) {
     writeLimiter,
     wrap("admin/refund", async (req, res) => {
       if (!isAdminUser(req.user, getEnv)) throw new AAError(403, "forbidden", "Admins only.");
-      if (!UUID_RE.test(String(req.params.id))) throw notFound("Batch not found.");
+      if (!UUID_RE.test(String(req.params.id))) throw notFound("Run not found.");
       const reason = typeof (req.body && req.body.reason) === "string" ? req.body.reason.replace(/\s+/g, " ").trim() : "";
       if (reason.length < 5 || reason.length > 300) throw bad("reason (5-300 characters) is required: why is this refunded?");
       if (!(req.body && req.body.confirm === true)) throw bad("Send confirm: true to queue the refund.");
       const { data: batch, error } = await db.from("aa_batches").select("*").eq("id", req.params.id).maybeSingle();
       if (error) throw error;
-      if (!batch) throw notFound("Batch not found.");
+      if (!batch) throw notFound("Run not found.");
       if (["refund_due", "refunding", "refunded"].includes(batch.status)) return res.json({ batch, already: true });
-      if (batch.rate_paise != null) throw new AAError(409, "wallet_batch", "Wallet batches are not refunded to the card: unused money returns to the wallet automatically.");
-      if (!batch.purchased_at) throw new AAError(409, "invalid_state", "This batch was never paid; there is nothing to refund.");
+      if (batch.rate_paise != null) throw new AAError(409, "wallet_batch", "Wallet runs are not refunded to the card: unused money returns to the wallet automatically.");
+      if (!batch.purchased_at) throw new AAError(409, "invalid_state", "This run was never paid; there is nothing to refund.");
       const { error: tErr } = await db
         .from("aa_tasks")
         .update({ status: "cancelled", reason_code: "batch_refunded" })
@@ -1184,7 +1182,7 @@ export function createAutoApplyRouter(deps = {}) {
         .eq("status", batch.status)
         .select("*");
       if (uErr) throw uErr;
-      if (!won || !won[0]) throw new AAError(409, "invalid_state", "Batch changed meanwhile; reload and retry.");
+      if (!won || !won[0]) throw new AAError(409, "invalid_state", "This run changed meanwhile; reload and retry.");
       console.warn(`[autoapply] admin ${req.user.id} queued a refund for batch ${batch.id}: ${reason}`);
       res.json({ batch: won[0] });
     }),
@@ -1262,7 +1260,7 @@ export function createAutoApplyRouter(deps = {}) {
     writeLimiter,
     wrap("task/remove", async (req, res) => {
       const batch = await ownBatch(req.user.id, req.params.id);
-      if (batch.status !== "review") throw new AAError(409, "invalid_state", "Jobs can only be removed while the batch is in review.");
+      if (batch.status !== "review") throw new AAError(409, "invalid_state", "Jobs can only be removed while this run is in review.");
       if (!UUID_RE.test(String(req.params.taskId))) throw notFound("Task not found.");
       const { data, error } = await db
         .from("aa_tasks")

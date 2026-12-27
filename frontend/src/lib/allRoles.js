@@ -92,7 +92,12 @@ export function useSaveFieldQuestions() {
 }
 
 // ── titles ─────────────────────────────────────────────────────────
-export const useTitleSet = (opts) => useSignedIn(arKeys.titles, () => call('/api/titles', { method: 'POST', timeout: 60_000 }), { staleTime: 5 * 60_000, retry: 0, ...opts })
+export const useTitleSet = (opts) => useSignedIn(arKeys.titles, () => call('/api/titles', { method: 'POST', timeout: 60_000 }), {
+    staleTime: 5 * 60_000, retry: 0,
+    // the first answer is instant; a better list may still be on its way
+    refetchInterval: (q) => (q.state.data?.pending && q.state.dataUpdateCount < 30 ? 2000 : false),
+    ...opts,
+})
 
 export function useConfirmTitles() {
     const qc = useQueryClient()
@@ -100,7 +105,11 @@ export function useConfirmTitles() {
     return useMutation({
         mutationFn: (body) => call('/api/titles', { method: 'PUT', json: body }),
         meta: INLINE,
-        onSuccess: (d) => qc.setQueryData([...arKeys.titles, user?.id], (old) => ({ ...(old || {}), set: d.set })),
+        onSuccess: async (d) => {
+            const key = [...arKeys.titles, user?.id]
+            await qc.cancelQueries({ queryKey: key })       // an older poll must not bring the unconfirmed list back
+            qc.setQueryData(key, (old) => ({ ...(old || {}), set: d.set, pending: false }))
+        },
     })
 }
 
@@ -109,13 +118,16 @@ const wait = (ms, signal) => new Promise((resolve, reject) => {
     signal?.addEventListener('abort', () => { clearTimeout(t); reject(new DOMException('Aborted', 'AbortError')) }, { once: true })
 })
 
-/** Ask the job index how many jobs match these titles; resolves once it answered. { status, total, by_title, sample } */
-export function useIndexSearch(titles, { remote, enabled = true } = {}) {
+/**
+ * Ask the job index how many jobs match these titles; resolves once it answered. { status, total, by_title, sample }
+ * wide: the whole country, not only the user's cities (a run goes there too when the cities run out).
+ */
+export function useIndexSearch(titles, { wide = false, enabled = true } = {}) {
     const list = [...new Set(titles || [])].sort()
-    return useSignedIn([...arKeys.search, list.join('|'), remote ?? null], async ({ signal }) => {
-        let s = await call('/api/titles/search', { json: { titles: list, ...(remote === undefined ? {} : { remote }) }, signal })
+    return useSignedIn([...arKeys.search, list.join('|'), wide], async ({ signal }) => {
+        let s = await call('/api/titles/search', { json: { titles: list, ...(wide ? { wide: true } : {}) }, signal })
         for (let i = 0; s.status === 'queued' && i < 50; i++) {
-            await wait(i < 5 ? 800 : 1500, signal)
+            await wait(i < 6 ? 500 : 1500, signal)
             s = await call(`/api/titles/search/${s.id}`, { signal })
         }
         if (s.status !== 'done') throw new Error('We could not count the jobs just now.')
