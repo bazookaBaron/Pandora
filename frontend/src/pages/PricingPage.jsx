@@ -10,6 +10,9 @@ import { ErrorState } from '../components/shared/states'
 import { PageContainer } from '../components/shared/Layout'
 import { track, EVENTS } from '../lib/analytics'
 import { track as trackUi, TRACK } from '../lib/track'
+import { authPathFor } from '../lib/returnTo'
+import { isStopped } from '../lib/billing'
+import { useToast } from '../components/shared/Toaster'
 import { startCheckout as startRazorpayCheckoutFlow } from '../lib/razorpay'
 import { apiFetch } from '../lib/apiClient'
 import { AUTOAPPLY_ENABLED } from '../lib/sections'
@@ -35,7 +38,7 @@ const FAQ = [
     ['What if a payment fails?', 'You keep access for 3 days while we retry. If it still fails, you return to Free. Nothing else is charged.'],
     ['Can I switch between Pro and Max?', 'Yes. The switch takes effect at your next renewal, on the same billing period.'],
     ['Does Auto Apply come with a plan?', `No. Auto Apply is separate: ${rupees(applicationPricePaise())} per application, from your wallet. You pay only when we submit.`],
-    ['Is there a free plan?', 'Yes. Free gives you some of every feature, forever.'],
+    ['Is there a free plan?', 'Yes. Free lets you browse everything and practise some questions, forever. Resume checks, referrals and system design practice need a paid plan.'],
 ]
 const PAYMENT_FAQ = {
     INR: ['Which payment methods work?', 'Indian cards, UPI and net banking, through Razorpay.'],
@@ -153,11 +156,15 @@ function PlanSection({ id, billing, currency, ready, isCurrent, status, onSubscr
 
 // ── Current plan panel: renewal date, status, manage / cancel ────────
 function CurrentPlanPanel({ sub, onManage }) {
-    const name = cap(sub.plan)
+    const stopped = isStopped(sub)
+    const name = cap(stopped ? sub.paid_plan || 'old' : sub.plan)
     const end = fmtDate(sub.current_period_end)
     let status
     let line
-    if (sub.status === 'past_due') {
+    if (stopped) {
+        status = <Pill tone="attention" soft>Payment failed</Pill>
+        line = 'Your payment did not go through, so you are on Free now. The payment company may still try to charge you. Cancel to stop that.'
+    } else if (sub.status === 'past_due') {
         status = <Pill tone="attention" soft>Payment failed</Pill>
         line = `Your last payment did not go through. Access continues until ${fmtDate(sub.grace_until) || end}, then you move to Free unless a retry succeeds.`
     } else if (sub.cancel_at_period_end) {
@@ -184,7 +191,7 @@ function CurrentPlanPanel({ sub, onManage }) {
                 <p className="pt-current-line">{line}</p>
             </div>
             {sub.can_cancel && (
-                <button type="button" className="pt-link" onClick={onManage}>Manage plan / Cancel</button>
+                <button type="button" className="pt-link" onClick={onManage}>{stopped ? 'Cancel subscription' : 'Manage plan / Cancel'}</button>
             )}
         </section>
     )
@@ -217,6 +224,8 @@ function AutoApplySection() {
 
 export default function PricingPage() {
     const { plan: currentPlan, subscription: sub, refetch, isLoading: entLoading } = useEntitlements()
+    const stopped = isStopped(sub)
+    const toast = useToast()
     const { currency, ready: currencyReady } = useGeoCurrency()
     const { user } = useAuth()
     const navigate = useNavigate()
@@ -249,7 +258,7 @@ export default function PricingPage() {
     })), [currency])
 
     async function subscribe(plan) {
-        if (!user) { navigate('/auth'); return }
+        if (!user) { navigate(authPathFor(window.location)); return }
         setNote('')
         setPending(plan)
         track(EVENTS.CHECKOUT_STARTED, { plan, billing })
@@ -264,7 +273,7 @@ export default function PricingPage() {
             } else if (err?.code === 'unconfigured') {
                 setNote('Subscriptions are not available yet. Please check back soon.')
             } else if (err?.code === 'already') {
-                setNote('You already have a plan or a payment in progress. Reload the page to see it.')
+                setNote(err.message)
                 refetch()
             } else {
                 setNote(err?.message || 'Could not complete the payment.')
@@ -281,6 +290,8 @@ export default function PricingPage() {
             await apiFetch('/api/subscriptions/cancel', { method: 'POST', json: {} })
             await refetch()
             setSheet(null)
+            // a stopped subscription leaves no panel behind that could say it
+            if (stopped) toast.success('Cancelled. You will not be charged again.')
         } catch (err) {
             setManageMsg({ ok: false, text: err?.body?.message || 'Could not cancel right now. Please try again.' })
         } finally {
@@ -330,10 +341,10 @@ export default function PricingPage() {
     const switchPrice = switchTo && sub?.price
         ? { amount: priceOf(switchTo, sub.price.period, sub.price.currency), currency: sub.price.currency } : null
     // an older, lower price is lost by leaving the plan: say so before the user confirms
-    const listPrice = sub?.price ? priceOf(sub.plan, sub.price.period, sub.price.currency) : null
+    const listPrice = sub?.price ? priceOf(sub.paid_plan || sub.plan, sub.price.period, sub.price.currency) : null
     const losesPrice = !!listPrice && sub.price.amount < listPrice
     const losesNote = losesPrice
-        ? `Your price is ${money(sub.price.amount, sub.price.currency)} a ${perOf(sub.price.period)}. If you come back to ${cap(sub.plan)} later, it is ${money(listPrice, sub.price.currency)}.` : ''
+        ? `Your price is ${money(sub.price.amount, sub.price.currency)} a ${perOf(sub.price.period)}. If you come back to ${cap(sub.paid_plan || sub.plan)} later, it is ${money(listPrice, sub.price.currency)}.` : ''
     const endDate = fmtDate(sub?.current_period_end)
     const renewal = billing === 'yearly'
         ? 'Billed yearly, cancel anytime. Renews automatically every year.'
@@ -407,19 +418,21 @@ export default function PricingPage() {
             <Sheet
                 open={sheet === 'manage'}
                 onClose={closeSheet}
-                title="Manage plan"
-                description={sub ? `${cap(sub.plan)} plan, ${sub.billing_period || 'recurring'}` : undefined}
+                title={stopped ? 'Cancel subscription' : 'Manage plan'}
+                description={sub ? `${cap(stopped ? sub.paid_plan || 'old' : sub.plan)} plan, ${sub.billing_period || 'recurring'}` : undefined}
             >
                 <div className="pt-manage">
-                    <p>
+                    {stopped ? (
+                        <p>You are on Free already, so you lose nothing. After you cancel, no more payments are tried. You can subscribe again anytime. {losesNote}</p>
+                    ) : <p>
                         If you cancel, you keep <strong>{cap(sub?.plan)}</strong> until <strong>{endDate}</strong>. After that you move to Free and
                         are not charged again. You can subscribe again anytime. {losesNote}
-                    </p>
+                    </p>}
                     {manageMsg && <p role="alert" className="pt-msg is-err">{manageMsg.text}</p>}
                     <Button variant="danger" size="lg" block onClick={cancelPlan} busy={busy} busyLabel="Cancelling">
-                        Cancel at end of period ({endDate})
+                        {stopped ? 'Cancel subscription' : `Cancel at end of period (${endDate})`}
                     </Button>
-                    <Button variant="secondary" size="lg" block onClick={closeSheet} disabled={busy}>Keep my plan</Button>
+                    <Button variant="secondary" size="lg" block onClick={closeSheet} disabled={busy}>{stopped ? 'Not now' : 'Keep my plan'}</Button>
                 </div>
             </Sheet>
 

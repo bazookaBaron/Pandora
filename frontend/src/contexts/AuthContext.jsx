@@ -5,6 +5,9 @@ import { supabase } from '../lib/supabase'
 import { ssClearPrefix } from '../lib/sessionStore'
 import { identifyUser, resetAnalytics } from '../lib/analytics'
 import { apiFetch, isProtectedPath } from '../lib/apiClient'
+import { recovery } from '../lib/recovery'
+import { authPathFor, forgetReturnTo, setLeaving } from '../lib/returnTo'
+import { releasePushDevice, switches } from '../lib/pushDevice'
 
 const AuthContext = createContext(null)
 
@@ -48,6 +51,9 @@ export function AuthProvider({ children }) {
 
         const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
             setSession(session)
+            if (session) setLeaving(false)
+            // Another open tab hears this event too: only the sign-in page asks for the new password.
+            if (event === 'PASSWORD_RECOVERY' && window.location.pathname === '/auth') recovery.start()
 
             // Tie analytics events to the Supabase user id whenever a session is
             // present. Guarded so it fires once per user id, not on every token
@@ -84,7 +90,7 @@ export function AuthProvider({ children }) {
                 clearUserState()
                 // Only protected routes bounce to /auth; public pages stay put
                 // (an explicit logout() navigates on its own).
-                if (isProtectedPath(window.location.pathname)) navigate('/auth', { replace: true })
+                if (isProtectedPath(window.location.pathname)) navigate(authPathFor(window.location), { replace: true })
             }
         })
 
@@ -100,6 +106,8 @@ export function AuthProvider({ children }) {
         lastCountryCheckRef.current = null
         queryClient.clear()
         ssClearPrefix('iq:')
+        switches.clear()
+        recovery.clear()
         resetAnalytics()
     }
 
@@ -111,6 +119,12 @@ export function AuthProvider({ children }) {
     // button looks dead. So on any failure, wipe the stored session ourselves
     // and hard-navigate to /auth, which boots a fresh client with no session.
     const logout = useCallback(async () => {
+        setLeaving(true)
+        forgetReturnTo()
+        // needs the session; gives up by itself after a moment, so sign out works offline too
+        await releasePushDevice({
+            remove: (endpoint) => apiFetch('/api/autoapply/push/unsubscribe', { method: 'POST', json: { endpoint }, keepalive: true }),
+        })
         let ok = false
         try {
             const result = await Promise.race([

@@ -10,7 +10,7 @@ import { readFileSync } from "node:fs";
 import express from "express";
 
 import { createAutoApplyRouter, handleWalletWebhook } from "../routes/autoapply.js";
-import { notifyWaitingFunds, retriggerFor, validateTopupAmount } from "../lib/autoapply/wallet.js";
+import { notifyWaitingFunds, retriggerFor, startBatch, validateTopupAmount } from "../lib/autoapply/wallet.js";
 import { buckets, engineReason, engineState, liveCounts, liveStatus } from "../lib/autoapply/liveStatus.js";
 import { convertible } from "../scripts/migrate-pack-credits-to-wallet.mjs";
 import { AUTO_APPLY, applicationPricePaise, idleCloseHours } from "../config/tiers.js";
@@ -405,4 +405,28 @@ test("waiting time: 48 h for today's batches, the whole validity for a batch wit
   const m = liveStatus({ batch: { ...batch, titles: ["Nurse"] }, now }).message;
   assert.match(m, /until 28 December/);
   assert.doesNotMatch(m, /hours/);
+});
+
+test("sql/75: the worker login must name itself, writes answers only for a task in flight, and the cap is counted under the wallet lock", () => {
+  const sql = readFileSync(new URL("../../sql/75_worker_wallet_guards.sql", import.meta.url), "utf8").replace(/\r\n/g, "\n");
+  const fn = (name) => { const i = sql.indexOf(`FUNCTION public.${name}(`); return sql.slice(i, sql.indexOf("\nEND $", i)); };
+  for (const f of ["aa_wallet_reserve", "aa_wallet_capture"]) {
+    assert.match(fn(f), /p_worker IS NULL AND session_user::text LIKE 'aa\\_worker%'/, f);
+    assert.match(fn(f), /SECURITY DEFINER SET search_path = public, pg_temp/);
+  }
+  assert.match(sql, /WITH CHECK \(public\.aa_task_answers_worker_ok\(task_id, user_id, batch_id\)\)/);
+  assert.doesNotMatch(sql, /WITH CHECK \(true\)/);
+  const core = fn("aa_wallet_start_batch_core");
+  const at = [core.indexOf("FOR UPDATE"), core.indexOf("INTO used"), core.indexOf("INSERT INTO public.aa_batches")];
+  assert.deepEqual([...at].sort((a, b) => a - b), at, "lock, count, insert");
+  assert.ok(core.includes(`cap constant integer := ${AUTO_APPLY.monthly_cap};`));
+  assert.ok(core.includes("p_size NOT IN (25, 50, 100)"));
+  assert.ok(!/GRANT EXECUTE ON FUNCTION public\.aa_wallet_start_batch_core/.test(sql));
+});
+
+test("a start that loses the race for the monthly cap gets the usual 409", async () => {
+  const fake = createFakeDb({ aa_profiles: [{ user_id: PRO, consent_at: now.toISOString() }] });
+  fake.rpc = async () => ({ data: { ok: false, reason: "monthly_cap", purchased: 990, cap: 1000 }, error: null });
+  await assert.rejects(startBatch({ db: fake, getUserPlan: async () => "pro", userId: PRO, body: { size: 25 }, now }),
+    (e) => e.status === 409 && e.code === "monthly_cap" && /10 left/.test(e.message));
 });

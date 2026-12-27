@@ -405,11 +405,13 @@ export function useUploadResume({ meta } = {}) {
 
 export function useSaveAnswers({ meta } = {}) {
     const qc = useQueryClient()
+    const uid = useUid()
     return useMutation({
         mutationFn: (answers) => aa('/answers', { method: 'PUT', json: { answers } }),
         meta,
         onSuccess: (d) => {
-            if (d && d.answers) qc.setQueriesData({ queryKey: aaKeys.answers }, (old) => ({ ...(old || {}), ...d }))
+            // this user's setup answers only: ['aa','answers','learned',uid] is a different list
+            if (d && d.answers) qc.setQueryData([...aaKeys.answers, uid], (old) => (old ? { ...old, ...d } : undefined))
             // the PUT returns the saved answers (cache patched above); readiness on /me refreshes in the background
             void qc.invalidateQueries({ queryKey: aaKeys.me })
             if (!(d && d.answers)) void qc.invalidateQueries({ queryKey: aaKeys.answers })

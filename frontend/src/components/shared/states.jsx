@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom'
 import { AlertTriangle } from 'lucide-react'
 import { UsageMeter, UpgradeButton } from './PaywallGate'
 import { errorText as libErrorText } from '../../lib/errorText'
+import { authPathFor } from '../../lib/returnTo'
 import { resetText } from '../../lib/format'
 import EmptyArt from '../ui/EmptyArt'
 
@@ -90,7 +91,7 @@ export function ErrorState({
     )
 
     const signInBtn = auth && (
-        <Link to="/auth" className="sys-btn is-warm">Sign in</Link>
+        <Link to={authPathFor(window.location)} className="sys-btn is-warm">Sign in</Link>
     )
 
     if (compact) {

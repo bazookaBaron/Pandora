@@ -9,7 +9,7 @@ import express from "express";
 
 import { createAutoApplyRouter, runAutoApplyRefunds, runNeedsYouJobs } from "../routes/autoapply.js";
 import { learnedKey } from "../lib/autoapply/questions.js";
-import { buildForm, publicForm, parseSubmission, derivedAnswer, canonicalFor, notifyReadyNeedsYou, expireFinalBatchNeedsYou, READY_AFTER_MS } from "../lib/autoapply/needsYouForm.js";
+import { buildForm, publicForm, parseSubmission, derivedAnswer, canonicalFor, notifyReadyNeedsYou, expireFinalBatchNeedsYou, purgeOnceAnswers, READY_AFTER_MS } from "../lib/autoapply/needsYouForm.js";
 import { liveStatus } from "../lib/autoapply/liveStatus.js";
 import { refundAllowed, finalizeCancelRequests } from "../lib/autoapply/refunds.js";
 import { createAutoApplyOrder, verifyAutoApplyPayment, handleAutoApplyWebhook, markBatchPaid, CAP_OVERFLOW_NOTE } from "../lib/autoapply/orders.js";
@@ -558,4 +558,13 @@ test("needs-you: payload {type, options, required, note} drives the control; ans
   assert.throws(() => parseSubmission(form, { answers: { [id]: "Evening" } }), /choose one of the options/i);
   assert.equal(parseSubmission(form, { answers: { [id]: "night" } }).answers[0].value, "Night");
   assert.throws(() => parseSubmission(form, { answers: { [by("Number of patents filed").id]: "a few" } }));
+});
+
+test("answers saved for one job only are purged however many other old answers there are", async () => {
+  const old = ago(10 * DAY);
+  const many = Array.from({ length: 2100 }, (_, i) => ({ user_id: U, question_key: `q.${String(i).padStart(16, "0")}`, answer: "x", meta: {}, updated_at: old }));
+  const db = createFakeDb({ aa_answers: [...many, { user_id: U, question_key: "q.ffffffffffffffff", answer: "x", meta: { once: true }, updated_at: old }] });
+  await purgeOnceAnswers({ db, now: NOW });
+  assert.equal(db.rows("aa_answers").length, 2100);
+  assert.ok(!db.rows("aa_answers").some((r) => r.question_key === "q.ffffffffffffffff"));
 });

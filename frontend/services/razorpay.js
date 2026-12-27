@@ -345,15 +345,19 @@ export async function createSubscription({ planIdValue, customerId, totalCount, 
 /**
  * Cancel a subscription. cancelAtCycleEnd=true keeps it running (and the user
  * paid-for) until the end of the current cycle, then stops renewals.
+ * Throws "already_cancelled" (409) only when Razorpay's own record says it has ended: its error texts do not tell
+ * ("Subscription cannot be cancelled since no billing cycle is going on" is still a live subscription).
  */
-export async function cancelSubscription(subscriptionId, cancelAtCycleEnd = true) {
+export async function cancelSubscription(subscriptionId, cancelAtCycleEnd = true, { api } = {}) {
   try {
-    return await client().subscriptions.cancel(String(subscriptionId), cancelAtCycleEnd ? 1 : 0);
+    return await (api || client()).subscriptions.cancel(String(subscriptionId), cancelAtCycleEnd ? 1 : 0);
   } catch (err) {
     const desc = (err && (err.error?.description || err.message)) || String(err);
     console.error("[razorpay] cancelSubscription failed:", redact(desc));
-    const e = new Error(/already|cancelled|completed/i.test(desc) ? "already_cancelled" : "Could not cancel the subscription.");
-    e.status = /already|cancelled|completed/i.test(desc) ? 409 : 502;
+    const live = await fetchSubscription(subscriptionId, { api });
+    const ended = !!live && ["cancelled", "completed", "expired"].includes(String(live.status));
+    const e = new Error(ended ? "already_cancelled" : "Could not cancel the subscription.");
+    e.status = ended ? 409 : 502;
     throw e;
   }
 }
@@ -387,9 +391,9 @@ export async function fetchInvoice(invoiceId) {
   }
 }
 
-export async function fetchSubscription(subscriptionId) {
+export async function fetchSubscription(subscriptionId, { api } = {}) {
   try {
-    return await client().subscriptions.fetch(String(subscriptionId));
+    return await (api || client()).subscriptions.fetch(String(subscriptionId));
   } catch (err) {
     console.error("[razorpay] fetchSubscription failed:", redact((err && err.message) || String(err)));
     return null;

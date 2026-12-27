@@ -15,14 +15,13 @@ export const QUESTION_BY_KEY = new Map(QUESTIONS.map((q) => [q.key, q]));
 
 export const LEARNED_KEY_RE = /^q\.[0-9a-f]{16}$/;
 
-/** Label normalisation shared with the Python side: NFKC, lowercase,
- *  every run of non [a-z0-9] chars -> one space, trimmed. */
+/** Label normalisation shared with the Python side (results.norm_label): NFKC, lowercase, every run of non [a-z0-9]
+ *  chars -> one space, trimmed. ONLY when nothing is left (a label with no Latin letter or digit, e.g. Japanese or
+ *  Russian) letters and numbers of every script are kept instead, so two such questions never share one key. Keys of
+ *  labels with any [a-z0-9] never change: saved answers are stored under them. */
 export function normaliseLabel(label) {
-  return String(label || "")
-    .normalize("NFKC")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, " ")
-    .trim();
+  const s = String(label || "").normalize("NFKC").toLowerCase();
+  return s.replace(/[^a-z0-9]+/g, " ").trim() || s.replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 }
 
 export function learnedKey(label) {

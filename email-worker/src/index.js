@@ -13,6 +13,9 @@ export const RETRY = { tries: 3, baseMs: 1000 };   // waits 1 s, then 3 s betwee
 // every-5-minutes cron with a fresh HMAC, until it succeeds or is 3 days old.
 export const DURABLE = { giveUpMs: 3 * 24 * 3600 * 1000, backoffBaseMs: 5 * 60 * 1000, backoffMaxMs: 60 * 60 * 1000, batch: 10 };
 
+/** One try may not hang: the mail is only accepted once it is delivered or parked. */
+export const FETCH_TIMEOUT_MS = 10_000;
+
 const enc = new TextEncoder();
 
 function toHex(buf) {
@@ -47,6 +50,7 @@ export async function deliver(env, payload, { fetchImpl = fetch, sleep = (ms) =>
           'X-AA-Signature': await sign(env.AA_INBOUND_SECRET, ts, rawBody),
         },
         body: rawBody,
+        signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
       });
       if (res.ok) return { ok: true, status: res.status, attempts: attempt };
       last = `HTTP ${res.status}`;
@@ -74,14 +78,30 @@ const fromDomain = (addr) => { const a = String(addr || ''); const at = a.lastIn
 /** Parked payloads keep verification codes / links only this long: they are useless (expired) after, and sensitive. */
 export const SCRUB_AFTER_MS = 15 * 60 * 1000;
 
-/** Cron: blank `codes` and `links` of parked rows older than 15 minutes (the rest of the payload still re-delivers). */
+const len = (key) => `COALESCE(json_array_length(payload, '$.${key}'), 0)`;
+const BLANK = "'$.codes', json('[]'), '$.links', json('[]'), '$.action_links', json('[]')";
+const hasWord = (expr, words) => `(${words.map((w) => `instr(lower(${expr}), '${w}') > 0`).join(' OR ')})`;
+const SECRET_LINK = hasWord('value', ['verif', 'activat', 'magic', 'passwordless']);
+const SECRET_SUBJECT = hasWord("COALESCE(json_extract(payload, '$.subject'), '')", ['verif', 'activat', 'one-time', 'one time', 'passcode',
+  'security code', 'your code', 'password', 'sign in', 'sign-in', 'log in', 'magic link', 'confirm your email', 'confirm your account']);
+// 1. A sign-in / verification mail is worthless once expired, and its subject and text repeat the code: blank those too.
+//    `links` alone is no proof (any Workday link lands there), so the subject or the link itself must say so too.
+//    Never for a mail with a meeting, a test or a calendar invite: a Zoom passcode looks like a code, and that mail
+//    must still arrive readable.
+export const SCRUB_SECRET_SQL =
+  `UPDATE pending_mail SET payload = json_set(payload, ${BLANK}, '$.subject', 'Verification email (expired)', '$.text', '', '$.text_excerpt', '') ` +
+  `WHERE created_at < ?1 AND ${len('meeting_links')} = 0 AND ${len('test_links')} = 0 AND json_extract(payload, '$.ics') IS NULL ` +
+  `AND (${len('codes')} > 0 OR (${len('links')} + ${len('action_links')} > 0 AND ${SECRET_SUBJECT}) ` +
+  `OR EXISTS (SELECT 1 FROM json_each(payload, '$.links') WHERE ${SECRET_LINK}))`;
+// 2. The rest: only the codes and links.
+export const SCRUB_CODES_SQL =
+  `UPDATE pending_mail SET payload = json_set(payload, ${BLANK}) WHERE created_at < ?1 AND (${len('codes')} > 0 OR ${len('links')} > 0)`;
+
+/** Cron: remove what could still sign someone in from parked rows older than 15 minutes (the mail still re-delivers). */
 export async function scrubParked(env, now = Date.now) {
   if (!env.AA_PENDING) return;
   try {
-    await env.AA_PENDING.prepare(
-      "UPDATE pending_mail SET payload = json_set(payload, '$.codes', json('[]'), '$.links', json('[]'), '$.action_links', json('[]')) " +
-      "WHERE created_at < ?1 AND (json_array_length(payload, '$.codes') > 0 OR json_array_length(payload, '$.links') > 0)",
-    ).bind(now() - SCRUB_AFTER_MS).run();
+    for (const sql of [SCRUB_SECRET_SQL, SCRUB_CODES_SQL]) await env.AA_PENDING.prepare(sql).bind(now() - SCRUB_AFTER_MS).run();
   } catch (e) {
     console.error(JSON.stringify({ msg: 'scrub failed', error: String(e) }));
   }
@@ -186,7 +206,12 @@ export default {
     const trustedAuthserv = env.AA_AUTHSERV_IDS ? String(env.AA_AUTHSERV_IDS).split(',') : undefined;
     const payload = buildPayload(parsed, { envelopeTo: to, envelopeFrom: message.from, receivedAt: now, rawKey, trustedAuthserv });
     console.log(JSON.stringify({ msg: 'mail', to: redactAddr(to), from_domain: fromDomain(payload.from), codes: payload.codes.length, links: payload.links.length, is_human: payload.is_human, auth: payload.auth && payload.auth.dmarc, raw_key: rawKey }));
-    ctx.waitUntil(deliverOrPark(env, payload));
+    // Accept the mail only when the API or D1 has it. Otherwise fail this invocation, so the sending server keeps the
+    // mail and tries again (the API drops a second copy by message_id).
+    const work = deliverOrPark(env, payload);
+    ctx.waitUntil(work);
+    const r = await work;
+    if (!r.ok && !r.parked && !r.dropped) throw new Error('mail neither delivered nor parked');
   },
 
   async scheduled(_event, env, ctx) {

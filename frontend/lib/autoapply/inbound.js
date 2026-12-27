@@ -6,7 +6,7 @@
 import { checkVerdict, INSTANT_KINDS, MAX_TEXT, needsAiLook } from "./mailAi.js";
 import crypto from "node:crypto";
 import { classifyMail, mailExpiresAt, companyFromMail } from "./classify.js";
-import { extractInterview } from "./interview.js";
+import { extractInterview, isCancelledInvite, parseIcs } from "./interview.js";
 import { extractDetails } from "./mailDetails.js";
 
 export const MAX_SKEW_S = 60;
@@ -97,6 +97,57 @@ export const isMissingDetails = (err) => !!err && /\bdetails\b/i.test(String(err
 const strArr = (v, max, len) =>
   (Array.isArray(v) ? v : []).filter((x) => typeof x === "string" && x).slice(0, max).map((x) => x.slice(0, len));
 
+
+const missingUid = (e) => !!e && /\bics_uid\b/.test(String(e.message || ""));
+
+/**
+ * Remove the user's interviews that a calendar mail replaces or calls off, so one meeting never has two rows (or a
+ * reminder after it was cancelled). Matched by the invite's UID (aa_interviews.ics_uid, sql/mail/10); rows without one
+ * by the start time of the cancelled event, or, for a later version of an invite (SEQUENCE > 0), when the company has
+ * exactly one calendar interview ahead. Never throws: the mail itself is already stored.
+ */
+async function dropReplaced(mailDb, event, ics, company) {
+  const ev = parseIcs(ics);
+  if (!ev || !event.user_id || (!ev.cancelled && !ev.uid && !ev.sequence)) return 0;
+  const rows = (cols) => mailDb.from("aa_interviews").select(cols).eq("user_id", event.user_id)
+    .gte("starts_at", new Date().toISOString()).order("id", { ascending: false }).limit(200);
+  let { data, error } = await rows("id, mail_event_id, company, starts_at, source, ics_uid");
+  if (missingUid(error)) ({ data, error } = await rows("id, mail_event_id, company, starts_at, source"));
+  if (error) { console.warn("[autoapply/inbound] aa_interviews lookup failed:", error.message || error); return 0; }
+  // only what arrived before this mail: waiting mail is read newest first, and an old invite must not remove the new one
+  const old = (data || []).filter((r) => r.source === "ics" && Number(r.mail_event_id) < Number(event.id));
+  const same = (a, b) => String(a || "").trim().toLowerCase() === String(b || "").trim().toLowerCase();
+  let hit = ev.uid ? old.filter((r) => r.ics_uid === ev.uid) : [];
+  if (!hit.length) {
+    const unknown = old.filter((r) => !r.ics_uid || !ev.uid);
+    const start = ev.start && ev.start.iso ? Date.parse(ev.start.iso) : NaN;
+    if (ev.cancelled) hit = unknown.filter((r) => Date.parse(r.starts_at) === start && (!r.company || !company || same(r.company, company)));
+    else if (ev.sequence > 0 && company) {
+      hit = unknown.filter((r) => same(r.company, company));
+      if (hit.length !== 1) hit = [];
+    }
+  }
+  if (!hit.length) return 0;
+  const { error: dErr } = await mailDb.from("aa_interviews").delete().in("id", hit.map((r) => r.id));
+  if (dErr) console.warn("[autoapply/inbound] aa_interviews delete failed:", dErr.message || dErr);
+  return dErr ? 0 : hit.length;
+}
+
+/** Save the interview of one stored mail (an updated invite replaces the earlier one). -> the row or null. */
+async function saveInterview(mailDb, event, x, ics) {
+  const ev = typeof ics === "string" && ics ? parseIcs(ics) : null;
+  const rec = { mail_event_id: event.id, user_id: event.user_id, ...x, ...(ev && ev.uid ? { ics_uid: ev.uid } : {}) };
+  const insert = (r) => mailDb.from("aa_interviews").insert(r).select("*").single();
+  let { data, error } = await insert(rec);
+  if (missingUid(error)) { delete rec.ics_uid; ({ data, error } = await insert(rec)); }
+  if (error) {
+    console.warn("[autoapply/inbound] aa_interviews insert failed:", error.message || error);
+    return null;
+  }
+  // a spoofed mail must not remove a real interview
+  if (ev && event.auth_ok !== false) await dropReplaced(mailDb, event, ics, x.company);
+  return data;
+}
 
 /**
  * Store one inbound mail. The alias is resolved against the MAIN db (aa_profiles); the mail row goes to the
@@ -207,14 +258,10 @@ export async function storeInbound({ db, mailDb = db, payload, reader = null }) 
   }
 
   let interview = null;
+  if (event.user_id && authOk && ics && isCancelledInvite({ ics })) await dropReplaced(mailDb, event, ics, row.company);
   if (kind === "interview" && event.user_id) {
     const x = extractInterview({ ...row, ics, meeting_links: meetingLinks, received_at: receivedAt });
-    if (x) {
-      const rec = { mail_event_id: event.id, user_id: event.user_id, ...x };
-      const { data: saved, error: iErr } = await mailDb.from("aa_interviews").insert(rec).select("*").single();
-      if (iErr) console.warn("[autoapply/inbound] aa_interviews insert failed:", iErr.message || iErr);
-      else interview = saved;
-    }
+    if (x) interview = await saveInterview(mailDb, { ...event, auth_ok: authOk }, x, ics);
   }
 
   // only authenticated mail wakes a worker waiting for a code
@@ -231,7 +278,8 @@ export async function storeInbound({ db, mailDb = db, payload, reader = null }) 
  * `mail` is the full mail as received; on a retry only the stored row (2,000 characters) is left.
  */
 export async function settleMail({ mailDb, event, mail = event, reader }) {
-  const { kind: found, url } = checkVerdict(await reader(mail), mail);
+  let { kind: found, url } = checkVerdict(await reader(mail), mail);
+  if (found === "interview" && isCancelledInvite(mail)) found = null;      // called off: kept, but not an interview
   const row = { ...event };
   row.kind = found || (event.is_human ? "recruiter" : null);
   row.category = found || event.is_human ? "important" : event.category === "important" ? "other" : event.category;
@@ -253,10 +301,7 @@ export async function settleMail({ mailDb, event, mail = event, reader }) {
     if (dErr) console.warn("[autoapply/inbound] aa_interviews delete failed:", dErr.message || dErr);
   } else if (saved.user_id) {
     const x = extractInterview({ ...saved, text_excerpt: mail.text || saved.text_excerpt, ics: mail.ics, meeting_links: mail.meeting_links });
-    if (x) {
-      const { error: iErr } = await mailDb.from("aa_interviews").insert({ mail_event_id: saved.id, user_id: saved.user_id, ...x });
-      if (iErr) console.warn("[autoapply/inbound] aa_interviews insert failed:", iErr.message || iErr);
-    }
+    if (x) await saveInterview(mailDb, saved, x, mail.ics);
   }
   return saved;
 }

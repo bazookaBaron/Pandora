@@ -43,6 +43,26 @@ test("resend never reveals whether the account exists", async () => {
   assert.equal(r.status, 200); assert.equal(h.sent.length, 0);
 });
 
+test("resend for an unknown address never asks for a magic link, which would create the account", async () => {
+  const calls = [], sent = [];
+  let exists = false;
+  const admin = { auth: { admin: { generateLink: async (o) => {
+    calls.push(o.type);
+    if (!exists && o.type === "recovery") return { data: null, error: { status: 404, code: "user_not_found" } };
+    return { data: { properties: { action_link: `https://x/verify?type=${o.type}` } }, error: null };
+  } } } };
+  const app = express();
+  app.use("/api/auth", createAuthEmailRouter({ admin, mail: { isEnabled: () => true, sendEmail: async (m) => { sent.push(m); return { id: "1" }; } }, enabled: () => true, limiter: (_q, _s, n) => n(), extraOrigins: [] }));
+  const settle = () => new Promise((r) => setTimeout(r, 20)); // the work runs after the answer
+  const a = await post(app, "resend-confirmation", { email: "nobody@b.com" }); await settle();
+  assert.deepEqual(calls, ["recovery"]); assert.equal(sent.length, 0);
+  exists = true;
+  const b = await post(app, "resend-confirmation", { email: "ann@b.com" }); await settle();
+  assert.deepEqual(calls, ["recovery", "recovery", "magiclink"]);
+  assert.equal(sent.length, 1); assert.match(sent[0].html, /type=magiclink/);
+  assert.deepEqual(a, b);
+});
+
 test("safeRedirect only allows our /auth page", () => {
   assert.equal(safeRedirect("http://localhost:5173/auth"), "http://localhost:5173/auth");
   assert.equal(safeRedirect("https://www.vloombox.in/evil"), "https://www.vloombox.in/auth");

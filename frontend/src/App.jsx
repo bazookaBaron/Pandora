@@ -1,5 +1,5 @@
-import { lazy, Suspense, useEffect } from 'react'
-import { BrowserRouter, Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom'
+import { lazy, Suspense, useEffect, useRef } from 'react'
+import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { AuthProvider } from './contexts/AuthContext'
 import ProtectedRoute from './components/ProtectedRoute'
@@ -18,6 +18,8 @@ import { createMutationCache } from './lib/mutationCache'
 import { useAuth } from './contexts/AuthContext'
 import { useOnboarding } from './lib/allRoles'
 import { rememberExperience, rememberedExperience } from './lib/homeRoute'
+import { recovery } from './lib/recovery'
+import { forgetReturnTo, peekReturnTo } from './lib/returnTo'
 import { hasOwnChrome, homeFor } from './pages/apply/paths'
 import { firstRun } from './pages/welcome/flow'
 
@@ -127,6 +129,15 @@ function PlanChangeRefetch() {
     return null
 }
 
+// A password-reset link that opened another page (Supabase falls back to the site's own address) still gets the form on /auth.
+function RecoveryRedirect() {
+    const navigate = useNavigate()
+    useEffect(() => {
+        if (recovery.pending() && window.location.pathname !== '/auth') navigate('/auth', { replace: true })
+    }, []) // eslint-disable-line react-hooks/exhaustive-deps
+    return null
+}
+
 // Shown while a lazy route chunk is in flight. Matches ProtectedRoute's markup.
 // Redirect that keeps ?query and #hash (old /autoapply/setup?step=x#y deep links).
 // `to` may carry its own ?query / #hash: those are merged with the incoming ones
@@ -163,15 +174,20 @@ function StartPage({ children }) {
     const uid = user?.id
     const experience = q.data ? (q.data.enabled ? q.data.experience : null) : undefined
     useEffect(() => { if (uid && experience !== undefined) rememberExperience(uid, experience) }, [uid, experience])
+    const waiting = uid && q.isPending && !q.isError
+    // a new account starts with the questions until they are finished
+    const ask = !!uid && pathname === '/' && !waiting && firstRun({ pathname, createdAt: user.created_at, state: q.data }) === 'welcome'
+    // The page asked for before signing in. Read once and kept for this visit, because the store is emptied right after.
+    const back = useRef(undefined)
+    if (uid && pathname === '/' && !waiting && back.current === undefined) back.current = ask ? null : peekReturnTo()
+    useEffect(() => { if (uid && pathname === '/' && !waiting) forgetReturnTo() }, [uid, pathname, waiting])
+    if (pathname === '/' && back.current) return <Navigate to={back.current} replace />
     const to = uid && homeFor(pathname, q.data)
     if (to) return <Navigate to={to} replace />
-    const waiting = uid && q.isPending && !q.isError
     if (pathname === '/') {
         // the landing page is for visitors: a signed-in user goes to their own start page
         if (loading || waiting) return <RouteFallback />
         if (uid) {
-            // a new account starts with the questions until they are finished
-            const ask = firstRun({ pathname, createdAt: user.created_at, state: q.data }) === 'welcome'
             return <Navigate to={ask ? '/welcome' : SIGNED_IN_HOME} replace />
         }
     } else if (waiting && rememberedExperience(uid) === 'all') return <RouteFallback />
@@ -192,6 +208,7 @@ export default function App() {
                     <ScrollToTop />
                     <PageviewTracker />
                     <PlanChangeRefetch />
+                    <RecoveryRedirect />
                     <CommandPalette />
                     <SessionExpiredBanner />
                     <FirstRunHost />

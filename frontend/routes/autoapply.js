@@ -17,7 +17,7 @@ import { rateLimit } from "express-rate-limit";
 
 import { AUTO_APPLY, applicationPricePaise } from "../config/tiers.js";
 import { supabaseAdmin } from "../lib/supabaseAdmin.js";
-import { resolveUser } from "../lib/requireAuth.js";
+import { verifyToken } from "../lib/requireAuth.js";
 import { getUserPlan as realGetUserPlan, requiresActivePlan as realRequiresActivePlan } from "../lib/entitlements.js";
 import * as realRazorpay from "../services/razorpay.js";
 import * as realResend from "../services/resend.js";
@@ -166,11 +166,13 @@ function jsonSizeOk(v) {
   }
 }
 
-/** Default auth: same verification as lib/requireAuth.js, contract error shape. */
-async function defaultAuthenticate(req, res, next) {
+/** Default auth: same verification as lib/requireAuth.js, contract error shape. An outage is a 503 with requireAuth's
+ *  own body: the token may be fine, so the browser must not end the session. */
+export async function defaultAuthenticate(req, res, next, verify = verifyToken) {
   const h = String(req.headers.authorization || "").trim();
   const m = /^Bearer\s+(.+)$/i.exec(h);
-  const user = m ? await resolveUser(m[1].trim()) : null;
+  const { user, unavailable } = m ? await verify(m[1].trim()) : { user: null, unavailable: false };
+  if (unavailable) return res.status(503).json({ error: "auth_unavailable", message: "We could not check your sign-in. Please try again in a moment." });
   if (!user) return res.status(401).json({ error: { code: "auth_required", message: "Sign in required." } });
   req.user = user;
   req.authToken = m[1].trim();

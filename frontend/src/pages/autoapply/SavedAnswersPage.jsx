@@ -85,7 +85,7 @@ export default function SavedAnswersPage() {
             <PageHeader section="autoapply" title="Saved answers" subtitle="Answers we reuse on new applications." back={{ to: '/autoapply/needs-you', label: 'Answers needed' }} />
             {q.isLoading ? <LoadingState label="Loading…" />
                 : q.isError ? <ErrorState err={q.error} onRetry={() => q.refetch()} title="Could not load" />
-                    : list.length === 0 ? <EmptyState icon="🗂️" title="Nothing saved yet" message="Answers you give on the Answers needed page show up here, unless you untick Remember." />
+                    : list.length === 0 ? <EmptyState icon="🗂️" title="Nothing saved yet" message="Answers you give on the Answers needed page show up here." />
                         : <ul className="aa-stack" style={{ padding: 0, margin: 0, gap: 12 }}>{list.map((a) => <Row key={`${a.key}:${a.updated_at}`} a={a} />)}</ul>}
         </AALayout>
     )

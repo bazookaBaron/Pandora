@@ -10,6 +10,7 @@ import { SectionHead, Button, PageHeader } from '../components/ui'
 import { TERMS } from '../lib/copy'
 import { Expander } from '../components/interview/CollapsibleMarkdown'
 import { track, EVENTS } from '../lib/analytics'
+import { track as trackUi, TRACK } from '../lib/track'
 
 // Score -> semantic tone (ring + number colour).
 const scoreTone = (v) => (v >= 75 ? 'success' : v >= 50 ? 'waiting' : 'danger')

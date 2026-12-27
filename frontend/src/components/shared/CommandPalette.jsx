@@ -7,6 +7,7 @@ export default function CommandPalette() {
     const [query, setQuery] = useState('')
     const [results, setResults] = useState([])
     const [loading, setLoading] = useState(false)
+    const [failed, setFailed] = useState(false)
     const [selected, setSelected] = useState(0)
     const inputRef = useRef(null)
     const navigate = useNavigate()
@@ -35,6 +36,7 @@ export default function CommandPalette() {
     // Search via the authenticated catalog endpoint — tier caps are enforced
     // server-side, so a free user's search never surfaces a capped-out problem.
     useEffect(() => {
+        setFailed(false)
         if (!query.trim()) { setResults([]); setLoading(false); return }
         // AbortController + `cancelled` flag: a slow response for an older query
         // must never overwrite results for the current one.
@@ -54,6 +56,7 @@ export default function CommandPalette() {
             } catch {
                 if (cancelled) return
                 setResults([])
+                setFailed(true)
             } finally {
                 if (!cancelled) {
                     setSelected(0)
@@ -91,7 +94,7 @@ export default function CommandPalette() {
             }}
             onClick={e => { if (e.target === e.currentTarget) setOpen(false) }}
         >
-            <div style={{
+            <div role="dialog" aria-modal="true" aria-label="Search problems" style={{
                 width: '100%', maxWidth: 540, background: 'var(--panel)', border: '1px solid var(--subtle)',
                 borderRadius: 10, overflow: 'hidden', boxShadow: '0 24px 60px rgba(0,0,0,0.7)',
             }}>
@@ -106,6 +109,7 @@ export default function CommandPalette() {
                         onChange={e => setQuery(e.target.value)}
                         onKeyDown={handleKeyDown}
                         placeholder="Search DSA and design problems…"
+                        aria-label="Search DSA and design problems"
                         style={{
                             flex: 1, background: 'none', border: 'none', outline: 'none', color: 'var(--bright)',
                             font: 'inherit', fontSize: 'var(--text-sm)',
@@ -119,7 +123,10 @@ export default function CommandPalette() {
                     {loading && (
                         <div style={{ padding: 16, color: 'var(--muted)', fontSize: 'var(--text-sm)', textAlign: 'center' }}>Searching…</div>
                     )}
-                    {!loading && query && results.length === 0 && (
+                    {!loading && failed && (
+                        <div role="alert" style={{ padding: 16, color: 'var(--sys-danger)', fontSize: 'var(--text-sm)', textAlign: 'center' }}>Search is not working right now. Try again in a moment.</div>
+                    )}
+                    {!loading && !failed && query && results.length === 0 && (
                         <div style={{ padding: 16, color: 'var(--muted)', fontSize: 'var(--text-sm)', textAlign: 'center' }}>No results for "{query}"</div>
                     )}
                     {!query && (

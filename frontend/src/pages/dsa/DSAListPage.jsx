@@ -165,7 +165,8 @@ export default function DSAListPage({ filterCompany }) {
         placeholderData: keepPreviousData,
         staleTime: 60 * 1000,
         enabled: !statusActive,
-        ...(isDefaultView ? { initialData: () => consumeInitialData('dsaList') } : null),
+        // the page's own copy is the free list: always ask the server for this user's list
+        ...(isDefaultView ? { initialData: () => consumeInitialData('dsaList'), initialDataUpdatedAt: 0 } : null),
     })
 
     // Status-filter mode: pull every page of the (search/company/difficulty/sort)

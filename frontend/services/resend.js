@@ -83,26 +83,30 @@ export async function sendEmail({ to, subject, html, text, tag, from, replyTo })
   }
 }
 
+const GAP_MS = 600; // Resend accepts 2 requests a second
+const RETRY_429_MS = [2_000, 5_000, 10_000];
+const realSleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
 /**
- * Fan sendEmail() out over a list. Never rejects.
+ * Send a list one by one, inside Resend's rate limit, retrying a 429. Never rejects.
  *
  * @param {Array<Parameters<typeof sendEmail>[0]>} list
  * @returns {Promise<{ sent: number, skipped: number, failed: number }>}
  */
-export async function sendMany(list) {
-  const results = await Promise.allSettled(
-    (list || []).map((msg) => sendEmail(msg)),
-  );
-
+export async function sendMany(list, { send = sendEmail, sleep = realSleep } = {}) {
   let sent = 0;
   let skipped = 0;
   let failed = 0;
-  for (const r of results) {
-    if (r.status !== "fulfilled") {
-      failed += 1;
-      continue;
+  let first = true;
+  for (const msg of list || []) {
+    if (!first) await sleep(GAP_MS);
+    first = false;
+    let v = (await send(msg)) || {};
+    for (const wait of RETRY_429_MS) {
+      if (v.status !== 429) break;
+      await sleep(wait);
+      v = (await send(msg)) || {};
     }
-    const v = r.value || {};
     if (v.skipped) skipped += 1;
     else if (v.error) failed += 1;
     else sent += 1;

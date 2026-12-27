@@ -100,21 +100,28 @@ export function createAuthEmailRouter(deps = {}) {
     }
   });
 
-  // Always answers ok (no account probing). A magic link both confirms an unconfirmed address and signs in.
+  // Always answers ok, before any lookup, so neither the answer nor its timing tells whether the account exists.
+  // A magic link both confirms an unconfirmed address and signs in. Asked for an unknown address, generateLink
+  // "magiclink" CREATES that user, so a "recovery" link (user_not_found for unknown addresses, sends nothing) is
+  // asked for first; the magic link replaces it.
   router.post("/resend-confirmation", limiter, async (req, res) => {
     if (!enabled()) return res.status(503).json({ fallback: true });
     const email = String((req.body && req.body.email) || "").trim().toLowerCase();
     if (!EMAIL_RE.test(email)) return res.status(400).json({ error: "bad_email", message: "Enter a valid email address." });
+    res.json({ ok: true });
     try {
-      const { data: out, error } = await admin.auth.admin.generateLink({
-        type: "magiclink", email, options: { redirectTo: safeRedirect(req.body && req.body.redirectTo, extraOrigins) },
-      });
+      const options = { redirectTo: safeRedirect(req.body && req.body.redirectTo, extraOrigins) };
+      const known = await admin.auth.admin.generateLink({ type: "recovery", email, options });
+      if (known.error) {
+        if (known.error.status !== 404 && known.error.code !== "user_not_found") console.error("[auth/resend] lookup failed:", known.error.status, known.error.code);
+        return;
+      }
+      const { data: out, error } = await admin.auth.admin.generateLink({ type: "magiclink", email, options });
       const link = !error && out && out.properties && out.properties.action_link;
       if (link) await mail.sendEmail({ to: email, tag: "auth-resend", ...confirmEmail({ link, signIn: true }) });
     } catch (e) {
       console.error("[auth/resend] failed:", e && e.message);
     }
-    return res.json({ ok: true });
   });
 
   return router;

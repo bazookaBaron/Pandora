@@ -188,6 +188,9 @@ export async function assertActivePlan({ requiresActivePlan, getUserPlan }, user
   if (!gate.ok) throw new AAError(403, "not_eligible", "AutoApply needs an active Pro or Max plan.");
 }
 
+const monthlyCapError = (purchased) =>
+  new AAError(409, "monthly_cap", `Monthly limit is ${AUTO_APPLY.monthly_cap} applications; ${Math.max(0, AUTO_APPLY.monthly_cap - purchased)} left this month.`);
+
 /**
  * Start a batch from the wallet. The caller passes the plan gate (open to everyone when AUTO_APPLY_REQUIRES_PLAN is
  * off, see routes/autoapply.js planGate). `titles` / `limit` come from routes/titles.js. -> { batch, wallet }
@@ -203,7 +206,7 @@ export async function startBatch({ db, requiresActivePlan, getUserPlan, userId, 
 
   const purchased = await monthPurchased(db, userId, now);
   if (purchased + wanted > AUTO_APPLY.monthly_cap) {
-    throw new AAError(409, "monthly_cap", `Monthly limit is ${AUTO_APPLY.monthly_cap} applications; ${Math.max(0, AUTO_APPLY.monthly_cap - purchased)} left this month.`);
+    throw monthlyCapError(purchased);
   }
 
   const rates = walletRates();
@@ -230,6 +233,8 @@ export async function startBatch({ db, requiresActivePlan, getUserPlan, userId, 
       e.extra = { balance_paise: r.balance_paise, needed_paise: r.needed_paise, shortfall_paise: r.shortfall_paise };
       throw e;
     }
+    // sql/75 counts the month again under the wallet lock: a second start sent at the same moment ends here
+    if (r.reason === "monthly_cap") throw monthlyCapError(Number(r.purchased) || 0);
     throw new AAError(400, "invalid_input", "Could not start the batch.");
   }
   const { data: batch, error: bErr } = await db.from("aa_batches").select("*").eq("id", r.batch_id).maybeSingle();

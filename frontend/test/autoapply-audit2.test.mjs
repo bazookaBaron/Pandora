@@ -198,3 +198,15 @@ test("cancel of a paid batch = pause: no task touched, no refund, resumable", as
   const r = await fetch(`${base}/api/autoapply/batches/${b.id}/resume`, { method: "POST", headers: { Authorization: "Bearer x" } });
   assert.equal((await r.json()).batch.status, "running");
 });
+
+test("extendUnfulfilled leaves wallet batches alone: they end at their own date", async () => {
+  const soon = new Date(NOW.getTime() + 3600e3).toISOString();
+  const db = createFakeDb({ aa_batches: [
+    { id: "pack", status: "running", credits_total: 50, credits_used: 1, rate_paise: null, expires_at: soon },
+    { id: "wallet", status: "running", credits_total: 50, credits_used: 1, rate_paise: 2500, expires_at: soon },
+  ] });
+  await extendUnfulfilled({ db, now: NOW });
+  const at = Object.fromEntries(db.rows("aa_batches").map((b) => [b.id, b.expires_at]));
+  assert.equal(at.wallet, soon);
+  assert.notEqual(at.pack, soon);
+});

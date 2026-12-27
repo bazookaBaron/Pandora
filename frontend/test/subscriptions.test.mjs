@@ -49,6 +49,20 @@ test("older-than-last event is ignored (out of order)", () => {
   });
   assert.equal(r.reason, "stale_event");
 });
+test("a charge that arrives after the browser verify leaves the row alone but is still audited", () => {
+  const r = run("subscription.charged", {
+    entity: { id: "sub_B", plan_id: "plan_pm", current_end: sec("2026-07-15T00:00:00Z") },
+    payment: { id: "pay_9", order_id: "order_9", amount: 19900, currency: "INR" },
+    stored: row({ last_event_at: "2026-06-14T12:00:00Z" }),
+    eventCreatedMs: Date.parse("2026-06-14T11:59:50Z"),
+  });
+  assert.equal(r.action, "ignore");
+  assert.equal(r.reason, "stale_event");
+  assert.deepEqual(r.audit, {
+    payment_id: "pay_9", order_id: "order_9", user_id: "u1", plan: "pro", billing_period: "monthly",
+    amount: 19900, currency: "INR", source: "webhook", period_end: "2026-07-15T00:00:00.000Z",
+  });
+});
 
 test("activated: active, plan/period/currency from plan id, period end from current_end", () => {
   const r = run("subscription.activated", {
@@ -153,12 +167,15 @@ test("unhandled events are ignored", () => {
 test("planAtLeast", () => {
   assert.ok(planAtLeast("max", "pro") && planAtLeast("pro", "pro") && !planAtLeast("free", "pro") && !planAtLeast("pro", "max"));
 });
-test("subscriptionView: recurring can cancel; cancelling cannot; legacy order cannot; halted hidden", () => {
+test("subscriptionView: recurring can cancel; cancelling cannot; legacy order cannot; halted can still cancel", () => {
   const live = row({ current_period_end: "2026-07-01T00:00:00Z" });
   assert.equal(subscriptionView(live, NOW).can_cancel, true);
   assert.equal(subscriptionView({ ...live, cancel_at_period_end: true }, NOW).can_cancel, false);
   assert.equal(subscriptionView({ ...live, provider_subscription_id: "order_X" }, NOW).can_cancel, false);
-  assert.equal(subscriptionView({ ...live, status: "halted" }, NOW), null);
+  const halted = subscriptionView({ ...live, status: "halted" }, NOW);
+  assert.deepEqual([halted.plan, halted.paid_plan, halted.can_cancel], ["free", "pro", true]);
+  assert.equal(subscriptionView({ ...live, status: "halted", cancel_at_period_end: true }, NOW), null);
+  assert.equal(subscriptionView({ ...live, status: "created", current_period_end: null }, NOW), null);
 });
 
 test("per-currency plan ids; kill switch; incomplete currency -> not configured", () => {

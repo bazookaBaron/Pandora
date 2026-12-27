@@ -1,7 +1,9 @@
 /**
  * Express auth middleware backed by Supabase (service-role verification).
  *
- *   requireAuth   — 401 unless a valid `Authorization: Bearer <jwt>` is present.
+ *   requireAuth   — 401 unless a valid `Authorization: Bearer <jwt>` is present;
+ *                   503 when Supabase could not be asked (the token may be fine,
+ *                   so the client must not sign the user out).
  *   optionalAuth  — same verification, but never blocks: sets req.user = null
  *                   when the token is missing or invalid.
  *
@@ -41,38 +43,58 @@ function readBearer(req) {
   return m ? m[1].trim() : null;
 }
 
+/** True when an auth error says nothing about the token: network, timeout, 5xx or rate limit. */
+export function isTransientAuthError(error) {
+  const status = Number(error && error.status) || 0;
+  return status === 0 || status >= 500 || status === 429;
+}
+
 /**
- * Resolve a bearer token to a user object, or null if invalid/expired.
- * @returns {Promise<{ id: string, email: string|null } | null>}
+ * Check a bearer token. `unavailable` = it could not be checked (outage), as opposed to rejected.
+ * @returns {Promise<{ user: { id: string, email: string|null } | null, unavailable: boolean }>}
  */
-export async function resolveUser(token) {
-  if (!token) return null;
+export async function verifyToken(token, client = supabaseAdmin) {
+  if (!token) return { user: null, unavailable: false };
 
   const cached = cacheGet(token);
-  if (cached) return cached;
+  if (cached) return { user: cached, unavailable: false };
 
   try {
-    const { data, error } = await supabaseAdmin.auth.getUser(token);
-    if (error || !data?.user) return null;
+    const { data, error } = await client.auth.getUser(token);
+    if (error) {
+      const unavailable = isTransientAuthError(error);
+      if (unavailable) console.error("[auth] token check unavailable:", error.status || error.name);
+      return { user: null, unavailable };
+    }
+    if (!data?.user) return { user: null, unavailable: false };
     const user = {
       id: data.user.id,
       email: data.user.email ?? null,
       email_confirmed: !!(data.user.email_confirmed_at || data.user.confirmed_at),
     };
     cacheSet(token, user);
-    return user;
-  } catch {
-    // supabaseAdmin proxy throws when the service-role key is absent — treat as
-    // "cannot verify" rather than crashing the request pipeline.
-    return null;
+    return { user, unavailable: false };
+  } catch (e) {
+    // Network failure, or the supabaseAdmin proxy throwing because the
+    // service-role key is absent: "cannot verify", never "invalid".
+    console.error("[auth] token check failed:", (e && e.message) || e);
+    return { user: null, unavailable: true };
   }
+}
+
+/** The user for a token, or null when it is invalid OR could not be checked. */
+export async function resolveUser(token) {
+  return (await verifyToken(token)).user;
 }
 
 export async function requireAuth(req, res, next) {
   const token = readBearer(req);
   if (!token) return res.status(401).json({ error: "auth required" });
 
-  const user = await resolveUser(token);
+  const { user, unavailable } = await verifyToken(token);
+  if (unavailable) {
+    return res.status(503).json({ error: "auth_unavailable", message: "We could not check your sign-in. Please try again in a moment." });
+  }
   if (!user) return res.status(401).json({ error: "auth required" });
 
   req.user = user;

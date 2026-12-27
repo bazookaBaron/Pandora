@@ -4,10 +4,11 @@ import { Users } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
 import { SectionHead, Button } from '../../components/ui'
 import CompanyAutocomplete from '../../components/shared/CompanyAutocomplete'
+import { ErrorState } from '../../components/shared/states'
 import Skeleton from './Skeleton'
 
 export default function ReferralProfileCard({ user }) {
-    const { data: profile, isLoading } = useQuery({
+    const { data: profile, isPending, isError, refetch } = useQuery({
         queryKey: ['referral-profile', user?.id],
         queryFn: async () => {
             const { data, error } = await supabase
@@ -59,7 +60,10 @@ export default function ReferralProfileCard({ user }) {
     return (
         <section className="card profile-card" aria-labelledby="pf-ref-h">
             <SectionHead icon={Users} title="Referral profile" tone="success" id="pf-ref-h" />
-            {isLoading ? (
+            {/* no form until the saved values are in it: saving an empty one would erase them */}
+            {isError && !profile ? (
+                <ErrorState compact message="Could not load your referral profile." onRetry={() => refetch()} />
+            ) : isPending || !hydrated ? (
                 <Skeleton rows={3} last="50%" />
             ) : (
                 <form onSubmit={save} className="profile-form">

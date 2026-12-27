@@ -94,7 +94,8 @@ function icsDate(value, params) {
   return { iso: new Date(wallToUtc(parts, zone)).toISOString(), zone: zone && !zone.startsWith("fixed:") ? zone : params.TZID || null, assumed: !zone };
 }
 
-/** First VEVENT of an .ics text: { summary, description, location, url, organizer, start, end, method } or null. */
+/** First VEVENT of an .ics text: { summary, description, location, url, organizer, start, end, method, uid, sequence,
+ *  cancelled } or null. */
 export function parseIcs(ics) {
   const text = unfold(ics);
   const ev = /BEGIN:VEVENT\n([\s\S]*?)END:VEVENT/i.exec(text);
@@ -108,6 +109,9 @@ export function parseIcs(ics) {
     const val = m[3];
     if (key === "DTSTART") out.start = icsDate(val, params);
     else if (key === "DTEND") out.end = icsDate(val, params);
+    else if (key === "UID") out.uid = val.trim().slice(0, 500) || null;
+    else if (key === "SEQUENCE") out.sequence = Number.parseInt(val, 10) || 0;
+    else if (key === "STATUS") out.status = val.trim().toUpperCase();
     else if (key === "SUMMARY") out.summary = icsText(val);
     else if (key === "DESCRIPTION") out.description = icsText(val);
     else if (key === "LOCATION") out.location = icsText(val);
@@ -115,7 +119,15 @@ export function parseIcs(ics) {
     else if (key === "ORGANIZER") out.organizer = params.CN ? icsText(params.CN).replace(/^"|"$/g, "") : icsText(val).replace(/^mailto:/i, "");
     else if (key === "X-GOOGLE-CONFERENCE" || key === "X-MICROSOFT-SKYPETEAMSMEETINGURL") out.conference = icsText(val);
   }
+  out.cancelled = /^cancel$/i.test(out.method || "") || out.status === "CANCELLED";
   return out;
+}
+
+const CANCELLED_SUBJECT = /^\s*(?:(?:re|fwd?)\s*:\s*)?(?:cancell?ed\s+event\s*:|(?:cancell?ed|cancell?ation)\s*:.*\b(?:interview|call|meeting|invitation|round|screen(?:ing)?|discussion|chat|slot)\b)/i;
+/** A mail that calls a meeting off: a cancelled calendar event, or the subject calendars give one ("Canceled: ..."). */
+export function isCancelledInvite({ subject, ics } = {}) {
+  const ev = typeof ics === "string" && ics ? parseIcs(ics) : null;
+  return ev ? ev.cancelled : CANCELLED_SUBJECT.test(String(subject || ""));
 }
 
 // ── meeting links ──────────────────────────────────────────────────────────
@@ -349,9 +361,10 @@ function findMode(text, meeting, location) {
 }
 
 /**
- * @returns {object|null} null when the mail carries nothing interview-like at all.
+ * @returns {object|null} null when the mail carries nothing interview-like at all, or calls the interview off.
  */
 export function extractInterview(m = {}) {
+  if (isCancelledInvite(m)) return null;
   const subject = String(m.subject || "");
   const body = String(m.text_excerpt || m.text || "");
   const ics = typeof m.ics === "string" && m.ics ? parseIcs(m.ics) : null;

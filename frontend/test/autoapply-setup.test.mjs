@@ -5,7 +5,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   QUESTIONS, checkAnswer, validateSetupAnswers, validatePrefsInput, validateProfileDraft, normalisePhone, scoreLevel, SCHEMA_BY_KEY,
-  splitPhone, missingRequired, closestOption, DEGREES, CURRENT_TITLE_OPTIONS, splitOptionalErrors,
+  splitPhone, PHONE_CODES, PHONE_RE, missingRequired, closestOption, DEGREES, CURRENT_TITLE_OPTIONS, splitOptionalErrors,
 } from "../lib/autoapply/setupOptions.js";
 import { validateAnswer } from "../lib/autoapply/questions.js";
 
@@ -339,4 +339,27 @@ test("setup: a bad optional answer never blocks Continue; a bad required one doe
   assert.equal(cleared.find((c) => c.key === "fields.website").label, "Website");
   // LinkedIn while the user says they have one: required, so it blocks
   assert.deepEqual(Object.keys(splitOptionalErrors({ "fields.linkedin": "x" }, { "facts.has_linkedin": "yes" }).blocking), ["fields.linkedin"]);
+});
+
+test("setup: a mobile of any country is accepted; the strict countries stay strict", () => {
+  for (const [raw, want] of [["+33 6 12 34 56 78", "+33 612345678"], ["0033 612345678", "+33 612345678"], ["+34 612 345 678", "+34 612345678"],
+    ["+46 070-123 45 67", "+46 701234567"], ["+39 0612345678", "+39 0612345678"], ["+971 501234567", "+971 501234567"], ["+977 9812345678", "+977 9812345678"],
+    ["0091 9876543210", "+91 98765 43210"], ["+254 712345678", "+254 712345678"], ["+55 11 91234-5678", "+55 11912345678"]]) {
+    assert.equal(normalisePhone(raw), want, raw);
+    assert.equal(normalisePhone(want), want);
+    assert.match(want, PHONE_RE);
+    assert.equal(checkAnswer(Q("fields.phone"), raw).value, want);
+  }
+  for (const raw of ["+91 5876543210", "+44 123", "+999 1234567890", "+33 12", "+33 1234567890123456", "12345"]) assert.equal(normalisePhone(raw), null, raw);
+  assert.deepEqual(splitPhone("+33 612345678"), { cc: "33", digits: "612345678" });
+  const codes = PHONE_CODES.map((c) => c.cc);
+  assert.equal(new Set(codes).size, codes.length);
+  for (const a of codes) assert.ok(!codes.some((b) => b !== a && b.startsWith(a)), a);
+});
+
+test("setup: a city typed in the onboarding stays valid when the preferences are saved again", () => {
+  const saved = { apply_country: "IN", locations: ["Haldia Town"] };
+  const again = validatePrefsInput({ titles: ["Backend Engineer"], locations: ["Haldia Town"], apply_country: "IN" }, { saved });
+  assert.ok(!again.errors.locations, JSON.stringify(again.errors));
+  assert.ok(validatePrefsInput({ titles: ["Backend Engineer"], locations: ["Atlantis"], apply_country: "IN" }, { saved }).errors.locations);
 });

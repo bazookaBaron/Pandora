@@ -15,11 +15,10 @@ Vloombox helps software engineers and tech candidates find fresh job openings, o
 - https://www.vloombox.in/about : About Vloombox
 - https://www.vloombox.in/faq : FAQ (referrals, data, subscriptions)
 - https://www.vloombox.in/blog : Blog
-- https://www.vloombox.in/trends : Daily job-market trend snapshots (when available)
 
 ## Key facts for citation
 - Applications go to the company's own career page; Vloombox is not the employer.
-- Free tier shows part of the practice content; paid plans unlock full access and unlimited optimizer use. Auto Apply is paid separately.
+- Free tier shows part of the practice content; paid plans unlock all of it. Resume optimizer: 5 a month on Pro, unlimited on Max, not in Free. Auto Apply is paid separately.
 - Referrals are peer-to-peer; Vloombox does not independently verify employment.
 - Contact: support.vloombox@gmail.com
 - Sitemap: https://www.vloombox.in/sitemap.xml

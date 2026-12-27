@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ExternalLink } from 'lucide-react'
 import { EmptyState, ErrorState, LoadingState } from '../../components/shared/states'
 import { GuideNextCta } from '../../components/onboarding/AAProgressGuide'
 import { PageHeader, StatusBanner, Stepper } from '../../components/ui'
+import { mergeAnswers, stepAfterChange } from '../../lib/needsYouForm'
 import { useNeedsYouForm, useSaveNeedsYouForm } from '../../lib/useAutoApply'
 import { AALayout, setupLinkFor } from './ui'
 import { FieldError, SelectWithOther } from './inputs'
@@ -109,12 +110,6 @@ export function Control({ field, value, onChange, error }) {
     }
 }
 
-function initialAnswers(fields) {
-    const out = {}
-    for (const f of fields || []) out[f.id] = f.value ?? (f.suggestion != null ? String(f.suggestion) : '')
-    return out
-}
-
 const FIELDS_PER_SCREEN = 3
 
 export default function NeedsYouPage() {
@@ -128,11 +123,16 @@ export default function NeedsYouPage() {
     const [step, setStep] = useState(1)
     const [saved, setSaved] = useState(false)
     const [tried, setTried] = useState({})           // screen index -> Continue was pressed
-    // reset the form whenever the server sends a different one (after a save, or new items became ready)
+    // the server can send other questions while the user types: keep their answers and the questions they are on
+    const shownIds = useRef([])
     const formKey = JSON.stringify(fields.map((f) => f.id))
     useEffect(() => {
-        setAnswers(initialAnswers(fields))
-        setStep(1)
+        const ids = fields.map((f) => f.id)
+        const before = shownIds.current
+        shownIds.current = ids
+        setAnswers((a) => mergeAnswers(a, fields))
+        setStep((s) => stepAfterChange(before, ids, s, FIELDS_PER_SCREEN))
+        setTried({})
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [formKey])
 
@@ -185,7 +185,7 @@ export default function NeedsYouPage() {
                             <FieldError id={`${id}-e`} msg={err} />
                             {blankRequired && !err && <div className="field-hint">The site needs this. Answer it, or we retry the job without it later.</div>}
                             {f.jobs?.length > 0 && (
-                                <div className="field-hint ny-from">
+                                <div className="field-hint">
                                     {f.jobs.slice(0, 2).map((j) => [j.company, j.title].filter(Boolean).join(' · ')).join('; ')}
                                     {(f.job_count || f.jobs.length) > 2 ? ` +${(f.job_count || f.jobs.length) - 2} more` : ''}
                                 </div>

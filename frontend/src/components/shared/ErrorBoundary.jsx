@@ -1,5 +1,6 @@
 import { Component } from 'react'
 import { Link, useLocation } from 'react-router-dom'
+import { isChunkLoadError, mayReload, noteReload } from '../../lib/chunkReload'
 
 // Every route is behind React.lazy(() => import(...)) with content-hashed
 // chunk filenames. Between two deploys, an already-open tab's index.html
@@ -10,12 +11,7 @@ import { Link, useLocation } from 'react-router-dom'
 // app crash, even though the actual fix is just "load the current
 // index.html" — a plain reload. Vite/Rolldown and most bundlers phrase this
 // error consistently enough to detect by message.
-const CHUNK_ERROR_RE = /Failed to fetch dynamically imported module|error loading dynamically imported module|Loading chunk .* failed|Importing a module script failed/i
-const RELOAD_GUARD_KEY = 'eb:chunk-reload-attempted'
-
-function isChunkLoadError(error) {
-    return !!error && CHUNK_ERROR_RE.test(String(error?.message || error))
-}
+// See lib/chunkReload.js.
 
 // ── ErrorBoundary ─────────────────────────────────────────────────
 // Catches a render/lifecycle crash in any child and shows a dark-mono
@@ -25,11 +21,11 @@ function isChunkLoadError(error) {
 class ErrorBoundary extends Component {
     constructor(props) {
         super(props)
-        this.state = { error: null }
+        this.state = { error: null, reloading: false }
     }
 
     static getDerivedStateFromError(error) {
-        return { error }
+        return { error, reloading: isChunkLoadError(error) && mayReload() }
     }
 
     componentDidCatch(error, info) {
@@ -42,23 +38,19 @@ class ErrorBoundary extends Component {
         // render. Guarded via sessionStorage so a genuinely broken deploy
         // (or an offline user) gets exactly one silent attempt, then falls
         // through to the normal card instead of reload-looping forever.
-        if (isChunkLoadError(error)) {
-            let alreadyTried = false
-            try { alreadyTried = sessionStorage.getItem(RELOAD_GUARD_KEY) === '1' } catch { /* private mode */ }
-            if (!alreadyTried) {
-                try { sessionStorage.setItem(RELOAD_GUARD_KEY, '1') } catch { /* private mode — just reload once anyway */ }
-                window.location.reload()
-            }
+        if (isChunkLoadError(error) && mayReload()) {
+            if (noteReload()) window.location.reload()
+            else this.setState({ reloading: false })
         }
     }
 
     render() {
-        const { error } = this.state
+        const { error, reloading } = this.state
         if (!error) return this.props.children
         // Mid-reload for a chunk error (see componentDidCatch) — render
         // nothing rather than flashing the error card for the instant
         // before the reload takes effect.
-        if (isChunkLoadError(error)) return null
+        if (reloading) return null
         if (typeof this.props.fallback === 'function') return this.props.fallback(error)
 
         return (

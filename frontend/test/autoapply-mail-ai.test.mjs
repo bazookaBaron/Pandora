@@ -145,3 +145,47 @@ test("the clean-up of waiting jobs runs, and the wallet notices no longer crash"
   } finally { console.error = real; }
   assert.equal(errors.some((e) => /is not defined/.test(e)), false, errors.join("\n"));
 });
+
+const invite = ({ uid = "ev-1", start = "20991201T090000Z", method = "REQUEST", seq = 0, status = "CONFIRMED" } = {}) =>
+  `BEGIN:VCALENDAR\nMETHOD:${method}\nBEGIN:VEVENT\nUID:${uid}\nSEQUENCE:${seq}\nSTATUS:${status}\nDTSTART:${start}\nSUMMARY:Interview: Backend Engineer - Acme\nEND:VEVENT\nEND:VCALENDAR`;
+for (const column of [true, false]) {
+  test(`calendar invites: a new time replaces the old interview, a cancellation removes it (ics_uid column: ${column})`, async (t) => {
+    t.mock.method(console, "warn", () => {});
+    const w = world();
+    if (!column) {
+      const from = w.mailDb.from;
+      w.mailDb.from = (table) => {
+        const b = from(table);
+        if (table !== "aa_interviews") return b;
+        const missing = { data: null, error: { code: "PGRST204", message: "Could not find the 'ics_uid' column of 'aa_interviews'" } };
+        const { insert, select } = b;
+        b.insert = (r) => ("ics_uid" in r ? { select: () => ({ single: async () => missing }) } : insert(r));
+        b.select = (c) => { select(c); if (/ics_uid/.test(c || "")) b.then = (ok) => Promise.resolve(missing).then(ok); return b; };
+        return b;
+      };
+    }
+    const send = (ics, subject = "Invitation: Interview with Acme", more = {}) => storeInbound({ ...w, payload: payload({ from: "jane@acme.com", subject, text_excerpt: "Interview for Backend Engineer", ics, is_human: true, ...more }) });
+    const times = () => w.mailDb.rows("aa_interviews").map((r) => r.starts_at);
+    assert.ok((await send(invite())).interview);
+    await send(invite({ start: "20991202T090000Z", seq: 1 }), "Updated invitation: Interview with Acme");
+    assert.deepEqual(times(), ["2099-12-02T09:00:00.000Z"]);
+    const cancel = invite({ start: "20991202T090000Z", seq: 2, method: "CANCEL", status: "CANCELLED" });
+    const off = await send(cancel, "Canceled event: Interview with Acme");
+    assert.deepEqual([off.category, off.kind, off.interview], ["important", "recruiter", null]);
+    assert.deepEqual(times(), []);
+  });
+}
+
+test("a cancellation of another meeting, or an unauthenticated one, removes nothing; the AI cannot turn one into an interview", async () => {
+  const w = world();
+  const send = (ics, more = {}) => storeInbound({ ...w, payload: payload({ from: "jane@acme.com", subject: "Interview with Acme", text_excerpt: "Interview for Backend Engineer", ics, is_human: true, ...more }) });
+  await send(invite());
+  await send(invite({ uid: "ev-2", start: "20991205T090000Z", method: "CANCEL" }));
+  await send(invite({ method: "CANCEL" }), { auth: { dmarc: "fail", spf: "fail", dkim: "fail" } });
+  assert.equal(w.mailDb.rows("aa_interviews").length, 1);
+  const event = { ...w.mailDb.rows("aa_mail_events").at(-1), id: 99, dedupe_key: "k99", auth_ok: true, kind_source: "ai_pending", subject: "Canceled event: Interview with Acme", text_excerpt: "Your interview is scheduled" };
+  w.mailDb.rows("aa_mail_events").push(event);
+  const saved = await settleMail({ mailDb: w.mailDb, event, reader: verdict("interview", "Your interview is scheduled") });
+  assert.equal(saved.kind, "recruiter");
+  assert.equal(w.mailDb.rows("aa_interviews").length, 1);
+});

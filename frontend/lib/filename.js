@@ -9,7 +9,7 @@ function slug(value, fallback) {
     .normalize("NFKD")
     .replace(/[^\w\s-]/g, "")
     .trim()
-    .replace(/\s+/g, "_");
+    .replace(/\s+/g, "_") || fallback; // a name with no Latin letters leaves nothing
 }
 
 // Accepts either an already-split { firstName, lastName } or a single

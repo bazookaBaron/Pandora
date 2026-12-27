@@ -184,6 +184,7 @@ export async function finalizeCancelRequests({ db, limit = 50 }) {
 /**
  * Keep unfulfilled batches alive: an open batch with credits left whose expires_at is within 3 days (or already
  * past) gets expires_at = now + 7 days, so the scheduler never expires it while it still owes applications.
+ * Legacy packs only (paid up front). A wallet batch (rate_paise set) owes nothing: it ends at its own expires_at.
  */
 export async function extendUnfulfilled({ db, now = new Date(), limit = 200 }) {
   const soon = new Date(now.getTime() + EXTEND_WHEN_WITHIN_MS).toISOString();
@@ -191,6 +192,7 @@ export async function extendUnfulfilled({ db, now = new Date(), limit = 200 }) {
     .from("aa_batches")
     .select("id, status, credits_used, credits_total, expires_at")
     .in("status", OPEN_BATCH)
+    .is("rate_paise", null)
     .lt("expires_at", soon)
     .limit(limit);
   if (error) throw error;

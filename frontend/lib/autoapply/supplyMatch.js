@@ -389,11 +389,21 @@ const LEVEL_YEARS = [
   [/\b(lead|sde\s*-?\s*(?:3|iii)|engineer\s*(?:iii|3)|smts)\b/i, 6],
   [/\b(senior|sr\.?)\b/i, 4],
 ];
+// experience.py _NOT_LEVEL: words that look like a level but name the job itself ("Staff Nurse", "Interior Architect",
+// "School Principal", "Lead Generation"). They are taken out before the level words are looked for.
+const NOT_LEVEL_RE = new RegExp([
+  String.raw`\bstaff(?=\s+(?:registered |clinical |pediatric |general )?(?:nurses?|accountants?|attorneys?|pharmacists?|physicians?|therapists?|auditors?|writers?|photographers?|assistants?|midwi\w+|dentists?|veterinarians?|rn|lpn|psychologists?)\b)`,
+  String.raw`\b(?:landscape|interior|design|building|naval|urban|junior|graduate|assistant)\s+architects?\b`,
+  String.raw`\b(?:(?:school|vice|assistant|deputy|college)\s+)+principal\b`,
+  String.raw`\bprincipal(?=\s*[-,]\s*[\w ]*school\b)`,
+  String.raw`\blead(?=[\s-]+gen)`,
+].join("|"), "gi");
 const TITLE_YEARS_RE = /(?<![\d.\w])(\d{1,2})(?:\.\d)?\s*(?:\+|plus)?\s*(?:(?:-|–|—|to)\s*\d{1,2}(?:\.\d)?\s*\+?)?\s*(?:years?|yrs?|yoe)\b/gi;
 export function tooSenior(title, years) {
   if (years === null || years === undefined) return false;
   const named = [...String(title || "").matchAll(TITLE_YEARS_RE)].map((m) => Number(m[1])).filter((n) => n <= 30);
-  const need = named.length ? Math.min(...named) : (LEVEL_YEARS.find(([rx]) => rx.test(title || "")) || [])[1];
+  const level = String(title || "").replace(NOT_LEVEL_RE, " ");
+  const need = named.length ? Math.min(...named) : (LEVEL_YEARS.find(([rx]) => rx.test(level)) || [])[1];
   return need !== undefined && need > years + 1;
 }
 

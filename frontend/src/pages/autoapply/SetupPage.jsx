@@ -15,7 +15,7 @@ import { completedDegree, HIGHEST_BY_LEVEL, LEVEL } from '../apply/resumeFacts'
 import {
     APPLY_COUNTRY_OPTIONS, BRANCHES, DEGREES, DEGREE_NAMES, EMAIL_RE, GRAD_YEARS, LOCATION_OPTIONS, anywhereFor, locationUiOptions,
     MAX_LOCATIONS, MAX_SKILLS, MAX_TITLES, PAGE_GROUPS, PHONE_CODES, PROFILE_KEYS, SCHEMA_BY_KEY, SKILLS, TITLE_OPTIONS,
-    checkAnswer, closestOption, fmtNum, isRequired, isShown, maskPhoneDigits, optionsOf, pageOfQuestion, parseNumber,
+    checkAnswer, closestOption, fmtNum, isRequired, isShown, maskPhoneDigits, typedPhoneDigits, optionsOf, pageOfQuestion, parseNumber,
     softWarnings, splitOptionalErrors, splitPhone, validateProfileDraft, validateSetupAnswers,
 } from '../../../lib/autoapply/setupOptions.js'
 import { applyCountryOf, countryNameFor, workAuthDefault } from '../../../lib/autoapply/applyCountry.js'
@@ -154,8 +154,8 @@ function PhoneInput({ id, value, onChange, onBlur, invalid, describedBy, require
                 {PHONE_CODES.map((c) => <option key={c.cc} value={c.cc}>{c.label}</option>)}
             </select>
             <input id={id} className="input-field" type="tel" inputMode="numeric" autoComplete="tel-national" value={maskPhoneDigits(cc, digits)}
-                maxLength={15} placeholder={code.cc === '91' ? '98765 43210' : 'Digits only'}
-                onChange={(e) => emit(cc, e.target.value.replace(/\D/g, '').replace(/^0/, '').slice(0, 11))} onBlur={onBlur}
+                maxLength={20} placeholder={code.cc === '91' ? '98765 43210' : 'Digits only'}
+                onChange={(e) => emit(cc, typedPhoneDigits(cc, e.target.value))} onBlur={onBlur}
                 aria-required={required} aria-invalid={invalid} aria-describedby={describedBy} />
         </div>
     )
@@ -272,9 +272,16 @@ function RoleStep({ me, onNext, draft }) {
     const [titles, setTitles] = useState(() => keepListed(p0.titles, titleOptions).slice(0, MAX_TITLES))
     // the country Auto Apply applies in (US / IN / EU): only its jobs are matched, and the location list follows it
     const [country, setCountry] = useState(() => me?.apply_country || applyCountryOf(p0, {}, me?.profile_country))
-    const locOptions = locationUiOptions(country)
+    // cities typed in onboarding are in no list: they stay while the country stays the one they were saved with
+    const [typedLocs] = useState(() => ({
+        country,
+        options: (Array.isArray(p0.locations) ? p0.locations : [])
+            .filter((v) => typeof v === 'string' && v.trim() && !keepListed([v], LOCATION_OPTIONS).length)
+            .map((v) => ({ value: v, label: v })),
+    }))
+    const locOptions = country === typedLocs.country ? [...typedLocs.options, ...locationUiOptions(country)] : locationUiOptions(country)
     const [locs, setLocs] = useState(() => {
-        const l = keepListed(p0.locations, LOCATION_OPTIONS).filter((v) => locOptions.some((o) => o.value === v) || !LOCATION_UI_VALUES_OTHER(country).has(v))
+        const l = keepListed(p0.locations, [...typedLocs.options, ...LOCATION_OPTIONS]).filter((v) => locOptions.some((o) => o.value === v) || !LOCATION_UI_VALUES_OTHER(country).has(v))
         return l.length ? l : [anywhereFor(country)]
     })
     const changeCountry = (c) => {
@@ -602,11 +609,14 @@ function AnswersPage({ page, me, draft, onNext, onBack, done, go }) {
         if (!answersQ.data || values !== null) return
         setValues(seedAnswers(answersQ.data.answers, draft, all, prefsJson(me), { applyCountry: me?.apply_country, profileCountry: me?.profile_country }))
     }, [answersQ.data, draft, all, values, me])
+    // once per link: typing changes `values`, and must not pull the focus back here
+    const focused = useRef('')
     useEffect(() => {
-        if (!focusField || values === null) return
+        if (!focusField || values === null || focused.current === `${page}:${focusField}`) return
+        focused.current = `${page}:${focusField}`
         const el = document.getElementById(`ans-${focusField}`)
         if (el) { el.scrollIntoView({ block: 'center' }); el.focus?.() }
-    }, [focusField, values])
+    }, [focusField, values, page])
 
     if (answersQ.isLoading || (answersQ.data && values === null)) return <LoadingState label="Loading questions…" />
     if (answersQ.isError) return <ErrorState err={answersQ.error} onRetry={() => answersQ.refetch()} title="Could not load questions" />

@@ -160,8 +160,6 @@ export default function ProfilePage() {
                             meta={planLoading ? undefined : planLabel} metaTone={planTone(plan).tone} to="/pricing" />
                     </li>
                     <li>
-                    </li>
-                    <li>
                         <Row leading={<LifeBuoy size={18} aria-hidden="true" />} title="Help" onClick={() => setView('help')} />
                     </li>
                     <li>
@@ -208,40 +206,39 @@ export default function ProfilePage() {
                     <ReferralProfileCard user={user} />
                     <ProgressSection user={user} />
 
-                    {/* Password: only for email/password accounts */}
-                    {!isOAuth && (
-                        <section className="me-block" aria-labelledby="pf-security-h">
-                            <h2 className="me-block-title" id="pf-security-h">Password</h2>
-                            <form onSubmit={handleChangePassword} className="profile-form">
-                                <div className="sys-field">
-                                    <label className="sys-field-label" htmlFor="pf-new-pw">New password</label>
-                                    <div className="pw-row">
-                                        <input
-                                            id="pf-new-pw"
-                                            type={showNewPw ? 'text' : 'password'}
-                                            className="input-field"
-                                            placeholder="Min. 8 characters"
-                                            minLength={8}
-                                            autoComplete="new-password"
-                                            value={newPw}
-                                            onChange={e => setNewPw(e.target.value)}
-                                        />
-                                        <button type="button" className="icon-btn" onClick={() => setShowNewPw(v => !v)}
-                                            aria-label={showNewPw ? 'Hide password' : 'Show password'} aria-pressed={showNewPw}>
-                                            {showNewPw ? <EyeOff size={16} aria-hidden="true" /> : <Eye size={16} aria-hidden="true" />}
-                                        </button>
-                                    </div>
-                                    <PwStrengthBar password={newPw} />
+                    {/* Password: a Google account may add one, then both ways to sign in work */}
+                    <section className="me-block" aria-labelledby="pf-security-h">
+                        <h2 className="me-block-title" id="pf-security-h">Password</h2>
+                        {isOAuth && <p className="field-hint">Add a password if you also want to sign in with your email.</p>}
+                        <form onSubmit={handleChangePassword} className="profile-form">
+                            <div className="sys-field">
+                                <label className="sys-field-label" htmlFor="pf-new-pw">New password</label>
+                                <div className="pw-row">
+                                    <input
+                                        id="pf-new-pw"
+                                        type={showNewPw ? 'text' : 'password'}
+                                        className="input-field"
+                                        placeholder="Min. 8 characters"
+                                        minLength={8}
+                                        autoComplete="new-password"
+                                        value={newPw}
+                                        onChange={e => setNewPw(e.target.value)}
+                                    />
+                                    <button type="button" className="icon-btn" onClick={() => setShowNewPw(v => !v)}
+                                        aria-label={showNewPw ? 'Hide password' : 'Show password'} aria-pressed={showNewPw}>
+                                        {showNewPw ? <EyeOff size={16} aria-hidden="true" /> : <Eye size={16} aria-hidden="true" />}
+                                    </button>
                                 </div>
-                                <div className="profile-actions">
-                                    <Button type="submit" variant="primary" busy={pwLoading} busyLabel="Updating…">Update password</Button>
-                                </div>
-                                {pwStatus.msg && (
-                                    <p className={`sys-note ${pwStatus.type === 'error' ? 'is-danger' : 'is-ok'}`} role="status">{pwStatus.msg}</p>
-                                )}
-                            </form>
-                        </section>
-                    )}
+                                <PwStrengthBar password={newPw} />
+                            </div>
+                            <div className="profile-actions">
+                                <Button type="submit" variant="primary" busy={pwLoading} busyLabel="Updating…">{isOAuth ? 'Save password' : 'Update password'}</Button>
+                            </div>
+                            {pwStatus.msg && (
+                                <p className={`sys-note ${pwStatus.type === 'error' ? 'is-danger' : 'is-ok'}`} role="status">{pwStatus.msg}</p>
+                            )}
+                        </form>
+                    </section>
                 </div>
             </Sheet>
 

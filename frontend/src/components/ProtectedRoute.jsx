@@ -1,8 +1,10 @@
-import { Navigate } from 'react-router-dom'
+import { Navigate, useLocation } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
+import { authPathFor } from '../lib/returnTo'
 
 export default function ProtectedRoute({ children }) {
     const { session, loading } = useAuth()
+    const location = useLocation()
 
     if (loading) {
         return (
@@ -13,7 +15,7 @@ export default function ProtectedRoute({ children }) {
     }
 
     if (!session) {
-        return <Navigate to="/auth" replace />
+        return <Navigate to={authPathFor(location)} replace />
     }
 
     return children

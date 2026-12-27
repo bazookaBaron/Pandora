@@ -21,6 +21,9 @@ export function redact(input) {
         process.env.ANTHROPIC_API_KEY,
         process.env.OPENAI_API_KEY,
         process.env.SUPABASE_SERVICE_ROLE_KEY,
+        process.env.RAZORPAY_KEY_SECRET,
+        process.env.RAZORPAY_WEBHOOK_SECRET,
+        process.env.RESEND_API_KEY,
         process.env.LEMONSQUEEZY_API_KEY,
         process.env.LEMONSQUEEZY_WEBHOOK_SECRET,
     ]) {

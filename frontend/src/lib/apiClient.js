@@ -39,10 +39,18 @@ let refreshPromise = null
 function refreshSessionOnce() {
     if (!refreshPromise) {
         refreshPromise = supabase.auth.refreshSession()
-            .catch(() => ({ data: { session: null } }))
+            .catch((error) => ({ data: { session: null }, error }))
             .finally(() => { refreshPromise = null })
     }
     return refreshPromise
+}
+
+// A refresh that failed on the network, with a 5xx or a rate limit says nothing
+// about the session: only a definite rejection may sign the user out.
+function isTransientRefreshError(error) {
+    if (!error) return false
+    const status = Number(error.status) || 0
+    return status === 0 || status >= 500 || status === 429 || error.name === 'AuthRefreshDiscardedError'
 }
 
 // A retried request still 401ing means the session is genuinely dead
@@ -159,22 +167,18 @@ export async function apiFetch(path, opts = {}) {
     // 401 while we *did* send a token → the token is stale/expired (not a
     // never-logged-in call). Refresh once (shared across concurrent 401s) and
     // retry the original request a single time. If it still 401s — or the
-    // refresh yields nothing / the same token — emit a global 'auth:expired'
+    // refresh is rejected / yields the same token — emit a global 'auth:expired'
     // signal so the app can prompt a re-login, then fall through to the throw.
+    // A refresh that could not be done (offline, outage) only throws.
     if (res.status === 401 && initialToken) {
-        let newToken = null
-        try {
-            const { data } = await refreshSessionOnce()
-            newToken = data?.session?.access_token || null
-        } catch {
-            newToken = null
-        }
+        const { data, error: refreshError } = await refreshSessionOnce()
+        const newToken = data?.session?.access_token || null
 
         if (newToken && newToken !== initialToken) {
             ;({ res, parsed } = await send(newToken))
         }
 
-        if (res.status === 401) emitAuthExpired()
+        if (res.status === 401 && (newToken || !isTransientRefreshError(refreshError))) emitAuthExpired()
     }
 
     if (!res.ok) {

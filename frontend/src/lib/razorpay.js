@@ -1,4 +1,6 @@
 import { apiFetch } from './apiClient'
+import { subscribeError, verifyError } from './billing'
+import { checkoutResult } from './checkoutResult'
 
 const SCRIPT_SRC = 'https://checkout.razorpay.com/v1/checkout.js'
 let scriptPromise = null
@@ -27,6 +29,7 @@ function loadCheckoutScript() {
 export async function openRazorpayOrder({ keyId, orderId, amount, currency = 'INR', description, user }) {
     await loadCheckoutScript()
     return new Promise((resolve, reject) => {
+        const result = checkoutResult({ onPaid: resolve, onError: reject, closedMessage: 'Payment cancelled.' })
         const rzp = new window.Razorpay({
             key: keyId,
             order_id: orderId,
@@ -38,19 +41,11 @@ export async function openRazorpayOrder({ keyId, orderId, amount, currency = 'IN
             prefill: { email: user?.email || '', name: user?.user_metadata?.full_name || '' },
             theme: { color: '#22d3ee' },
             modal: {
-                ondismiss: () => {
-                    const e = new Error('Payment cancelled.')
-                    e.code = 'dismissed'
-                    reject(e)
-                },
+                ondismiss: result.closed,
             },
-            handler: (resp) => resolve(resp),
+            handler: result.paid,
         })
-        rzp.on('payment.failed', (r) => {
-            const e = new Error(r?.error?.description || 'The payment failed. Please try another method.')
-            e.code = 'failed'
-            reject(e)
-        })
+        rzp.on('payment.failed', result.failed)
         rzp.open()
     })
 }
@@ -73,7 +68,7 @@ export function startCheckout({ plan, billingPeriod, user, shown }) {
  *
  * Resolves with { ok, plan, status } on a verified payment. Rejects with an
  * Error whose `.code` is 'dismissed' | 'failed' | 'verify' | 'unconfigured'
- * | 'network'.
+ * | 'already' | 'network'; its message is a sentence for the user.
  */
 export async function startRazorpaySubscription({ plan, billingPeriod, user, shown }) {
     await loadCheckoutScript()
@@ -82,17 +77,26 @@ export async function startRazorpaySubscription({ plan, billingPeriod, user, sho
     try {
         created = await apiFetch('/api/subscriptions/create', { json: { plan, billingPeriod, shown } })
     } catch (err) {
-        const e = new Error(err?.body?.error === 'plan_not_configured'
-            ? 'This plan isn’t available yet.'
-            : (/^price_/.test(err?.body?.error || '') && err.body.message) || err?.message || 'Could not start the subscription.')
-        const code = err?.body?.error || ''
-        e.code = /unconfigured/.test(code) ? 'unconfigured'
-            : code === 'already_subscribed' || code === 'subscription_processing' ? 'already'
-            : 'network'
-        throw e
+        throw subscribeError(err)
     }
 
     return new Promise((resolve, reject) => {
+        const verify = async (resp) => {
+            try {
+                const verified = await apiFetch('/api/subscriptions/verify', {
+                    timeout: 60_000,
+                    json: {
+                        razorpay_payment_id: resp.razorpay_payment_id,
+                        razorpay_subscription_id: resp.razorpay_subscription_id,
+                        razorpay_signature: resp.razorpay_signature,
+                    },
+                })
+                resolve(verified)
+            } catch (err) {
+                reject(verifyError(err))
+            }
+        }
+        const result = checkoutResult({ onPaid: verify, onError: reject, closedMessage: 'Checkout closed.' })
         const rzp = new window.Razorpay({
             key: created.keyId,
             subscription_id: created.subscription_id,
@@ -102,37 +106,11 @@ export async function startRazorpaySubscription({ plan, billingPeriod, user, sho
             prefill: { email: user?.email || '', name: user?.user_metadata?.full_name || '' },
             theme: { color: '#22d3ee' },
             modal: {
-                ondismiss: () => {
-                    const e = new Error('Checkout closed.')
-                    e.code = 'dismissed'
-                    reject(e)
-                },
+                ondismiss: result.closed,
             },
-            handler: async (resp) => {
-                try {
-                    const verified = await apiFetch('/api/subscriptions/verify', {
-                        timeout: 60_000,
-                        json: {
-                            razorpay_payment_id: resp.razorpay_payment_id,
-                            razorpay_subscription_id: resp.razorpay_subscription_id,
-                            razorpay_signature: resp.razorpay_signature,
-                        },
-                    })
-                    resolve(verified)
-                } catch (err) {
-                    const e = new Error(err?.body?.error === 'signature_mismatch'
-                        ? 'We could not verify that payment. If you were charged, contact support.'
-                        : 'Payment verification failed. If you were charged, contact support.')
-                    e.code = 'verify'
-                    reject(e)
-                }
-            },
+            handler: result.paid,
         })
-        rzp.on('payment.failed', (r) => {
-            const e = new Error(r?.error?.description || 'The payment failed. Please try another method.')
-            e.code = 'failed'
-            reject(e)
-        })
+        rzp.on('payment.failed', result.failed)
         rzp.open()
     })
 }

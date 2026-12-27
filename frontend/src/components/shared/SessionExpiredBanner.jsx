@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { supabase } from '../../lib/supabase'
+import { authPathFor } from '../../lib/returnTo'
 
 // ── SessionExpiredBanner ──────────────────────────────────────────
 // Listens for the global `auth:expired` event that apiClient fires when a
@@ -43,7 +44,7 @@ export default function SessionExpiredBanner() {
                 Your session expired — please sign in again.
             </span>
             <button
-                onClick={() => { setShow(false); navigate('/auth') }}
+                onClick={() => { setShow(false); navigate(authPathFor(window.location)) }}
                 style={{
                     padding: '4px 14px', borderRadius: 6, border: '1px solid color-mix(in srgb, var(--warm) 50%, transparent)',
                     background: 'none', color: 'var(--warm)', cursor: 'pointer',

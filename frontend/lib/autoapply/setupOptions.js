@@ -179,6 +179,28 @@ export const GRAD_YEARS = () => Array.from({ length: thisYear() + 4 - GRAD_YEAR_
 
 // ── text patterns ─────────────────────────────────────────────────────────
 const NAME_RE = "^[\\p{L}][\\p{L} .'\\-]*$";
+const OTHER_PHONE_CODES = (
+  "Afghanistan 93|Albania 355|Algeria 213|Andorra 376|Angola 244|Argentina 54|Armenia 374|Austria 43|" +
+  "Azerbaijan 994|Bahrain 973|Belarus 375|Belgium 32|Belize 501|Benin 229|Bhutan 975|Bolivia 591|" +
+  "Bosnia and Herzegovina 387|Botswana 267|Brazil 55|Brunei 673|Bulgaria 359|Burkina Faso 226|Burundi 257|" +
+  "Cambodia 855|Cameroon 237|Cape Verde 238|Central African Republic 236|Chad 235|Chile 56|China 86|Colombia 57|" +
+  "Comoros 269|Congo 242|Costa Rica 506|Croatia 385|Cuba 53|Cyprus 357|Czech Republic 420|DR Congo 243|" +
+  "Denmark 45|Djibouti 253|Ecuador 593|Egypt 20|El Salvador 503|Equatorial Guinea 240|Eritrea 291|Estonia 372|" +
+  "Eswatini 268|Ethiopia 251|Fiji 679|Finland 358|France 33|Gabon 241|Gambia 220|Georgia 995|Ghana 233|" +
+  "Greece 30|Guatemala 502|Guinea 224|Guinea-Bissau 245|Guyana 592|Haiti 509|Honduras 504|Hong Kong 852|" +
+  "Hungary 36|Iceland 354|Indonesia 62|Iran 98|Iraq 964|Israel 972|Italy 39|Ivory Coast 225|Japan 81|Jordan 962|" +
+  "Kenya 254|Kosovo 383|Kuwait 965|Kyrgyzstan 996|Laos 856|Latvia 371|Lebanon 961|Lesotho 266|Liberia 231|" +
+  "Libya 218|Liechtenstein 423|Lithuania 370|Luxembourg 352|Macau 853|Madagascar 261|Malawi 265|Malaysia 60|" +
+  "Maldives 960|Mali 223|Malta 356|Mauritania 222|Mauritius 230|Mexico 52|Moldova 373|Monaco 377|Mongolia 976|" +
+  "Montenegro 382|Morocco 212|Mozambique 258|Myanmar 95|Namibia 264|New Zealand 64|Nicaragua 505|Niger 227|" +
+  "Nigeria 234|North Macedonia 389|Norway 47|Oman 968|Pakistan 92|Palestine 970|Panama 507|Papua New Guinea 675|" +
+  "Paraguay 595|Peru 51|Philippines 63|Poland 48|Portugal 351|Qatar 974|Romania 40|Russia / Kazakhstan 7|" +
+  "Rwanda 250|Saudi Arabia 966|Senegal 221|Serbia 381|Seychelles 248|Sierra Leone 232|Slovakia 421|Slovenia 386|" +
+  "Somalia 252|South Africa 27|South Korea 82|South Sudan 211|Spain 34|Sudan 249|Suriname 597|Sweden 46|" +
+  "Switzerland 41|Syria 963|Taiwan 886|Tajikistan 992|Tanzania 255|Thailand 66|Togo 228|Tunisia 216|Turkey 90|" +
+  "Turkmenistan 993|Uganda 256|Ukraine 380|Uruguay 598|Uzbekistan 998|Venezuela 58|Vietnam 84|Yemen 967|" +
+  "Zambia 260|Zimbabwe 263"
+).split("|").map((s) => ({ cc: s.slice(s.lastIndexOf(" ") + 1), name: s.slice(0, s.lastIndexOf(" ")) }));
 // Mobile country codes: the dropdown next to the number. `re` checks the national number (digits only, no trunk 0).
 export const PHONE_CODES = [
   { cc: "91", label: "India +91", re: /^[6-9]\d{9}$/, msg: "Enter a 10-digit mobile starting 6–9." },
@@ -193,9 +215,15 @@ export const PHONE_CODES = [
   { cc: "977", label: "Nepal +977", re: /^9\d{9}$/, msg: "Enter a 10-digit mobile starting 9." },
   { cc: "880", label: "Bangladesh +880", re: /^1\d{9}$/, msg: "Enter a 10-digit mobile starting 1." },
   { cc: "94", label: "Sri Lanka +94", re: /^7\d{8}$/, msg: "Enter a 9-digit mobile starting 7." },
+  // every other country: the general E.164 rule (at most 15 digits with the code)
+  ...OTHER_PHONE_CODES.map(({ cc, name }) => ({ cc, label: `${name} +${cc}`, re: new RegExp(`^\\d{6,${15 - cc.length}}$`), msg: "Enter the full number, digits only." })),
 ];
-// stored: '+91 98765 43210' (India, unchanged) or '+<code> <digits>'
-export const PHONE_RE = /^\+(91 [6-9]\d{4} \d{5}|\d{1,3} \d{8,11})$/;
+// numbers of these countries really start with 0; anywhere else a leading 0 is the trunk prefix and is dropped
+const KEEPS_ZERO = new Set(["39", "225", "241", "242"]);
+const dropTrunk = (cc, d) => (KEEPS_ZERO.has(cc) ? d : d.replace(/^0/, ""));
+const phoneChars = (v) => String(v ?? "").replace(/[\s\-().]/g, "").replace(/^00(?=[1-9])/, "+");
+// stored: '+91 98765 43210' (India, unchanged) or '+<code> <digits>' (the space marks where the code ends)
+export const PHONE_RE = /^\+(91 [6-9]\d{4} \d{5}|\d{1,3} \d{6,14})$/;
 const LINKEDIN_RE = "^https://([a-z]{2,3}\\.)?linkedin\\.com/in/[A-Za-z0-9\\-_%]{2,100}/?$";
 export const ORG_RE = "^[\\p{L}\\p{N}][\\p{L}\\p{N} .,'&()/+\\-]*$";
 const URL_RE = "^https://[A-Za-z0-9.-]+\\.[A-Za-z]{2,}(/[^\\s<>\"']*)?$";
@@ -314,15 +342,15 @@ function splitCode(d) {
   if (!d.startsWith("+")) return null;
   const rest = d.slice(1);
   const hit = PHONE_CODES.filter((c) => rest.startsWith(c.cc)).sort((a, b) => b.cc.length - a.cc.length)
-    .find((c) => c.re.test(rest.slice(c.cc.length).replace(/^0/, ""))) || PHONE_CODES.find((c) => rest.startsWith(c.cc));
-  return hit ? { cc: hit.cc, digits: rest.slice(hit.cc.length).replace(/^0/, "") } : null;
+    .find((c) => c.re.test(dropTrunk(c.cc, rest.slice(c.cc.length)))) || PHONE_CODES.find((c) => rest.startsWith(c.cc));
+  return hit ? { cc: hit.cc, digits: dropTrunk(hit.cc, rest.slice(hit.cc.length)) } : null;
 }
 /**
  * Mobile -> '+91 98765 43210' (India) / '+44 7911123456' (other listed codes), or null.
- * Accepts '+<code> number', and for India also 91 / 0 prefixes; spaces, dashes and brackets are ignored.
+ * Accepts '+<code> number' or '00<code> number', and for India also 91 / 0 prefixes; spaces, dashes and brackets are ignored.
  */
 export function normalisePhone(v) {
-  let d = String(v ?? "").replace(/[\s\-().]/g, "");
+  let d = phoneChars(v);
   const split = splitCode(d);
   if (split) {
     const c = PHONE_CODES.find((x) => x.cc === split.cc);
@@ -336,7 +364,7 @@ export function normalisePhone(v) {
 }
 /** The error for a mobile that does not fit its country code ("Enter a 10-digit mobile starting 6–9."). */
 export function phoneMessage(v) {
-  const d = String(v ?? "").replace(/[\s\-().]/g, "");
+  const d = phoneChars(v);
   const split = splitCode(d);
   const c = split ? PHONE_CODES.find((x) => x.cc === split.cc) : !d.startsWith("+") ? PHONE_CODES[0] : null;
   return c ? c.msg : "Pick the country code, then type the mobile number (digits only).";
@@ -347,9 +375,13 @@ export function maskPhoneDigits(cc, digits) {
   if (cc === "91") return d.length > 5 ? `${d.slice(0, 5)} ${d.slice(5)}` : d;
   return d.replace(/(\d{3})(?=\d{4})/g, "$1 ").trim();
 }
+/** What is typed in the digits box -> the digits to keep: no trunk 0 (except where numbers start with 0), E.164 length. */
+export function typedPhoneDigits(cc, raw) {
+  return dropTrunk(cc, String(raw ?? "").replace(/\D/g, "")).slice(0, cc === "91" ? 11 : 15 - cc.length);
+}
 /** Stored phone -> { cc, digits } for the code dropdown + digits box (India when unknown). */
 export function splitPhone(v) {
-  const d = String(v ?? "").replace(/[\s\-().]/g, "");
+  const d = phoneChars(v);
   const split = splitCode(d);
   if (split) return split;
   const n = normalisePhone(d);
@@ -700,7 +732,10 @@ export function validatePrefsInput(prefs = {}, { saved } = {}) {
       // a location of another market (picked before switching the country) would never match: rejected
       const allowed = locationUiOptions(m).map((x) => x.value.toLowerCase());
       const extra = m === "IN" ? LOCATION_OPTIONS.filter((x) => !US_LOCATION_UI_OPTIONS.includes(x) && !EU_LOCATION_UI_OPTIONS.includes(x)).map((x) => x.value.toLowerCase()) : [];
-      const bad = (out.locations || []).find((l) => l !== "Remote" && !allowed.includes(l.toLowerCase()) && !extra.includes(l.toLowerCase()));
+      // a city typed in onboarding is in no list: it stays valid while the country it was saved with stays the same
+      const sameCountry = saved && typeof saved === "object" && String(saved.apply_country || m).toUpperCase() === m;
+      const typed = (l) => !!sameCountry && !matchOption(LOCATION_OPTIONS, l);
+      const bad = (out.locations || []).find((l) => l !== "Remote" && !allowed.includes(l.toLowerCase()) && !extra.includes(l.toLowerCase()) && !typed(l));
       if (bad && !errors.locations) errors.locations = `"${bad}" is not in ${APPLY_COUNTRY_LABELS[m]}.`;
     }
   } else delete out.apply_country;

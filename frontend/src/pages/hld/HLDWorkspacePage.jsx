@@ -9,6 +9,7 @@ import ReactFlow, {
 import 'reactflow/dist/style.css'
 import { useProgress } from '../../lib/useProgress'
 import { useAuth } from '../../contexts/AuthContext'
+import { nextNodeId, restoreNodes } from '../../lib/hldNodes'
 import { useMediaQuery } from '../../lib/useMediaQuery'
 import { apiFetch, ApiError, isUsageLimit } from '../../lib/apiClient'
 import { LockedPanel } from '../../components/shared/PaywallGate'
@@ -178,9 +179,6 @@ function CustomEdge({ id, sourceX, sourceY, targetX, targetY, sourcePosition, ta
 
 const nodeTypes = { hldNode: HLDNode }
 const edgeTypes = { custom: CustomEdge }
-
-let nodeId = 100
-const nextId = () => `n${++nodeId}`
 
 // ── Score Ring ───────────────────────────────────────────────────────
 function ScoreRing({ score }) {
@@ -391,7 +389,7 @@ function HLDWorkspaceInner() {
         if (hydratedRef.current || !user || !progressLoaded || !problem) return
         const s = prog?.state
         if (s) {
-            if (s.nodes) setNodes(s.nodes)
+            if (s.nodes) setNodes(restoreNodes(s.nodes, { onRename: renameNode, onDelete: deleteNode }))
             if (s.edges) setEdges(s.edges)
             if (s.viewport && rfInstance) { rfInstance.setViewport(s.viewport); viewportAppliedRef.current = true }
             if (s.frNfr) setFrNfr(s.frNfr)
@@ -504,10 +502,9 @@ function HLDWorkspaceInner() {
         if (!typeKey || !rfInstance) return
         const cfg = NODE_TYPES_CONFIG.find(n => n.type === typeKey)
         if (!cfg) return
-        const rect = e.currentTarget.getBoundingClientRect()
-        const pos = rfInstance.screenToFlowPosition({ x: e.clientX - rect.left, y: e.clientY - rect.top })
+        const pos = rfInstance.screenToFlowPosition({ x: e.clientX, y: e.clientY }) // takes screen points as they are
         setNodes(nds => [...nds, {
-            id: nextId(), type: 'hldNode', position: pos,
+            id: nextNodeId(nds), type: 'hldNode', position: pos,
             data: {
                 label: cfg.label, emoji: cfg.emoji, color: cfg.color,
                 renameable: cfg.type === 'custom', // only custom service is renameable by default — extend if desired
@@ -628,7 +625,7 @@ function HLDWorkspaceInner() {
             pos = rfInstance.screenToFlowPosition({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 })
         }
         setNodes(nds => [...nds, {
-            id: nextId(), type: 'hldNode', position: pos,
+            id: nextNodeId(nds), type: 'hldNode', position: pos,
             data: {
                 label: cfg.label, emoji: cfg.emoji, color: cfg.color,
                 renameable: cfg.type === 'custom',

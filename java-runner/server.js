@@ -16,7 +16,7 @@ import path from 'node:path';
 import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';
 import {
-    LIMITS, Semaphore, childEnv, detectMainClass, killUid, runProcess, safeJoin, secretsMatch, validateRequest,
+    LIMITS, Semaphore, childEnv, detectMainClass, killUid, runProcess, secretsMatch, validateRequest, writeSources,
 } from './lib.js';
 
 const intEnv = (name, dflt) => {
@@ -84,17 +84,13 @@ export function createApp(opts = {}) {
         try {
             workDir = await fs.mkdtemp(path.join(tmpdir(), 'java-run-'));
             await fs.chmod(workDir, 0o700).catch(() => { });
-            if (sandbox) await fs.chown(workDir, sandbox.uid, sandbox.gid);
             const env = childEnv(workDir);
-
-            for (const f of v.files) {
-                await fs.writeFile(safeJoin(workDir, f.name), f.content, 'utf-8');
-            }
+            await writeSources(workDir, v.files, sandbox);
 
             // File names are regex-validated, so none can start with '-' or be treated as an option.
             const compile = await runProcess(
                 'javac',
-                ['-J-Xmx256m', '-encoding', 'UTF-8', '-proc:none', '-d', '.', ...v.files.map((f) => f.name)],
+                ['-J-Xmx256m', '-J-XX:+UseSerialGC', '-encoding', 'UTF-8', '-proc:none', '-d', '.', ...v.files.map((f) => f.name)],
                 { cwd: workDir, env, timeoutMs: compileTimeout, maxBytes: maxOutput, ulimit: ulimitFor(30), sandbox },
             );
             const compileOut = { stdout: compile.stdout, stderr: compile.stderr, code: compile.code };
@@ -117,12 +113,11 @@ export function createApp(opts = {}) {
             console.error('[java-runner] run failed:', err);
             res.status(500).json({ error: 'internal error' });
         } finally {
-            if (sandbox) {
-                killUid(sandbox.uid, sandbox.gid);
-                freeSlots.push(slot);
-            }
+            // the uid goes back only when nothing runs under it any more
+            if (sandbox) await killUid(sandbox.uid, sandbox.gid);
+            if (workDir) await fs.rm(workDir, { recursive: true, force: true }).catch(() => { });
+            if (sandbox) freeSlots.push(slot);
             release();
-            if (workDir) fs.rm(workDir, { recursive: true, force: true }).catch(() => { });
         }
     });
 

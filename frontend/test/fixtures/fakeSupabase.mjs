@@ -94,7 +94,11 @@ export function createFakeDb(seed = {}) {
       update(patch) { op = "update"; payload = patch; return b; },
       upsert(rows, o = {}) { op = "upsert"; payload = rows; opts = o; return b; },
       delete() { op = "delete"; return b; },
-      eq(c, v) { filters.push((r) => r[c] === v); return b; },
+      eq(c, v) {
+        const [col, path] = c.split("->>");            // PostgREST json path: compared as text
+        filters.push(path ? (r) => r[col]?.[path] != null && String(r[col][path]) === String(v) : (r) => r[c] === v);
+        return b;
+      },
       or(expr) {
         const conds = String(expr).split(",").map((part) => {
           const [c, op, ...rest] = part.split(".");

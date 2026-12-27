@@ -1,9 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
-import worker, { deliverOrPark, retryPending, isPoison, DURABLE, RETRY } from '../src/index.js';
+import fs from 'node:fs';
+import worker, { deliverOrPark, retryPending, isPoison, redactAddr, scrubParked, DURABLE, RETRY } from '../src/index.js';
 import { hasRealAttachments } from '../src/extract.js';
 
+const { DatabaseSync } = await import('node:sqlite').catch(() => ({}));
 RETRY.baseMs = 1;
 
 /** Minimal in-memory D1 covering the 4 statements the worker uses. */
@@ -167,12 +169,55 @@ test('has_attachments: set for real attachments, not for inline logos', async (t
   assert.equal(bodies[1].has_attachments, false);
 });
 
-test('redactAddr hides the local part; scrubParked issues the 15-minute json_set UPDATE', async () => {
-  const { redactAddr, scrubParked, SCRUB_AFTER_MS } = await import('../src/index.js');
+test('redactAddr hides the local part', () => {
   assert.equal(redactAddr('amar.p3x9.globex@apply.vloombox.in'), 'a***@apply.vloombox.in');
-  const calls = [];
-  const env = { AA_PENDING: { prepare(sql) { return { bind(...a) { return { async run() { calls.push({ sql, a }); } }; } }; } } };
-  await scrubParked(env, () => 10_000_000);
-  assert.match(calls[0].sql, /json_set\(payload, '\$\.codes', json\('\[\]'\), '\$\.links', json\('\[\]'\), '\$\.action_links', json\('\[\]'\)\)/);
-  assert.equal(calls[0].a[0], 10_000_000 - SCRUB_AFTER_MS);
+});
+
+test('scrubParked: real SQL on SQLite', { skip: !DatabaseSync && 'needs node:sqlite' }, async () => {
+  const db = new DatabaseSync(':memory:');
+  db.exec(fs.readFileSync(new URL('../migrations/0001_pending_mail.sql', import.meta.url), 'utf8'));
+  const base = { subject: 'S', text: 'T', text_excerpt: 'E', codes: [], links: [], action_links: [], meeting_links: [], test_links: [], ics: null };
+  const put = (id, extra, created = 0) => db.prepare('INSERT INTO pending_mail VALUES (?, ?, ?, 0, 0, NULL)').run(id, JSON.stringify({ ...base, ...extra }), created);
+  put('code', { codes: ['482913'], subject: '482913 is your code' });
+  put('fresh', { codes: ['482913'] }, 10_000_000);
+  put('magic', { subject: 'Sign in to Acme', action_links: ['https://a.test/l/abc'] });
+  put('invite', { subject: 'Interview for Engineer', links: ['https://acme.wd3.myworkdayjobs.com/task/1'] });
+  put('zoom', { codes: ['123456'], meeting_links: ['https://zoom.us/j/1'] });
+  put('offer', { action_links: ['https://a.test/offer/1'] });
+  put('old-format', { action_links: undefined, meeting_links: undefined, test_links: undefined, links: ['https://a.test/verify'] });
+  const AA_PENDING = { prepare: (sql) => ({ bind: (...a) => ({ run: async () => db.prepare(sql.replaceAll('?1', '?')).run(...a) }) }) };
+  const err = console.error;
+  const errors = [];
+  console.error = (m) => errors.push(m);
+  try { await scrubParked({ AA_PENDING }, () => 10_000_000); } finally { console.error = err; }
+  assert.deepEqual(errors, []);
+  const get = (id) => JSON.parse(db.prepare('SELECT payload FROM pending_mail WHERE id = ?').get(id).payload);
+  for (const id of ['code', 'magic', 'old-format']) {
+    const p = get(id);
+    assert.deepEqual([p.codes, p.links, p.action_links, p.text, p.text_excerpt], [[], [], [], '', ''], id);
+    assert.equal(p.subject, 'Verification email (expired)');
+  }
+  assert.deepEqual(get('fresh').codes, ['482913']);
+  assert.deepEqual([get('zoom').codes, get('zoom').text, get('zoom').meeting_links], [[], 'T', ['https://zoom.us/j/1']]);
+  assert.deepEqual([get('invite').links, get('invite').text], [[], 'T']);   // a real invite stays readable
+  assert.deepEqual([get('offer').action_links, get('offer').text], [['https://a.test/offer/1'], 'T']);
+});
+
+test('email(): fails (so the sender retries) when the mail is neither delivered nor parked', async (t) => {
+  const logs = [];
+  const real = { error: console.error, log: console.log, fetch: globalThis.fetch };
+  console.error = console.log = (m) => logs.push(String(m));
+  t.after(() => { console.error = real.error; console.log = real.log; globalThis.fetch = real.fetch; });
+  const raw = 'From: a@b.com\r\nSubject: hush-subject\r\n\r\nhush-body code 482913';
+  const run = (status, AA_PENDING) => {
+    globalThis.fetch = async (_u, init) => { assert.ok(init.signal instanceof AbortSignal); return new Response('', { status }); };
+    return worker.email(fakeMessage(raw), { AA_API_BASE: 'https://api.test', AA_INBOUND_SECRET: 's', AA_PENDING }, { waitUntil: () => {} });
+  };
+  const broken = { prepare: () => ({ bind: () => ({ run: async () => { throw new Error('D1 down'); } }) }) };
+  await assert.rejects(run(503, broken), /neither delivered nor parked/);
+  await assert.rejects(run(503, undefined), /neither delivered nor parked/);
+  await run(503, fakeD1());   // parked: accepted
+  await run(400, broken);     // the API will never take it: accepted and dropped, a retry could not help
+  await run(200, broken);
+  assert.doesNotMatch(logs.join('\n'), /hush|482913/);
 });

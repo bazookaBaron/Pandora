@@ -6,12 +6,17 @@
  *   GET /batches/:id/answers        -> { questions: [{ key, label, type, options, answer, saved, source, jobs }] }
  *   PUT /batches/:id/answers/:key   { answer } -> { ok, key, answer }
  *
+ * A standard question (fields.* / facts.*) answered with a site's own option ("Man") is saved twice: the Setup value it
+ * means ("male"), when there is one, and the site's wording as the answer to that label (a learned key), which the
+ * worker prefers for the same question. An option with no Setup value is never refused.
+ *
  * Rows come from aa_task_answers (sql/63, written by the worker). Mounted inside createAutoApplyRouter (after its
  * authenticate), so req.user is set; ownBatch / writeLimiter / db come from there.
  */
 import express from "express";
 import { AAError } from "../lib/autoapply/orders.js";
-import { QUESTION_BY_KEY, LEARNED_KEY_RE, validateAnswer } from "../lib/autoapply/questions.js";
+import { QUESTION_BY_KEY, LEARNED_KEY_RE, learnedKey, validateAnswer } from "../lib/autoapply/questions.js";
+import { setupValueFor } from "../lib/autoapply/siteOption.js";
 import { splitChoices } from "../lib/autoapply/answerTypes.js";
 import { cleanText } from "../lib/autoapply/setupOptions.js";
 
@@ -139,8 +144,9 @@ export function createAutoApplyAnswersRouter({ db, ownBatch, writeLimiter, now =
       if (rows === null || !rows.length) return res.json({ batch: { id: batch.id, status: batch.status }, questions: [] });
       const { data: tasks, error } = await db.from("aa_tasks").select("id, company, title").eq("batch_id", batch.id).eq("user_id", uid);
       if (error) throw error;
-      const keys = [...new Set(rows.map((r) => r.question_key))];
-      const questions = mergeAnswers(rows, tasks || [], await savedAnswers(uid, keys));
+      const saved = await savedAnswers(uid, [...new Set(rows.flatMap((r) => (QUESTION_BY_KEY.has(r.question_key) ? [r.question_key, learnedKey(r.label)] : [r.question_key])))]);
+      const questions = mergeAnswers(rows, tasks || [], saved)
+        .map((q) => (QUESTION_BY_KEY.has(q.key) && q.options.length ? { ...q, saved: saved[learnedKey(q.label)] ?? q.saved } : q));
       res.json({ batch: { id: batch.id, status: batch.status }, questions });
     }),
   );
@@ -158,21 +164,28 @@ export function createAutoApplyAnswersRouter({ db, ownBatch, writeLimiter, now =
       const [q] = mergeAnswers(rows);
       const c = checkChoice(q, req.body && req.body.answer);
       if (!c.ok) throw bad(c.message);
+      const save = async (question_key, answer) => {
+        const row = { user_id: uid, question_key, answer, source: "user", updated_at: now().toISOString() };
+        // learned keys carry the label / kind / options they were asked with (aa_answers.meta, sql/59)
+        const meta = LEARNED_KEY_RE.test(question_key) ? { label: q.label.slice(0, 300), kind: q.control, ...(q.options.length ? { options: q.options.slice(0, MAX_OPTIONS) } : {}) } : null;
+        let { error } = await db.from("aa_answers").upsert(meta ? { ...row, meta } : row, { onConflict: "user_id,question_key" });
+        if (error && meta && /meta/.test(String(error.message || ""))) ({ error } = await db.from("aa_answers").upsert(row, { onConflict: "user_id,question_key" }));
+        if (error) throw error;
+      };
       let value = c.value;
-      // a standard setup key (fields.* / facts.*) keeps its own rules too
       if (QUESTION_BY_KEY.has(key)) {
-        const v = validateAnswer(key, value);
-        if (!v.ok || v.value === null) throw bad(v.message || "Choose an answer.");
-        value = v.value;
-      } else if (!LEARNED_KEY_RE.test(key)) {
-        throw bad("This answer cannot be changed here.");
-      }
-      const row = { user_id: uid, question_key: key, answer: value, source: "user", updated_at: now().toISOString() };
-      // learned keys carry the label / kind / options they were asked with (aa_answers.meta, sql/59)
-      const meta = LEARNED_KEY_RE.test(key) ? { label: q.label.slice(0, 300), kind: q.control, ...(q.options.length ? { options: q.options.slice(0, MAX_OPTIONS) } : {}) } : null;
-      let { error } = await db.from("aa_answers").upsert(meta ? { ...row, meta } : row, { onConflict: "user_id,question_key" });
-      if (error && meta && /meta/.test(String(error.message || ""))) ({ error } = await db.from("aa_answers").upsert(row, { onConflict: "user_id,question_key" }));
-      if (error) throw error;
+        if (q.options.length) {
+          const known = setupValueFor(key, value);          // never a value Setup cannot show
+          if (known !== null) await save(key, known);
+          await save(learnedKey(q.label), value);
+        } else {
+          const v = validateAnswer(key, value);             // typed: Setup's own rules
+          if (!v.ok || v.value === null) throw bad(v.message || "Choose an answer.");
+          value = v.value;
+          await save(key, value);
+        }
+      } else if (LEARNED_KEY_RE.test(key)) await save(key, value);
+      else throw bad("This answer cannot be changed here.");
       res.json({ ok: true, key, answer: value });
     }),
   );

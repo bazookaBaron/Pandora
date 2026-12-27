@@ -1,6 +1,9 @@
-import { useEffect, useRef, useState } from 'react'
-import { useNavigate, Link } from 'react-router-dom'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useNavigate, useSearchParams, Link } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
+import { recovery } from '../lib/recovery'
+import { rememberReturnTo, setLeaving } from '../lib/returnTo'
+import { useToast } from '../components/shared/Toaster'
 
 // Sign-up / resend through our server (routes/authEmail.js, sent with Resend). Returns null when the server says to
 // fall back to Supabase's own mailer (503/502 { fallback: true }) or is unreachable.
@@ -132,9 +135,93 @@ function signupErrorMessage(error) {
     return msg
 }
 
+// Opened from a "Forgot password?" email. The link already signed the user in; they only choose the new password here.
+function NewPasswordForm() {
+    const { user, loading } = useAuth()
+    const navigate = useNavigate()
+    const toast = useToast()
+    const [pw, setPw] = useState('')
+    const [show, setShow] = useState(false)
+    const [saving, setSaving] = useState(false)
+    const [err, setErr] = useState('')
+
+    const leave = () => { navigate('/', { replace: true }); recovery.clear() }
+    const save = async (e) => {
+        e.preventDefault()
+        if (saving) return
+        if (pw.length < 8) { setErr('Use at least 8 characters.'); return }
+        setSaving(true)
+        setErr('')
+        try {
+            const { error } = await supabase.auth.updateUser({ password: pw })
+            if (error) throw error
+            toast.success('Your new password is saved.')
+            leave()
+        } catch (ex) {
+            setErr(ex?.message || 'Could not save the password. Try again.')
+            setSaving(false)
+        }
+    }
+
+    return (
+        <>
+            <Navbar />
+            <PageContainer width="sm" className="auth-page">
+                <PageHeader section="me" title="Choose a new password" subtitle={user?.email ? `For ${user.email}` : null} />
+                <div className="auth-card">
+                    {loading ? (
+                        <div className="spinner-lg" role="status" aria-label="Loading" style={{ margin: '24px auto' }} />
+                    ) : !user ? (
+                        <>
+                            <div className="auth-status auth-status--error" role="alert">
+                                This link has expired or was already used. Ask for a new one with “Forgot password?”.
+                            </div>
+                            <button type="button" className="sys-tone-btn is-block auth-submit" onClick={() => recovery.clear()}>Back to sign in</button>
+                        </>
+                    ) : (
+                        <form onSubmit={save} className="auth-form">
+                            <input type="email" name="username" autoComplete="username" value={user.email || ''} readOnly hidden />
+                            <div className="sys-field">
+                                <label className="sys-field-label" htmlFor="auth-new-pw">New password</label>
+                                <div className="pw-row">
+                                    <input
+                                        id="auth-new-pw" type={show ? 'text' : 'password'} className="input-field"
+                                        placeholder="Min. 8 characters" minLength={8} autoComplete="new-password" autoFocus
+                                        value={pw} onChange={e => setPw(e.target.value)} required
+                                    />
+                                    <button type="button" className="icon-btn" onClick={() => setShow(v => !v)}
+                                        aria-label={show ? 'Hide password' : 'Show password'} aria-pressed={show}>
+                                        <EyeIcon open={show} />
+                                    </button>
+                                </div>
+                                <PwStrengthBar password={pw} />
+                            </div>
+                            <button type="submit" className="sys-tone-btn is-block auth-submit" disabled={saving} aria-busy={saving || undefined}>
+                                {saving && <span className="sys-spin" aria-hidden="true" />}
+                                <span>{saving ? 'Saving…' : 'Save password'}</span>
+                            </button>
+                            {err && <div className="auth-status auth-status--error" role="alert">{err}</div>}
+                            <div className="forgot-row">
+                                <button type="button" className="link-btn" onClick={leave} disabled={saving}>Keep my old password</button>
+                            </div>
+                        </form>
+                    )}
+                </div>
+            </PageContainer>
+        </>
+    )
+}
+
 export default function AuthPage() {
+    const resetting = useSyncExternalStore(recovery.subscribe, recovery.pending)
+    return resetting ? <NewPasswordForm /> : <SignInPage />
+}
+
+function SignInPage() {
     const { session } = useAuth()
     const navigate = useNavigate()
+    const [params] = useSearchParams()
+    const next = params.get('next')
     const [tab, setTab] = useState('login')
     const [status, setStatus] = useState({ msg: '', type: '' })
     const [loading, setLoading] = useState(false)
@@ -152,6 +239,12 @@ export default function AuthPage() {
     const [signupCompany, setSignupCompany] = useState('')
     const [signupPosition, setSignupPosition] = useState('')
     const [signupYoe, setSignupYoe] = useState('')
+
+    // Must run before the redirect below: "/" (StartPage) opens the remembered page, also after Google.
+    useEffect(() => {
+        setLeaving(false)
+        rememberReturnTo(next)
+    }, [next])
 
     useEffect(() => {
         if (session) navigate('/', { replace: true })
@@ -176,7 +269,6 @@ export default function AuthPage() {
         } else {
             track(EVENTS.LOGIN, { method: 'password' })
             setStatus({ msg: 'Signed in! Redirecting…', type: 'ok' })
-            setTimeout(() => navigate('/'), 600)
         }
     }
 

@@ -39,7 +39,9 @@ export default function HLDListPage() {
         queryKey: ['catalog-hld'],
         queryFn: () => apiFetch('/api/catalog/hld'),
         staleTime: 5 * 60 * 1000,
+        // the page's own copy is the free list: always ask the server for this user's list
         initialData: () => consumeInitialData('hldList'),
+        initialDataUpdatedAt: 0,
     })
 
     const items = data?.items || []

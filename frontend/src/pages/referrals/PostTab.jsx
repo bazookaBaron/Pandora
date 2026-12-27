@@ -28,7 +28,6 @@ export default function PostTab({ limits, onPosted }) {
     const [formErr, setFormErr] = useState(null)
     const [limitErr, setLimitErr] = useState(null)
     const [openExists, setOpenExists] = useState(false)
-    const [savedNoRef, setSavedNoRef] = useState(null)
     // 409 no_referrers from the server (covers a stale client-side count)
     const [serverNoRef, setServerNoRef] = useState(null)
 
@@ -66,7 +65,6 @@ export default function PostTab({ limits, onPosted }) {
         setFormErr(null)
         setLimitErr(null)
         setOpenExists(false)
-        setSavedNoRef(null)
 
         if (!company.trim()) { setFormErr({ message: 'Enter the company.' }); return }
         if (noReferrers && !saveAnyway) return // Send is disabled; the notice offers "Save request anyway"
@@ -81,7 +79,6 @@ export default function PostTab({ limits, onPosted }) {
 
         try {
             const res = await post.mutateAsync(fd)
-            if (res?.no_referrers) setSavedNoRef(company.trim())
             // No PII — only the company string and whether a job id was attached.
             track(EVENTS.REFERRAL_REQUEST_POSTED, {
                 target_company: company.trim(),
@@ -91,7 +88,7 @@ export default function PostTab({ limits, onPosted }) {
             setJobId('')
             setJobTitle('')
             clearFile()
-            onPosted()
+            onPosted({ noReferrersAt: res?.no_referrers ? company.trim() : '' })
         } catch (err) {
             if (isUsageLimit(err)) {
                 setLimitErr({ used: err.used, limit: err.limit, resetsAt: err.resetsAt })
@@ -186,12 +183,6 @@ export default function PostTab({ limits, onPosted }) {
                     onChange={(e) => setResumeFile(e.target.files[0] || null)}
                 />
             </div>
-
-            {savedNoRef && (
-                <p className="sys-note is-ok" role="status">
-                    Saved. We will show your request to people from {savedNoRef} when they join. No quota used.
-                </p>
-            )}
 
             {openExists && (
                 <p className="sys-note is-warn" role="alert">

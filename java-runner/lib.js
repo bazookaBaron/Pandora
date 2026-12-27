@@ -4,6 +4,7 @@
  */
 import { spawn } from 'node:child_process';
 import { createHash, timingSafeEqual } from 'node:crypto';
+import { promises as nodeFs } from 'node:fs';
 import path from 'node:path';
 
 export const LIMITS = Object.freeze({
@@ -78,6 +79,21 @@ export function safeJoin(workDir, name) {
     return full;
 }
 
+/**
+ * Write the sources and hand them to the sandbox uid. We are root here, so nothing is
+ * written once that uid can touch the directory: it could swap a file for a symlink and
+ * have root write through it. The dir (0700, ours) is handed over last.
+ */
+export async function writeSources(workDir, files, sandbox, fs = nodeFs) {
+    const paths = files.map((f) => safeJoin(workDir, f.name));
+    for (let i = 0; i < files.length; i++) {
+        await fs.writeFile(paths[i], files[i].content, { encoding: 'utf-8', flag: 'wx', mode: 0o600 });
+    }
+    if (!sandbox) return;
+    for (const p of paths) await fs.lchown(p, sandbox.uid, sandbox.gid);
+    await fs.lchown(workDir, sandbox.uid, sandbox.gid);
+}
+
 /** Pick the main class: first file declaring main(), else Main.java, else first file. */
 export function detectMainClass(files) {
     const re = /public\s+static\s+void\s+main\s*\(/;
@@ -98,17 +114,22 @@ export function childEnv(home) {
     return env;
 }
 
-/** Wrap a command in `sh -c 'ulimit ...; exec "$@"'` where a POSIX shell is available. */
-export function wrapWithUlimit(cmd, args, ul) {
-    if (IS_WINDOWS || !ul) return { cmd, args };
+/** The shell script that applies the limits and then execs its arguments. */
+export function ulimitScript(ul) {
     const parts = [];
-    if (ul.nproc) parts.push(`ulimit -u ${Number(ul.nproc)}`);
+    // max processes is -u in bash and -p in busybox ash / dash (the image's `sh`)
+    if (ul.nproc) parts.push(`ulimit -u ${Number(ul.nproc)} 2>/dev/null || ulimit -p ${Number(ul.nproc)}`);
     if (ul.vmemKb) parts.push(`ulimit -v ${Number(ul.vmemKb)}`);
     if (ul.fsizeBlocks) parts.push(`ulimit -f ${Number(ul.fsizeBlocks)}`);
     if (ul.cpuSec) parts.push(`ulimit -t ${Number(ul.cpuSec)}`);
     // each ulimit is best-effort: a failure must not prevent the run
-    const script = parts.map((p) => `${p} 2>/dev/null || true`).join('; ') + '; exec "$@"';
-    return { cmd: 'sh', args: ['-c', script, 'sh', cmd, ...args] };
+    return [...parts.map((p) => `${p} 2>/dev/null || true`), 'exec "$@"'].join('; ');
+}
+
+/** Wrap a command in `sh -c 'ulimit ...; exec "$@"'` where a POSIX shell is available. */
+export function wrapWithUlimit(cmd, args, ul) {
+    if (IS_WINDOWS || !ul) return { cmd, args };
+    return { cmd: 'sh', args: ['-c', ulimitScript(ul), 'sh', cmd, ...args] };
 }
 
 /**
@@ -117,29 +138,38 @@ export function wrapWithUlimit(cmd, args, ul) {
  * sandbox uid: a short-lived `kill -9 -1` is spawned AS that uid (we are root,
  * so spawn({uid}) is allowed), and kill(-1) signals all processes that uid may
  * signal, i.e. only its own. No-op when no sandbox uid is configured.
+ * Resolves (never rejects) once the kill was sent, or after `timeoutMs`: callers wait for
+ * it before the uid is used again, or a late kill would hit the next step or the next user.
  */
-export function killUid(uid, gid = uid) {
-    if (IS_WINDOWS || !Number.isInteger(uid)) return;
-    try {
-        const k = spawn('kill', ['-9', '-1'], { uid, gid, stdio: 'ignore', shell: false });
-        k.on('error', () => { });
-    } catch { /* best effort */ }
+export function killUid(uid, gid = uid, { spawnImpl = spawn, windows = IS_WINDOWS, timeoutMs = 2000 } = {}) {
+    if (windows || !Number.isInteger(uid)) return Promise.resolve();
+    return new Promise((resolve) => {
+        let timer;
+        const done = () => { clearTimeout(timer); resolve(); };
+        try {
+            const k = spawnImpl('kill', ['-9', '-1'], { uid, gid, stdio: 'ignore', shell: false });
+            timer = setTimeout(() => { try { k.kill('SIGKILL'); } catch { /* gone */ } done(); }, timeoutMs);
+            k.on('error', done);
+            k.on('close', done);
+        } catch { done(); }
+    });
 }
 
 function killTree(proc, sandbox) {
-    if (!proc.pid) return;
+    if (!proc.pid) return Promise.resolve();
     try {
         if (IS_WINDOWS) proc.kill('SIGKILL');
         else process.kill(-proc.pid, 'SIGKILL'); // whole process group (detached:true)
     } catch {
         try { proc.kill('SIGKILL'); } catch { /* already gone */ }
     }
-    if (sandbox) killUid(sandbox.uid, sandbox.gid);
+    return sandbox ? killUid(sandbox.uid, sandbox.gid) : Promise.resolve();
 }
 
 /**
  * Run a command with timeout, output caps and process-group kill.
- * Resolves { stdout, stderr, code, timedOut, truncated }; never rejects.
+ * Resolves { stdout, stderr, code, timedOut, truncated }; never rejects. With a sandbox uid
+ * it resolves only after that uid's leftover processes were killed.
  */
 export function runProcess(cmd, args, opts = {}) {
     const {
@@ -168,7 +198,7 @@ export function runProcess(cmd, args, opts = {}) {
         let truncated = false;
         let timer;
 
-        const finish = (code) => {
+        const finish = (code, reaped = Promise.resolve()) => {
             if (settled) return;
             settled = true;
             clearTimeout(timer);
@@ -176,13 +206,13 @@ export function runProcess(cmd, args, opts = {}) {
             let stderr = Buffer.concat(out.stderr).toString('utf8');
             if (truncated) stderr += `\n[Output truncated at ${maxBytes} bytes; process killed]`;
             if (timedOut) stderr += `\n[Execution timed out after ${Math.round(timeoutMs / 1000)} s]`;
-            resolve({ stdout, stderr, code: timedOut ? 124 : (code ?? 1), timedOut, truncated });
+            const result = { stdout, stderr, code: timedOut ? 124 : (code ?? 1), timedOut, truncated };
+            reaped.then(() => resolve(result));
         };
 
         timer = setTimeout(() => {
             timedOut = true;
-            killTree(proc, sandbox);
-            finish(124);
+            finish(124, killTree(proc, sandbox));
         }, timeoutMs);
 
         const collect = (key) => (chunk) => {
@@ -192,8 +222,7 @@ export function runProcess(cmd, args, opts = {}) {
                 if (room > 0) out[key].push(chunk.subarray(0, room));
                 size[key] = maxBytes;
                 truncated = true;
-                killTree(proc, sandbox);
-                finish(137);
+                finish(137, killTree(proc, sandbox));
                 return;
             }
             out[key].push(chunk);
@@ -202,9 +231,9 @@ export function runProcess(cmd, args, opts = {}) {
         proc.stdout.on('data', collect('stdout'));
         proc.stderr.on('data', collect('stderr'));
         proc.on('close', (code) => {
+            if (settled) return; // timeout / output cap: already killed and being reaped
             // main process exited: reap anything it left behind (setsid'd children)
-            if (sandbox) killUid(sandbox.uid, sandbox.gid);
-            finish(code);
+            finish(code, sandbox ? killUid(sandbox.uid, sandbox.gid) : undefined);
         });
         proc.on('error', (err) => {
             console.error('[java-runner] process error:', err);

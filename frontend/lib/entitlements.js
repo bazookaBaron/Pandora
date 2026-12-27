@@ -205,10 +205,25 @@ export async function requiresActivePlan(userId, { min = "pro" } = {}) {
 export function subscriptionView(row, now = Date.now()) {
   if (!row) return null;
   const effective = effectivePlanFromRow(row, now);
-  if (effective === "free") return null;
   const providerSub = String(row.provider_subscription_id || "");
   const recurring = row.provider === "razorpay" && providerSub.startsWith("sub_");
   const cancelling = row.status === "cancelled" || row.cancel_at_period_end === true;
+  if (effective === "free") {
+    // No access, but Razorpay may still charge it: let the user cancel.
+    if (!recurring || cancelling || !isValidPlan(row.plan) || row.plan === "free" || !["halted", "past_due"].includes(row.status)) return null;
+    return {
+      plan: "free",
+      paid_plan: row.plan,
+      status: row.status,
+      billing_period: row.billing_period || null,
+      current_period_end: row.current_period_end || null,
+      cancel_at_period_end: false,
+      grace_until: null,
+      pending_plan: null,
+      recurring: true,
+      can_cancel: true,
+    };
+  }
   return {
     plan: effective,
     status: row.status,

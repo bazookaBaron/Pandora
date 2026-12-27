@@ -46,7 +46,7 @@ const tsMs = (v) => {
  * @param {number|null} a.eventCreatedMs
  * @param {number} [a.now]
  * @param {(planId:string)=>({plan,period,currency}|null)} [a.resolvePlan]
- * @returns {{action:'ignore', reason:string} | {action:'patch', patch:object, audit?:object, note?:string}}
+ * @returns {{action:'ignore', reason:string, audit?:object} | {action:'patch', patch:object, audit?:object, note?:string}}
  */
 export function reduceSubscriptionEvent({
   event,
@@ -68,14 +68,31 @@ export function reduceSubscriptionEvent({
   }
   const evMs = eventCreatedMs || now;
   const lastMs = tsMs(stored.last_event_at);
-  if (eventCreatedMs && lastMs !== null && lastMs > eventCreatedMs) {
-    return { action: "ignore", reason: "stale_event" };
-  }
-
   const storedEnd = tsMs(stored.current_period_end);
   const storedLive = stored.status === "active" || stored.status === "past_due" || stored.status === "cancelled";
   const mapping = entity && entity.plan_id ? resolvePlan(entity.plan_id) : null;
   const entityEndMs = entity ? secToMs(entity.current_end) ?? secToMs(entity.charge_at) : null;
+
+  // A charge is recorded even when the event is too old to change the row (browser verify got there first).
+  const chargeAudit = (periodEnd) =>
+    event === "subscription.charged" && payment && payment.id
+      ? {
+          payment_id: String(payment.id),
+          order_id: String(payment.order_id || `sub_${payment.id}`),
+          user_id: stored.user_id,
+          plan: (mapping && mapping.plan) || stored.plan,
+          billing_period: (mapping && mapping.period) || stored.billing_period || "monthly",
+          amount: Number.isFinite(Number(payment.amount)) ? Number(payment.amount) : null,
+          currency: payment.currency || (mapping && mapping.currency) || stored.currency || null,
+          source: "webhook",
+          period_end: periodEnd,
+        }
+      : null;
+
+  if (eventCreatedMs && lastMs !== null && lastMs > eventCreatedMs) {
+    const audit = chargeAudit(entityEndMs !== null ? iso(entityEndMs) : null);
+    return { action: "ignore", reason: "stale_event", ...(audit ? { audit } : {}) };
+  }
 
   const patch = {
     last_event_at: iso(Math.max(evMs, lastMs || 0)),
@@ -109,19 +126,8 @@ export function reduceSubscriptionEvent({
       const hadEnd = extendEnd(entityEndMs);
       const out = { action: "patch", patch };
       if (!hadEnd) out.note = "no_period_end_in_event";
-      if (event === "subscription.charged" && payment && payment.id) {
-        out.audit = {
-          payment_id: String(payment.id),
-          order_id: String(payment.order_id || `sub_${payment.id}`),
-          user_id: stored.user_id,
-          plan: patch.plan || stored.plan,
-          billing_period: patch.billing_period || stored.billing_period || "monthly",
-          amount: Number.isFinite(Number(payment.amount)) ? Number(payment.amount) : null,
-          currency: payment.currency || patch.currency || stored.currency || null,
-          source: "webhook",
-          period_end: patch.current_period_end || null,
-        };
-      }
+      const audit = chargeAudit(patch.current_period_end || null);
+      if (audit) out.audit = audit;
       return out;
     }
 

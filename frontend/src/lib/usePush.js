@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useSyncExternalStore } from 'react'
 import { useAuth } from '../contexts/AuthContext'
 import { createPushSwitch } from './pushSwitch'
+import { switches } from './pushDevice'
 import { fetchPushKey, pushSubscribe, pushUnsubscribe } from './useAutoApply'
 
 // Web push for Auto Apply. Status: 'unsupported' | 'unavailable' (server has no VAPID keys) | 'denied' | 'off' | 'on'.
@@ -15,7 +16,6 @@ function keyToUint8(b64) {
     return Uint8Array.from(raw, (c) => c.charCodeAt(0))
 }
 
-const switches = new Map()
 function switchFor(uid) {
     if (!switches.has(uid)) {
         const k = `aa-push:${uid}`

@@ -72,7 +72,8 @@ export default function LLDListPage() {
         queryFn: () => apiFetch('/api/catalog/lld?' + qs.toString()),
         placeholderData: keepPreviousData,
         staleTime: 60 * 1000,
-        ...(isDefaultView ? { initialData: () => consumeInitialData('lldList') } : null),
+        // the page's own copy is the free list: always ask the server for this user's list
+        ...(isDefaultView ? { initialData: () => consumeInitialData('lldList'), initialDataUpdatedAt: 0 } : null),
     })
 
     const items = data?.items || []

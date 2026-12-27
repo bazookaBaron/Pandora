@@ -8,6 +8,7 @@ import { LoadingState } from '../../components/shared/states'
 import { EmptyArt, PageHeader, SmallTabs, StatusBanner, TabPanel } from '../../components/ui'
 import { getSection } from '../../lib/sections'
 import { CTA } from '../../lib/copy'
+import { authPathFor } from '../../lib/returnTo'
 import PostTab from './PostTab'
 import OpenTab from './OpenTab'
 import MineTab from './MineTab'
@@ -26,7 +27,7 @@ function SignedOutReferrals() {
         <div className="rf-empty" style={{ '--tone': TONE }}>
             <EmptyArt kind="referrals" tone="active" size={56} />
             <p className="rf-empty-text">Sign in to ask for referrals</p>
-            <Link to="/auth" className="sys-tone-btn">{CTA.signIn}</Link>
+            <Link to={authPathFor({ pathname: '/referrals' })} className="sys-tone-btn">{CTA.signIn}</Link>
         </div>
     )
 }
@@ -44,8 +45,10 @@ export default function ReferralsPage() {
         return () => clearTimeout(t)
     }, [notice])
 
-    const onPosted = () => {
-        setNotice('Request sent. Matching employees were told.')
+    const onPosted = ({ noReferrersAt } = {}) => {
+        setNotice(noReferrersAt
+            ? `Saved. No one from ${noReferrersAt} is on Vloombox yet. We will show them your request when they join.`
+            : 'Request sent. Matching employees were told.')
         setTab('mine')
     }
 

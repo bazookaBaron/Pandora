@@ -786,7 +786,7 @@ export function metaFromItem(item) {
 /** Cron: answers saved with "do not remember" (meta.once) only serve the jobs that asked; drop them after 3 days. */
 export async function purgeOnceAnswers({ db, now = new Date(), maxAgeMs = 3 * DAY_MS }) {
   const cutoff = new Date(now.getTime() - maxAgeMs).toISOString();
-  const { data, error } = await db.from("aa_answers").select("user_id, question_key, meta, updated_at").lt("updated_at", cutoff).limit(2000);
+  const { data, error } = await db.from("aa_answers").select("user_id, question_key, meta, updated_at").eq("meta->>once", "true").lt("updated_at", cutoff).limit(2000);
   if (error) throw error;
   let n = 0;
   for (const r of data || []) {

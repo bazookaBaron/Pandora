@@ -11,7 +11,7 @@ import fs from "node:fs";
 import express from "express";
 
 import {
-  evaluate, expandTitles, locationOk, titleOk, userCtx, titleKeywords, titleMatch, broadenPlan, widenedLabel, BROADEN_MAX,
+  evaluate, expandTitles, locationOk, titleOk, userCtx, titleKeywords, titleMatch, broadenPlan, tooSenior, widenedLabel, BROADEN_MAX,
 } from "../lib/autoapply/supplyMatch.js";
 import { createAutoApplyRouter } from "../routes/autoapply.js";
 import { createFakeDb } from "./fixtures/fakeSupabase.mjs";
@@ -247,4 +247,9 @@ test("applyCountry helpers and the per-country location pickers", async () => {
   assert.ok(so.validatePrefsInput({ titles: ["Software Engineer"], locations: ["Karnataka"], apply_country: "US" }).errors.locations);
   assert.ok(so.validatePrefsInput({ titles: ["Software Engineer"], locations: ["Pan India"], apply_country: "BR" }).errors.apply_country);
   assert.deepEqual(so.validatePrefsInput({ titles: ["Software Engineer"], locations: ["Pan India"] }).errors, {});
+});
+
+test("a job name that only looks like a level is not too senior (experience.py _NOT_LEVEL)", () => {
+  for (const t of ["Staff Nurse", "Staff Accountant", "Interior Architect", "School Principal", "Vice Principal", "Lead Generation Executive"]) assert.equal(tooSenior(t, 1), false, t);
+  for (const t of ["Staff Engineer", "Solutions Architect", "Principal Engineer", "Tech Lead", "Senior Staff Nurse", "Staff Nurse (5+ years)"]) assert.equal(tooSenior(t, 1), true, t);
 });

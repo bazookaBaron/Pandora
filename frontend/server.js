@@ -34,6 +34,15 @@ import {
   invalidateUser,
 } from "./lib/entitlements.js";
 import { reduceSubscriptionEvent, HANDLED_EVENTS } from "./lib/subscriptionEvents.js";
+import {
+  CLEAN_ROW,
+  checkBeforeReplacing,
+  loadSubscription,
+  recoverPaidSubscription,
+  stopRenewal,
+  withUserLock,
+} from "./lib/subscriptionSwitch.js";
+import { badUpload, errorResponse } from "./lib/httpError.js";
 import { detectCountry, currencyForCountry, trustProxyHops, shouldRedetectCountry } from "./lib/geo.js";
 import * as resend from "./services/resend.js";
 import {
@@ -350,7 +359,6 @@ app.post("/api/events", eventsLimiter, optionalAuth, (req, res) => {
     return; // service client not configured (local dev without secrets)
   }
   pending
-    .insert(rows)
     .then(({ error }) => {
       if (!error) return;
       const msg = String(error.message || "") + " " + String(error.code || "");
@@ -412,7 +420,7 @@ const upload = multer({
   limits: { fileSize: 10 * 1024 * 1024 }, // 10 MB max
   fileFilter: (_, file, cb) => {
     if (file.mimetype === "application/pdf") cb(null, true);
-    else cb(new Error("Only PDF files are allowed."));
+    else cb(badUpload("Only PDF files are allowed."));
   },
 });
 
@@ -2336,7 +2344,15 @@ app.post(
       }
 
       // 2. One open request per user (pre-check; the partial unique index is
-      //    the real guard — step 4 handles the race).
+      //    the real guard — step 4 handles the race). A request past its expiry
+      //    is closed first: the daily sweep may not have reached it yet.
+      const { error: expErr } = await supabaseAdmin
+        .from("referral_requests")
+        .update({ status: "expired" })
+        .eq("poster_user_id", req.user.id)
+        .eq("status", "open")
+        .lt("expires_at", new Date().toISOString());
+      if (expErr) throw expErr;
       const { data: existing, error: exErr } = await supabaseAdmin
         .from("referral_requests")
         .select("id")
@@ -2555,24 +2571,25 @@ app.get("/api/referrals/open", requireAuth, async (req, res) => {
     if (!mine.company) return res.json({ requests: [], no_company: true });
     const myCompany = mine.company;
 
-    // sql/31: target_company_norm = lower(btrim(target_company)). Match on
-    // normalizeCompany so "Google LLC" requests reach a "Google" profile:
-    // narrow by the first normalized word in SQL, then compare keys in JS.
+    // Match on normalizeCompany so "Google LLC" requests reach a "Google"
+    // profile. The key exists only in JS (dots, accents and "&" fold), so every
+    // open request is compared here; there is at most one per user.
     const myKey = normalizeCompany(myCompany);
     if (!myKey) return res.json({ requests: [], company: myCompany, viewerVerified: mine.verified });
-    const firstWord = myKey.split(" ")[0];
-    const { data: candRows, error } = await supabaseAdmin
-      .from("referral_requests")
-      .select(
-        "id, target_company, job_id, job_title, created_at, expires_at, poster_user_id",
-      )
-      .eq("status", "open")
-      .or(`target_company_norm.ilike.${firstWord}*,target_company_norm.ilike.\"the ${firstWord}*\"`)
-      .neq("poster_user_id", req.user.id)
-      .order("created_at", { ascending: false })
-      .limit(300);
-    if (error) throw error;
-    const rows = (candRows || [])
+    const nowIso = new Date().toISOString();
+    const candRows = await fetchAllPaged(() =>
+      supabaseAdmin
+        .from("referral_requests")
+        .select(
+          "id, target_company, job_id, job_title, created_at, expires_at, poster_user_id",
+        )
+        .eq("status", "open")
+        .gt("expires_at", nowIso)
+        .neq("poster_user_id", req.user.id)
+        .order("created_at", { ascending: false })
+        .order("id"),
+    );
+    const rows = candRows
       .filter((r) => normalizeCompany(r.target_company) === myKey)
       .slice(0, 50);
 
@@ -2652,12 +2669,15 @@ app.post(
       // once the normalized check here has passed.
       const { data: target, error: tErr } = await supabaseAdmin
         .from("referral_requests")
-        .select("target_company, target_company_norm, status")
+        .select("target_company, target_company_norm, status, expires_at")
         .eq("id", req.params.id)
         .maybeSingle();
       if (tErr) throw tErr;
       if (!target || target.status !== "open") {
         return res.status(409).json({ error: "already_accepted" });
+      }
+      if (new Date(target.expires_at).getTime() <= Date.now()) {
+        return res.status(409).json({ error: "request_expired", message: "This referral request has expired." });
       }
       if (normalizeCompany(target.target_company) !== normalizeCompany(myCompany)) {
         return res.status(403).json({ error: "company_mismatch" });
@@ -3014,7 +3034,7 @@ app.post(
   couponIpLimiter,
   requireAuth,
   checkoutLimiter,
-  async (req, res) => {
+  (req, res) => withUserLock(req.user.id, async () => {
     let redeemed = null;
     let creditedPaise = 0;
     try {
@@ -3025,11 +3045,7 @@ app.post(
       if (peek.kind !== "free_all" && peek.kind !== "wallet_credit") {
         return res.status(400).json({ error: "coupon_not_applicable", message: "This coupon works on AutoApply packs, not plans." });
       }
-      const { data: existing } = await supabaseAdmin
-        .from("subscriptions")
-        .select("plan, status, provider, current_period_end")
-        .eq("user_id", req.user.id)
-        .maybeSingle();
+      const existing = await loadSubscription(supabaseAdmin, "user_id", req.user.id);
       const hasPlan = !!existing && effectivePlanFromRow(existing) !== "free";
       // wallet_credit: credits the wallet and grants the plan only when the user has none (a paid plan is left alone)
       if (hasPlan && peek.kind !== "wallet_credit") {
@@ -3042,6 +3058,12 @@ app.post(
         if (cErr || !cRow || cRow.allow_yearly !== true) billingPeriod = "monthly";
       }
       if (req.body && req.body.dry) return res.json({ ok: true, dry: true, kind: peek.kind, plan: peek.plan });
+
+      // The coupon's plan replaces the row: end an old unpaid / failed subscription first, before anything is redeemed.
+      if (!hasPlan) {
+        const check = await checkBeforeReplacing(existing, razorpay);
+        if (!check.ok) return res.status(check.status).json({ error: check.error, message: check.message, retryable: !!check.retryable });
+      }
 
       redeemed = await redeemCoupon(supabaseAdmin, { code, userId: req.user.id, target: "plan" });
       const plan = redeemed.plan;
@@ -3063,6 +3085,7 @@ app.post(
       const end = computePeriodEnd({ termDays: TERM_DAYS[billingPeriod], existing, plan });
       const { error } = await supabaseAdmin.from("subscriptions").upsert(
         {
+          ...CLEAN_ROW,
           user_id: req.user.id,
           plan,
           status: "active",
@@ -3083,7 +3106,7 @@ app.post(
       console.error("[payments/coupon]", redact((err && (err.stack || err.message)) || String(err)));
       res.status(500).json({ error: "coupon_failed" });
     }
-  },
+  }),
 );
 
 // ── Razorpay Subscriptions (recurring, in-page checkout) ────────────
@@ -3148,7 +3171,7 @@ app.post(
   "/api/subscriptions/create",
   requireAuth,
   checkoutLimiter,
-  async (req, res) => {
+  (req, res) => withUserLock(req.user.id, async () => {
     try {
       const { plan, billingPeriod } = req.body || {};
       assert(PAID_PLANS.includes(plan), "plan must be 'pro' or 'max'.");
@@ -3164,31 +3187,20 @@ app.post(
 
       // Prevent double subscriptions: any live paid access (recurring, legacy
       // term, coupon, grant) blocks a new one until it ends or is changed.
-      const { data: curSub } = await supabaseAdmin
-        .from("subscriptions")
-        .select("*")
-        .eq("user_id", req.user.id)
-        .maybeSingle();
-      if (curSub && effectivePlanFromRow(curSub) !== "free") {
-        return res.status(409).json({ error: "already_subscribed" });
+      // An unpaid checkout for the same plan is opened again; any other old
+      // subscription is ended at Razorpay before its row is replaced.
+      const curSub = await loadSubscription(supabaseAdmin, "user_id", req.user.id);
+      const check = await checkBeforeReplacing(curSub, razorpay, { reusePlanId: rzpPlanId });
+      if (!check.ok) {
+        return res.status(check.status).json({ error: check.error, message: check.message, retryable: !!check.retryable });
       }
-
-      // An abandoned checkout leaves a 'created' row: reuse that subscription
-      // when it is the same plan and still untouched at Razorpay; if Razorpay
-      // already authenticated / activated it, never open a second one.
-      if (curSub && curSub.status === "created" && String(curSub.provider_subscription_id || "").startsWith("sub_")) {
-        const live = await razorpay.fetchSubscription(curSub.provider_subscription_id);
-        if (live && ["authenticated", "active", "pending"].includes(String(live.status))) {
-          return res.status(409).json({ error: "subscription_processing" });
-        }
-        if (live && live.status === "created" && live.plan_id === rzpPlanId) {
-          return res.json({
-            subscription_id: live.id,
-            short_url: live.short_url || null,
-            keyId: razorpay.keyId(),
-            currency,
-          });
-        }
+      if (check.reuse) {
+        return res.json({
+          subscription_id: check.reuse.id,
+          short_url: check.reuse.short_url || null,
+          keyId: razorpay.keyId(),
+          currency,
+        });
       }
 
       // Reuse (or create) one Razorpay customer per user.
@@ -3225,6 +3237,7 @@ app.post(
       // a row whose provider_subscription_id matches, so this must succeed.
       const { error: upErr } = await supabaseAdmin.from("subscriptions").upsert(
         {
+          ...CLEAN_ROW,
           user_id: req.user.id,
           plan,
           status: "created",
@@ -3235,18 +3248,13 @@ app.post(
           subscription_short_url: sub.short_url || null,
           billing_period: billingPeriod,
           currency,
-          current_period_end: null,
-          cancel_at_period_end: false,
-          cancelled_at: null,
-          grace_until: null,
-          pending_plan: null,
-          last_event_at: null,
-          admin_grant: false,
         },
         { onConflict: "user_id" },
       );
       if (upErr) {
         console.error("[subscriptions/create] could not save row:", redact(upErr.message));
+        // Nobody has seen this subscription yet; do not leave it open without a row.
+        await razorpay.cancelSubscription(sub.id, false).catch(() => {});
         return res.status(500).json({ error: "create_failed" });
       }
       invalidateUser(req.user.id);
@@ -3265,7 +3273,7 @@ app.post(
       console.error("[subscriptions/create]", redact((err && err.message) || String(err)));
       res.status(502).json({ error: "create_failed" });
     }
-  },
+  }),
 );
 
 // POST /api/subscriptions/verify
@@ -3293,11 +3301,7 @@ app.post(
       });
       if (!ok) return res.status(400).json({ error: "signature_mismatch" });
 
-      const { data: stored } = await supabaseAdmin
-        .from("subscriptions")
-        .select("*")
-        .eq("provider_subscription_id", razorpay_subscription_id)
-        .maybeSingle();
+      const stored = await loadSubscription(supabaseAdmin, "provider_subscription_id", razorpay_subscription_id);
       if (!stored || String(stored.user_id) !== String(req.user.id)) {
         return res.status(400).json({ error: "subscription_mismatch" });
       }
@@ -3343,11 +3347,7 @@ app.post(
 app.post("/api/subscriptions/cancel", requireAuth, checkoutLimiter, async (req, res) => {
   try {
     if (!razorpay.isEnabled()) return res.status(503).json({ error: "subscriptions_unconfigured" });
-    const { data: row } = await supabaseAdmin
-      .from("subscriptions")
-      .select("*")
-      .eq("user_id", req.user.id)
-      .maybeSingle();
+    const row = await loadSubscription(supabaseAdmin, "user_id", req.user.id);
     const subId = String((row && row.provider_subscription_id) || "");
     if (!row || row.provider !== "razorpay" || !subId.startsWith("sub_")) {
       return res.status(400).json({ error: "not_cancellable", message: "This plan does not renew, so there is nothing to cancel. It simply ends on its end date." });
@@ -3355,14 +3355,8 @@ app.post("/api/subscriptions/cancel", requireAuth, checkoutLimiter, async (req, 
     if (row.cancel_at_period_end || row.status === "cancelled") {
       return res.json({ ok: true, already: true, cancel_at_period_end: true, current_period_end: row.current_period_end });
     }
-    if (effectivePlanFromRow(row) === "free") {
-      return res.status(400).json({ error: "not_cancellable", message: "There is no active plan to cancel." });
-    }
-    try {
-      await razorpay.cancelSubscription(subId, true);
-    } catch (e) {
-      if (!(e && e.message === "already_cancelled")) throw e;
-    }
+    // Also for a halted / past-grace subscription: it gives no access here but Razorpay may still charge it.
+    await stopRenewal(subId, razorpay);
     const { error } = await supabaseAdmin
       .from("subscriptions")
       .update({
@@ -3377,6 +3371,7 @@ app.post("/api/subscriptions/cancel", requireAuth, checkoutLimiter, async (req, 
     invalidateUser(req.user.id);
     res.json({ ok: true, cancel_at_period_end: true, current_period_end: row.current_period_end });
   } catch (err) {
+    if (err && err.code === "subscription_processing") return res.status(409).json({ error: err.code, message: err.message });
     console.error("[subscriptions/cancel]", redact((err && (err.stack || err.message)) || String(err)));
     res.status(Number(err && err.status) === 502 ? 502 : 500).json({ error: "cancel_failed" });
   }
@@ -3391,11 +3386,7 @@ app.post("/api/subscriptions/change", requireAuth, checkoutLimiter, async (req, 
   try {
     const { plan } = req.body || {};
     assert(PAID_PLANS.includes(plan), "plan must be 'pro' or 'max'.");
-    const { data: row } = await supabaseAdmin
-      .from("subscriptions")
-      .select("*")
-      .eq("user_id", req.user.id)
-      .maybeSingle();
+    const row = await loadSubscription(supabaseAdmin, "user_id", req.user.id);
     const subId = String((row && row.provider_subscription_id) || "");
     if (!row || row.provider !== "razorpay" || !subId.startsWith("sub_") || row.status !== "active" || effectivePlanFromRow(row) === "free") {
       return res.status(400).json({ error: "not_changeable" });
@@ -3501,14 +3492,19 @@ app.post("/api/webhooks/razorpay", async (req, res) => {
         return res.status(200).json({ ok: true, duplicate: true, note: "payment already processed" });
       }
       try {
-        const { data: existing } = await supabaseAdmin
-          .from("subscriptions")
-          .select("plan, status, current_period_end")
-          .eq("user_id", n.user_id)
-          .maybeSingle();
+        const existing = await loadSubscription(supabaseAdmin, "user_id", n.user_id);
+        // A term may extend another one-time term, never replace a recurring subscription or an admin grant.
+        const oneTime = !!existing && !existing.admin_grant && !String(existing.provider_subscription_id || "").startsWith("sub_");
+        const check = oneTime ? { ok: true } : await checkBeforeReplacing(existing, razorpay);
+        if (!check.ok && check.retryable) throw new Error(check.error);
+        if (!check.ok) {
+          console.error(`[rzp-webhook] ALERT: paid order ${order.id} (user ${n.user_id}) not granted: ${check.error}; needs a manual look`);
+          return res.status(200).json({ ok: true, note: "not granted" });
+        }
         const end = computePeriodEnd({ termDays: TERM_DAYS[n.billingPeriod], existing, plan: n.plan }).toISOString();
         const { error: upErr } = await supabaseAdmin.from("subscriptions").upsert(
           {
+            ...CLEAN_ROW,
             user_id: n.user_id,
             plan: n.plan,
             status: "active",
@@ -3516,8 +3512,6 @@ app.post("/api/webhooks/razorpay", async (req, res) => {
             provider_subscription_id: order.id, // UNIQUE per order — idempotent
             billing_period: n.billingPeriod,
             current_period_end: end,
-            cancel_at_period_end: false,
-            grace_until: null,
           },
           { onConflict: "user_id" },
         );
@@ -3545,11 +3539,27 @@ app.post("/api/webhooks/razorpay", async (req, res) => {
     // Look the row up BY subscription id: an event for any subscription other
     // than the one currently stored on the user's row finds nothing (or is
     // rejected by the reducer) and can never overwrite a newer subscription.
-    const { data: stored } = await supabaseAdmin
-      .from("subscriptions")
-      .select("*")
-      .eq("provider_subscription_id", subId)
-      .maybeSingle();
+    // A failed read throws (500), so Razorpay sends the event again.
+    const stored = await loadSubscription(supabaseAdmin, "provider_subscription_id", subId);
+
+    // audit row per charge (UNIQUE payment_id: repeats are harmless)
+    const saveAudit = (audit) =>
+      audit &&
+      claimPayment(audit).catch((e) => {
+        console.warn("[rzp-webhook] audit row failed:", redact(String((e && e.message) || e)));
+      });
+
+    // Paid, but no row points at this subscription: alert, and restore access when that is safe.
+    if (!stored && (event === "subscription.activated" || event === "subscription.charged")) {
+      const r = await recoverPaidSubscription({
+        db: supabaseAdmin, rz: razorpay, subId, event, payment, eventCreatedMs, resolvePlan: resolveRzpPlan,
+      });
+      if (r.recovered) {
+        await saveAudit(r.audit);
+        invalidateUser(r.userId);
+      }
+      return res.status(200).json({ ok: true, recovered: r.recovered });
+    }
 
     const result = reduceSubscriptionEvent({
       event,
@@ -3561,6 +3571,7 @@ app.post("/api/webhooks/razorpay", async (req, res) => {
       resolvePlan: resolveRzpPlan,
     });
     if (result.action === "ignore") {
+      await saveAudit(result.audit);
       if (result.reason !== "stale_event") {
         console.warn(`[rzp-webhook] ${event} ${redact(String(subId))} ignored: ${result.reason}`);
       }
@@ -3574,12 +3585,7 @@ app.post("/api/webhooks/razorpay", async (req, res) => {
       .eq("provider_subscription_id", subId);
     if (error) throw error;
 
-    // subscription.charged: audit row per charge (also dedupes against verify).
-    if (result.audit) {
-      await claimPayment(result.audit).catch((e) => {
-        console.warn("[rzp-webhook] audit row failed:", redact(String((e && e.message) || e)));
-      });
-    }
+    await saveAudit(result.audit);
 
     invalidateUser(stored.user_id);
     res.status(200).json({ ok: true });
@@ -3776,12 +3782,9 @@ app.get("/sitemap.xml", async (req, res) => {
     // "company" is a text[] column (verified against the live schema on
     // 2026-09-13) — each row can list multiple companies, so we fan out over
     // the array instead of reading a scalar "company_name".
-    const { data } = await supabaseAdmin
-      .from("leetcode_company_problems")
-      .select("company")
-      .limit(2000);
+    const data = await fetchAllRows("leetcode_company_problems", "company", "id", true);
     const seen = new Set();
-    for (const row of data || []) {
+    for (const row of data) {
       const companies = (row && row.company) || [];
       for (const raw of companies) {
         if (!raw) continue;
@@ -3977,14 +3980,8 @@ app.get(/^(?!\/api).*/, async (req, res, next) => {
 app.use((err, _req, res, _next) => {
   console.error("[error]", redact((err && (err.stack || err.message)) || String(err)));
   if (res.headersSent) return;
-  const status =
-    err instanceof multer.MulterError ? 400 : Number(err && err.status) || 500;
-  if (status === 400) {
-    return res
-      .status(400)
-      .json({ error: err.message || "Invalid request." });
-  }
-  res.status(500).json({ error: "Something went wrong." });
+  const { status, body } = errorResponse(err);
+  res.status(status).json(body);
 });
 
 // ── Referral request expiry sweep ───────────────────────────────

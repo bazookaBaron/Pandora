@@ -19,6 +19,7 @@
  * vetoed, and a mail with strict evidence the first stages missed (an availability ask, a test deadline, a test-platform
  * link from the worker, "extend you an offer") is promoted. Labelled examples: test/fixtures/mail-kinds.mjs.
  */
+import { isCancelledInvite } from "./interview.js";
 import { detectKind, vetoKind } from "./kindEvidence.js";
 
 export const RETENTION_DAYS = { code: 7, received: 30, rejected: 30, important: null, other: null };
@@ -168,6 +169,8 @@ export function classifyMail(m = {}) {
   const codes = Array.isArray(m.codes) ? m.codes : [];
   const hasIcs = typeof m.ics === "string" && /BEGIN:VEVENT/i.test(m.ics);
   const lowTrust = m.auth_ok === false;
+  // a meeting that was called off is kept, but it is not an interview
+  if (isCancelledInvite(m)) return { category: "important", kind: isHuman ? "recruiter" : null, kind_source: null, retention_days: null, low_trust: lowTrust };
 
   const hardEvidence = hasIcs || MEETING_RE.test(all) || ASSESS_LINK_RE.test(all);
   const isReceived = !isHuman && (any(RECEIVED, subject) || any(RECEIVED, head));

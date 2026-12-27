@@ -13,6 +13,7 @@ import { encryptSecret, decryptSecret } from "../lib/autoapply/vault.js";
 import { validateAnswer, learnedKey, normaliseLabel, publicQuestions, isValidKey } from "../lib/autoapply/questions.js";
 import { verifyInbound, signInbound, parseAlias } from "../lib/autoapply/inbound.js";
 import { refundAmount } from "../lib/autoapply/refunds.js";
+import { defaultAuthenticate } from "../routes/autoapply.js";
 import { istMonthStart, istDayStart, packPrice } from "../lib/autoapply/limits.js";
 import { draftFromText, extractText } from "../lib/autoapply/resumeParse.js";
 import { matchesPrefs, slugFirstName } from "../routes/autoapply.js";
@@ -182,3 +183,30 @@ test("resume: current role from common layouts (never a date)", async () => {
   for (const [lines, title, company] of cases) assert.deepEqual(currentRole(lines), { title, company }, lines.join(" / "));
 });
 
+test("question keys: labels in any script get their own key, Latin ones keep theirs (vectors shared with Python)", () => {
+  for (const [label, norm, key] of [
+    ["Notice period?", "notice period", "q.6bff61cb5121b21b"],
+    ["What is your Current CTC (LPA)?", "what is your current ctc lpa", "q.0e4ec237d72a9a8a"],
+    ["\uff26\uff55\uff4c\uff4c\u3000\uff2e\uff41\uff4d\uff45", "full name", "q.f626892d30cd0445"],
+    ["\u5e0c\u671b\u5e74\u53ce (JPY)", "jpy", "q.1cfdd9cfbf900d66"],
+    ["\u5e0c\u671b\u5e74\u53ce\u306f\u3044\u304f\u3089\u3067\u3059\u304b\uff1f", "\u5e0c\u671b\u5e74\u53ce\u306f\u3044\u304f\u3089\u3067\u3059\u304b", "q.8461cecf85c696e8"],
+    ["\u0413\u0440\u0430\u0436\u0434\u0430\u043d\u0441\u0442\u0432\u043e", "\u0433\u0440\u0430\u0436\u0434\u0430\u043d\u0441\u0442\u0432\u043e", "q.357711176e7fc686"],
+    ["\u73fe\u5728\u306e\u5e74\u53ce", "\u73fe\u5728\u306e\u5e74\u53ce", "q.9f70949e4d7005ff"],
+    ["???", "", "q.da39a3ee5e6b4b0d"],
+  ]) assert.deepEqual([normaliseLabel(label), learnedKey(label)], [norm, key], label);
+});
+
+test("default sign-in check: an outage is 503 auth_unavailable, only a bad or missing token is 401", async () => {
+  const call = async (authorization, result) => {
+    const res = { status(c) { this.code = c; return this; }, json(b) { this.body = b; return this; } };
+    const req = { headers: { authorization } };
+    await defaultAuthenticate(req, res, () => { res.code = 200; }, async () => result);
+    return { code: res.code, body: res.body, user: req.user };
+  };
+  const down = await call("Bearer t", { user: null, unavailable: true });
+  assert.deepEqual([down.code, down.body.error, typeof down.body.message], [503, "auth_unavailable", "string"]);
+  const invalid = await call("Bearer t", { user: null, unavailable: false });
+  assert.deepEqual([invalid.code, invalid.body.error.code], [401, "auth_required"]);
+  assert.equal((await call(undefined, { user: null, unavailable: true })).code, 401);
+  assert.deepEqual([(await call("Bearer t", { user: { id: "u" }, unavailable: false })).user], [{ id: "u" }]);
+});
