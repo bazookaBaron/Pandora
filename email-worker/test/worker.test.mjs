@@ -4,7 +4,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import worker, { sign, deliver, RETRY } from '../src/index.js';
+import worker, { sign, deliver, forwardMail, RETRY } from '../src/index.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const vector = JSON.parse(fs.readFileSync(path.join(here, 'vectors', 'hmac_vector.json'), 'utf8'));
@@ -150,4 +150,44 @@ test('works with no R2 bucket bound: posts with raw_key null', async () => {
     assert.equal(posted[0].raw_key, null);
     assert.ok(posted[0].codes.includes('482913'));
   } finally { globalThis.fetch = realFetch; }
+});
+
+const MAIL = 'From: HR <hr@acme.com>\r\nTo: amar.p3x9@apply.vloombox.in\r\nSubject: Hi\r\nMessage-ID: <1@acme.com>\r\n\r\nHello\r\n';
+
+/** Run email() against an API that gives these answers in turn; returns the forwards the message saw. */
+async function forwardsFor(t, answers, { forward, headers } = {}) {
+  const realFetch = globalThis.fetch;
+  let n = 0;
+  globalThis.fetch = async () => { const a = answers[Math.min(n++, answers.length - 1)]; return new Response(JSON.stringify(a.body || {}), { status: a.status || 200 }); };
+  t.after(() => { globalThis.fetch = realFetch; });
+  const seen = [];
+  const msg = fakeMessage(MAIL);
+  if (headers) msg.headers = new Headers(headers);
+  msg.forward = forward || (async (to, h) => { seen.push([to, h.get('X-Vloombox-Forwarded')]); });
+  await worker.email(msg, fakeEnv().env, { waitUntil: () => {} });
+  return seen;
+}
+
+test('email(): forwards the original mail where the API says, once', async (t) => {
+  assert.deepEqual(await forwardsFor(t, [{ body: { ok: true, forward_to: 'me@gmail.com' } }]), [['me@gmail.com', '1']]);
+  assert.deepEqual(await forwardsFor(t, [{ body: { ok: true } }]), []);
+});
+
+test('email(): a duplicate is forwarded only when our own retry caused it', async (t) => {
+  const dup = { body: { ok: true, duplicate: true, forward_to: 'me@gmail.com' } };
+  assert.deepEqual(await forwardsFor(t, [dup]), []);
+  assert.deepEqual(await forwardsFor(t, [{ status: 503 }, dup]), [['me@gmail.com', '1']]);
+});
+
+test('email(): a failed forward does not fail the mail (the sender would send it again)', async (t) => {
+  await forwardsFor(t, [{ body: { ok: true, forward_to: 'me@gmail.com' } }], { forward: async () => { throw new Error('destination address not verified'); } });
+});
+
+test('forwardMail(): no loops, no bad addresses', async (t) => {
+  assert.deepEqual(await forwardsFor(t, [{ body: { ok: true, forward_to: 'me@gmail.com' } }], { headers: { 'X-Vloombox-Forwarded': '1' } }), []);
+  assert.deepEqual(await forwardsFor(t, [{ body: { ok: true, forward_to: 'x.y@apply.vloombox.in' } }]), []);
+  const msg = { to: 'a.b@apply.vloombox.in', headers: new Headers(), forward: async () => {} };
+  assert.equal(await forwardMail(msg, 'not an address'), false);
+  assert.equal(await forwardMail({ ...msg, canBeForwarded: false }, 'me@gmail.com'), false);
+  assert.equal(await forwardMail(msg, 'me@gmail.com'), true);
 });

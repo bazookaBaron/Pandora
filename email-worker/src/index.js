@@ -2,6 +2,7 @@
 //
 // Catch-all for *@apply.vloombox.in: keep the raw .eml in R2, extract verification codes / links,
 // POST the contract body (docs/autoapply-contract.md, "Inbound mail") to the API, HMAC signed.
+// When the API answers with `forward_to`, forward the original mail to the user's own verified address.
 // Mail is never bounced for an unknown alias: the API stores it with user_id NULL. Only obvious abuse
 // (over 10 MB, or a recipient local part longer than RFC 5321 allows) is rejected.
 
@@ -52,7 +53,13 @@ export async function deliver(env, payload, { fetchImpl = fetch, sleep = (ms) =>
         body: rawBody,
         signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
       });
-      if (res.ok) return { ok: true, status: res.status, attempts: attempt };
+      if (res.ok) {
+        const body = await res.json().catch(() => null);
+        // `duplicate` after a retry = our own first try was stored but its answer got lost: still forward it. On the
+        // first try it is a second copy of a mail already handled.
+        const forwardTo = body && typeof body.forward_to === 'string' && (!body.duplicate || attempt > 1) ? body.forward_to : null;
+        return { ok: true, status: res.status, attempts: attempt, forwardTo };
+      }
       last = `HTTP ${res.status}`;
       lastStatus = res.status;
       if (!retryable(res.status)) break;
@@ -161,6 +168,28 @@ export async function retryPending(env, { fetchImpl = fetch, now = Date.now } = 
   return out;
 }
 
+const FORWARDED = 'X-Vloombox-Forwarded';
+
+/**
+ * Forward the original mail to the user's own (Cloudflare-verified) address, as named by the API. The mail is already
+ * stored, so a failure is only logged: throwing would make the sender deliver it again. A mail we forwarded once (the
+ * user's mailbox sent it back) or an address on our own domain is never forwarded: that would loop.
+ */
+export async function forwardMail(message, forwardTo) {
+  if (!forwardTo) return false;
+  const to = String(forwardTo).trim().toLowerCase();
+  if (!/^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/.test(to) || fromDomain(to) === fromDomain(message.to)) return false;
+  if (message.canBeForwarded === false || typeof message.forward !== 'function' || message.headers?.get?.(FORWARDED)) return false;
+  try {
+    await message.forward(to, new Headers({ [FORWARDED]: '1' }));
+    console.log(JSON.stringify({ msg: 'forwarded', to: redactAddr(to) }));
+    return true;
+  } catch (e) {
+    console.error(JSON.stringify({ msg: 'forward failed', error: String(e && e.message ? e.message : e).slice(0, 200), to: redactAddr(to) }));
+    return false;
+  }
+}
+
 export default {
   async email(message, env, ctx) {
     const to = String(message.to || '').toLowerCase();
@@ -212,6 +241,7 @@ export default {
     ctx.waitUntil(work);
     const r = await work;
     if (!r.ok && !r.parked && !r.dropped) throw new Error('mail neither delivered nor parked');
+    if (r.ok) await forwardMail(message, r.forwardTo);
   },
 
   async scheduled(_event, env, ctx) {

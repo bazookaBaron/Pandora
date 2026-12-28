@@ -6,7 +6,7 @@ import { useAuth } from '../../contexts/AuthContext'
 import { EVENTS, track } from '../../lib/analytics'
 import { errorText } from '../../lib/errorText'
 import { fieldErrors, useFieldQuestions, useSaveFieldQuestions } from '../../lib/allRoles'
-import { useAnswers, useAutoApplyMe, useSaveAnswers, useSaveProfile } from '../../lib/useAutoApply'
+import { useAnswers, useAutoApplyMe, useRequestForward, useSaveAnswers, useSaveProfile } from '../../lib/useAutoApply'
 import { AnswerInput, profileJson, seedAnswers } from '../autoapply/SetupPage'
 import { setupLinkFor } from '../autoapply/ui'
 import { Btn, Err, Failed, Heading, Segmented, Skeleton } from './kit'
@@ -156,6 +156,7 @@ function Finish({ me, back, n }) {
     const navigate = useNavigate()
     const save = useSaveProfile(INLINE)
     const fresh = useAutoApplyMe()
+    const forward = useRequestForward(INLINE)
     const [email, setEmail] = useState(me.email?.contact_email || user?.email || '')
     const [mail, setMail] = useState(me.alert_prefs?.email !== false)
     const [ok, setOk] = useState(!!me.consent_at)
@@ -170,19 +171,22 @@ function Finish({ me, back, n }) {
         try {
             await save.mutateAsync({ email_mode: 'inbox', contact_email: email.trim(), alert_prefs: { email: mail }, consent: true, onboarding_done: true })
             const d = await fresh.refetch()
+            // Cloudflare mails the link now; the card on the home screen says what to do and can send it again
+            if (d.data?.email?.forward?.status === 'none') await forward.mutateAsync().catch(() => {})
             track(EVENTS.APPLY_SETUP_STEP, { step: 'finish' })
             if (d.data?.readiness?.ok) navigate('/apply/new', { replace: true })
         } catch (x) { setErr({ form: errorText(x) }) }
     }
     const linkFor = (m) => linkForMissing(m.key) || setupLinkFor([m])
     return (
-        <FlowPage back={back} n={n} of={SETUP_GROUPS.length} foot={<><Err>{err.form}</Err><Btn onClick={go} busy={save.isPending || fresh.isFetching} disabled={missing.length > 0}>Continue</Btn></>}>
+        <FlowPage back={back} n={n} of={SETUP_GROUPS.length} foot={<><Err>{err.form}</Err><Btn onClick={go} busy={save.isPending || fresh.isFetching || forward.isPending} disabled={missing.length > 0}>Continue</Btn></>}>
             <Heading focusKey="finish">{missing.length > 0 ? 'Almost ready' : 'Ready to apply'}</Heading>
             {missing.length > 0 && (
                 <section className="vr-sec"><h2>Still missing</h2><ul className="vr-list">{missing.map((m) => <li key={m.key} className="vr-row"><span className="vr-row-t">{m.label}</span><Btn auto line to={linkFor(m)} aria-label={`Add ${m.label}`}>Add</Btn></li>)}</ul></section>
             )}
-            <div className="vr-field"><label className="vr-label" htmlFor="c-email">Email for updates</label>
-                <input id="c-email" className="vr-input" type="email" inputMode="email" autoComplete="email" value={email} aria-invalid={!!err.email} aria-describedby={err.email ? 'c-email-e' : undefined} onChange={(e) => { setEmail(e.target.value); setErr({}) }} /><Err id="c-email-e">{err.email}</Err>
+            <div className="vr-field"><label className="vr-label" htmlFor="c-email">Your email</label>
+                <p className="vr-small" id="c-email-h">We put it on your applications, so companies write to you directly.</p>
+                <input id="c-email" className="vr-input" type="email" inputMode="email" autoComplete="email" value={email} aria-invalid={!!err.email} aria-describedby={err.email ? 'c-email-e' : 'c-email-h'} onChange={(e) => { setEmail(e.target.value); setErr({}) }} /><Err id="c-email-e">{err.email}</Err>
                 <label className="vr-check"><input type="checkbox" checked={mail} onChange={(e) => setMail(e.target.checked)} /><span>Email me about my applications</span></label></div>
             <div className="vr-field"><label className="vr-check"><input type="checkbox" checked={ok} aria-invalid={!!err.ok} aria-describedby={err.ok ? 'c-ok-e' : undefined} onChange={(e) => { setOk(e.target.checked); setErr({}) }} /><span>{CONSENT}</span></label><Err id="c-ok-e">{err.ok}</Err></div>
         </FlowPage>

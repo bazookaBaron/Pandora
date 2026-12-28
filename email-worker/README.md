@@ -8,6 +8,7 @@ A Cloudflare Email Worker that handles every address on `apply.vloombox.in` (cat
 3. Parses it with `postal-mime` and extracts verification **codes** and **links**. This is a port of `AutoJobApplier/cloud_hunter/mail_otp.py`: the same `CODE_RE` / `LINK_RE` / `VERIFY_HINT`, the `<style>/<script>/<head>` strip, `find_code` for alphanumeric codes such as Greenhouse's 8-char `X7kP2mQa`, and the link skip list. The bot knew which code length it was waiting for. This worker doesn't, so it returns every plausible candidate and filters out prices, phone numbers, dates, years, zip codes, street numbers, job/requisition ids and promo codes.
 4. Decides `is_human`. It is true only for a personal-looking sender with no automated-mail signals: no no-reply/careers/ATS-system sender, no List-*/Precedence/Auto-Submitted headers, no codes or verification links, and no ATS template phrases.
 5. POSTs the contract body (`docs/autoapply-contract.md`, "Inbound mail") to `{AA_API_BASE}/api/inbound/email`. It signs the request with `X-AA-Timestamp` and `X-AA-Signature = hex(HMAC_SHA256(AA_INBOUND_SECRET, ts + "." + rawBody))`. It tries 3 times (waits of 1 s, then 3 s), with a fresh timestamp and a 10 s limit each try, before the mail is accepted. If all three fail, the payload is parked in D1 and retried by the cron for 3 days (see **Durable retry**). If parking fails as well, the worker throws, so the mail is not accepted and the sending server should retry it. The payload also carries `has_attachments` (a real, non-inline attachment; logos and other `related` inline parts do not count). Attachments are never stored.
+6. Forwards the original mail (attachments included) to the user's own email when the API's answer has `forward_to`. Cloudflare only forwards to an address whose owner tapped the link in its verification mail; the API registers it (`frontend/lib/autoapply/emailForward.js`). A failed forward is only logged (`forward failed`): the mail is already in the Vloombox inbox. Codes, unauthenticated mail and parked mail are not forwarded.
 
 ```
 src/index.js     email() handler, sign(), deliver(), deliverOrPark(), scheduled() -> retryPending()
@@ -44,6 +45,7 @@ Prerequisite: the **vloombox.in** zone uses Cloudflare DNS (nameservers at Cloud
      - Remove any other MX record on `apply.vloombox.in`. MX records on the root `vloombox.in` (your normal mailbox) are untouched.
    - *Routing rules -> Catch-all address* (for `apply.vloombox.in`): Action **Send to a Worker** -> `aa-email-worker`, then **Enable**.
 7. **Outbound relay** (`relay@apply.vloombox.in` via Resend, done by the API): add the domain in Resend and create the DKIM / return-path records it lists. Resend uses its own subdomain for the bounce MX (`send.apply.vloombox.in`), so it does not clash with the Cloudflare MX above.
+8. **Forwarding**: dashboard -> *My Profile -> API Tokens -> Create Custom Token*, permission *Account -> Email Routing Addresses -> Edit*, only this account. On Railway set `CF_EMAIL_ROUTING_TOKEN` (the token) and `CF_ACCOUNT_ID`. The limit is 200 destination addresses per account; ask Cloudflare to raise it before that.
 
 ## Durable retry (3 days)
 

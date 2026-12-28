@@ -24,7 +24,7 @@ const UNIQUE = {
 };
 
 const DEFAULTS = {
-  aa_profiles: () => ({ profile: {}, prefs: {}, email_mode: "inbox", review_before_apply: true, onboarding_done: false, apply_alias: null, contact_email: null, consent_at: null, resume_path: null }),
+  aa_profiles: () => ({ profile: {}, prefs: {}, email_mode: "inbox", review_before_apply: true, onboarding_done: false, apply_alias: null, contact_email: null, forward_email: null, forward_cf_id: null, forward_requested_at: null, forward_verified_at: null, consent_at: null, resume_path: null }),
   aa_batches: () => ({ id: crypto.randomUUID(), status: "pending_payment", credits_used: 0, currency: "INR", purchased_at: null, razorpay_order_id: null, razorpay_payment_id: null, review_until: null }),
   aa_tasks: () => ({ id: crypto.randomUUID(), status: "shortlisted", attempt: 0, score: 0 }),
   aa_needs_you: () => ({ id: crypto.randomUUID(), resolved_at: null, resolution: null, payload: {} }),

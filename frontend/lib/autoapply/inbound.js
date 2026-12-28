@@ -154,7 +154,7 @@ async function saveInterview(mailDb, event, x, ics) {
  * MAIL db (`mailDb`, defaults to `db`) with a category, kind and expires_at (NULL = kept), plus an aa_interviews
  * row for an interview mail. Returns { event, profile, category, kind, interview, duplicate }
  * (profile null for an unknown alias; duplicate true + event null when this mail was already stored, see
- * mailDedupeKey). Mail is never forwarded anywhere; alerts are the caller's job and must skip duplicates.
+ * mailDedupeKey). Forwarding (emailForward.js) and alerts are the caller's job; alerts must skip duplicates.
  */
 export async function storeInbound({ db, mailDb = db, payload, reader = null }) {
   const p = payload || {};

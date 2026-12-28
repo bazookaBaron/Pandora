@@ -8,6 +8,7 @@ import { Btn, Card, Chevron, Failed, Heading, Meter, Pill, Skeleton, Tile, plura
 import { COUNTRY, ageLabel, batchNumbers, dayLabel, ratePaise, sameRate, useJobCount, useReady, useWallet } from './data'
 import { TaskRows, tasksToShow } from './TaskRows'
 import NeedsCard from './NeedsCard'
+import ForwardCard from './ForwardCard'
 import { MARKET_ENABLED } from '../../lib/marketFlag'
 import { Page } from './Shell'
 
@@ -75,6 +76,7 @@ function ActiveHome({ main, others, running, row }) {
         <Page>
             <div className="vr-cols is-two">
                 <div>
+                    <ForwardCard />
                     <section className="vr-card">
                         <div className="vr-card-b">
                             <div className="vr-sec-h" style={{ alignItems: 'flex-start' }}>
@@ -136,6 +138,7 @@ function NewHome({ row }) {
         <Page>
             <div className="vr-cols is-two">
                 <div>
+                    <ForwardCard />
                     <Card tone="pop" label="Matching jobs">
                         <div className="vr-head" aria-live="polite">
                             <Heading focusKey="new">{title}</Heading>

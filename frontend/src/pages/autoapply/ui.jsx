@@ -314,6 +314,7 @@ const REASONS = {
     page_not_ready: 'Site was slow to load, will retry',
     tenant_deferred: 'Site having trouble, will retry later',
     unsupported_flow: 'Site flow we cannot automate yet',
+    code_sent_to_user: 'The site emailed a security code to you, so we could not submit. Not charged',
     verify_unconfirmed: 'Submitted, no confirmation seen',
     already_applied_on_site: 'Already applied on the site',
     presubmit_failed: 'A required question could not be answered',

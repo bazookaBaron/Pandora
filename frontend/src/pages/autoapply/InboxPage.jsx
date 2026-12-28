@@ -7,6 +7,7 @@ import { PageHeader, Row, Sheet, SmallTabs } from '../../components/ui'
 import { useAutoApplyMe, useInbox, useInboxCompanies, useInboxMail, useInboxUnread, useInterviews, useMarkAllRead } from '../../lib/useAutoApply'
 import { AALayout, CopyButton, EmptyArt, fmtAgo, fmtDate } from './ui'
 import NotifyButton from './NotifyButton'
+import ForwardBanner from './ForwardBanner'
 import InterviewCard, { safeHref } from './InterviewCard'
 import ActionBoard from './ActionBoard'
 import { fmtCountdown, fmtWhen } from './inboxItems'
@@ -193,6 +194,7 @@ export default function InboxPage() {
     return (
         <AALayout gate>
             <PageHeader section="autoapply" title="Inbox" subtitle="Replies from companies land here." back={{ to: '/autoapply', label: 'Auto Apply' }} />
+            <ForwardBanner />
 
             <SmallTabs idPrefix="inbox" label="Mail type" section="autoapply" value={VIEW_IDS.has(view) ? view : 'all'}
                 onChange={(v) => setParam('f', v === 'all' ? null : v)} items={VIEWS.map((v) => ({ value: v.id, label: v.label }))} />
