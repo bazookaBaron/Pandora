@@ -1,11 +1,11 @@
 import { Link } from 'react-router-dom'
-import { ChevronRight, Code2, FileText, MessageSquare, Network, Boxes, Database } from 'lucide-react'
+import { ChevronRight, Code2, FileText, MessageSquare, Network, Boxes, Database, TrendingUp } from 'lucide-react'
 import Navbar from '../components/Navbar'
 import { PageContainer } from '../components/shared/Layout'
 import { PageHeader, NextStep } from '../components/ui'
 import { useAuth } from '../contexts/AuthContext'
 import { useProgress } from '../lib/useProgress'
-import { AUTOAPPLY_ENABLED, getSection } from '../lib/sections'
+import { AUTOAPPLY_ENABLED, MARKET_ENABLED, getSection } from '../lib/sections'
 import { TERMS } from '../lib/copy'
 
 // Prepare hub (WS-M0, plan §4.4): one tile per prep tool. Progress lines use the
@@ -17,6 +17,7 @@ const TILES = [
     { id: 'lld', to: '/lld', title: TERMS.lld.one, icon: Boxes, desc: 'Design classes for one feature', progress: 'lld' },
     { id: 'interview', to: '/interview', title: TERMS.interviewQuestions.one, icon: MessageSquare, desc: 'Real questions by topic' },
     { id: 'optimizer', to: '/optimizer', title: TERMS.resumeCheck.one, icon: FileText, desc: 'Tailor your resume to a job' },
+    ...(MARKET_ENABLED ? [{ id: 'market', to: '/market', title: 'Job market', icon: TrendingUp, desc: 'Open jobs, pay and skills by role' }] : []),
 ]
 
 function solvedCount(map) {

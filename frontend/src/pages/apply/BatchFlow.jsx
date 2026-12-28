@@ -9,6 +9,7 @@ import WalletTopUp from '../autoapply/WalletTopUp'
 import AmountSlider from '../../components/shared/AmountSlider'
 import { Btn, Empty, Err, Failed, Heading, Skeleton, plural, useDebounced } from './kit'
 import { COUNTRY, ratePaise, sameRate, useReady, useWallet } from './data'
+import { forgetRole, pickedRole, withPickedRole } from '../../lib/marketPrefill'
 import { MAX_SIZE, batchCost, mergeTitles, reachTitles, sizeOf } from './paths'
 import { FlowPage } from './Shell'
 
@@ -41,13 +42,15 @@ const placeOf = (profile) => COUNTRY[profile?.country] || 'your country'
 function TitlesStep({ paths, data }) {
     const navigate = useNavigate()
     const [params] = useSearchParams()
-    const [titles, setTitles] = useState(data.set.titles)
+    // coming from a market page: that role is added and ticked, the others are left for the user to tick
+    const [role] = useState(() => pickedRole())
+    const [titles, setTitles] = useState(() => withPickedRole(data.set.titles, role))
     const [adding, setAdding] = useState(false)
     const [text, setText] = useState('')
     const [err, setErr] = useState(null)
     const confirm = useConfirmTitles()
     // the AI's list comes a few seconds after the first one: new names are added, nothing the user sees goes away
-    useEffect(() => { setTitles((cur) => mergeTitles(cur, data.set.titles)) }, [data.set.titles])
+    useEffect(() => { setTitles((cur) => mergeTitles(cur, role ? data.set.titles.map((t) => ({ ...t, on: false })) : data.set.titles)) }, [data.set.titles, role])
     const names = useDebounced(useMemo(() => titles.map((t) => t.t).join('|'), [titles]))
     const counts = useIndexSearch(useMemo(() => names.split('|').filter(Boolean), [names]), { wide: true })
     const reach = useDebounced(reachTitles(titles).join('|'))
@@ -70,7 +73,8 @@ function TitlesStep({ paths, data }) {
             await confirm.mutateAsync({ hash: data.set.hash, titles: titles.map(({ t, on, kind }) => ({ t, on, kind })) })
             track(EVENTS.TITLES_CONFIRMED, { same: titles.filter((t) => t.on && t.kind === 'same').length, close: titles.filter((t) => t.on && t.kind === 'close').length, jobs: n ?? undefined, source: data.set.source })
             const size = params.get('size')
-            navigate(`${paths.base}?step=size${size ? `&size=${sizeOf(size)}` : ''}`)
+            forgetRole()
+            navigate(`${paths.base}?step=size${size ? `&size=${sizeOf(size)}` : ''}${role ? '&only=1' : ''}`)
         } catch (e) { setErr(errorText(e)) }
     }
     const group = (kind, label, hint) => {
@@ -100,6 +104,7 @@ function TitlesStep({ paths, data }) {
             </>
         )}>
             <div className="vr-head"><Heading focusKey="titles">Job titles we will search</Heading><p className="vr-sub">Companies name the same job differently. Untick any you don’t want.</p></div>
+            {role && <p className="vr-small" role="status">We ticked only “{role}”. Your other titles are unticked now and stay so until you tick them again.</p>}
             {group('same', 'Same job')}
             {group('close', 'Close match', 'Unticked ones are used only if the others run out. You can turn that off next.')}
             {data.pending && <p className="vr-small" role="status">Looking for more names. They are added here.</p>}
@@ -152,10 +157,11 @@ function useCost(size) {
 function SizeStep({ paths, data }) {
     const [params, setParams] = useSearchParams()
     const [size, setSize] = useState(() => sizeOf(params.get('size')))
-    const [wide, setWide] = useState(true)
+    // one role picked on a market page: close titles of other roles are not used unless the user asks
+    const [wide, setWide] = useState(() => params.get('only') !== '1')
     const kept = useDebounced(size)
     // the slider moves fast: the address (for Back and refresh) follows when it rests
-    useEffect(() => { if (params.get('size') !== String(kept)) setParams({ step: 'size', size: String(kept) }, { replace: true }) }, [kept, params, setParams])
+    useEffect(() => { if (params.get('size') !== String(kept)) setParams({ step: 'size', size: String(kept), ...(params.get('only') === '1' ? { only: '1' } : {}) }, { replace: true }) }, [kept, params, setParams])
     const s = useStart(paths, data.set)
     const c = useCost(size)
     const on = data.set.titles.filter((t) => t.on).map((t) => t.t)

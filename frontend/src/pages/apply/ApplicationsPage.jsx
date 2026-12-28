@@ -73,7 +73,7 @@ export default function ApplicationsPage() {
         )
     }
     return (
-        <Page title="Applications" right={<button type="button" className="vr-tbtn is-end" aria-label="Search applications" aria-expanded={find !== null} onClick={() => setFind(find === null ? '' : null)}><Search size={20} aria-hidden="true" /></button>}>
+        <Page title="Applications" actions={<button type="button" className="vr-tbtn is-end" aria-label="Search applications" aria-expanded={find !== null} onClick={() => setFind(find === null ? '' : null)}><Search size={20} aria-hidden="true" /></button>}>
             <h1 className="vr-only-web">Applications</h1>
             <div className="vr-bar">
                 <div className="vr-seg" role="group" aria-label="Show">

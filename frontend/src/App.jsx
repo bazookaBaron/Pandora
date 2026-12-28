@@ -11,7 +11,7 @@ import FirstRunHost from './components/onboarding/FirstRunHost'
 import BottomNav from './components/ui/BottomNav'
 import { resetScrollLockIfIdle } from './lib/scrollLock'
 import { useAnswersNeededCount } from './lib/useAutoApply'
-import { AUTOAPPLY_ENABLED, SIGNED_IN_HOME } from './lib/sections'
+import { AUTOAPPLY_ENABLED, MARKET_ENABLED, SIGNED_IN_HOME } from './lib/sections'
 import { usePlanChangeRefetch } from './lib/useEntitlements'
 import { trackPageview } from './lib/analytics'
 import { createMutationCache } from './lib/mutationCache'
@@ -52,6 +52,8 @@ const AutoApplyHealth = lazy(() => import('./pages/autoapply/HealthPage'))
 // all-roles pages: every one of them goes to "/" while the server switch is off
 const WelcomePage = lazy(() => import('./pages/welcome/WelcomePage'))
 const ApplyApp = lazy(() => import('./pages/apply/ApplyApp'))
+// public market pages (VITE_MARKET=1); without the flag /market goes to "/" like any unknown address
+const PublicMarket = lazy(() => import('./pages/market/PublicMarket'))
 
 const TermsPage = lazy(() => import('./pages/LegalPages').then(m => ({ default: m.TermsPage })))
 const PrivacyPage = lazy(() => import('./pages/LegalPages').then(m => ({ default: m.PrivacyPage })))
@@ -265,6 +267,8 @@ export default function App() {
                         <Route path="/welcome" element={<ProtectedRoute><WelcomePage /></ProtectedRoute>} />
                         <Route path="/welcome/:step" element={<ProtectedRoute><WelcomePage /></ProtectedRoute>} />
                         <Route path="/apply/*" element={<ApplyApp />} />
+                        {MARKET_ENABLED && <Route path="/market" element={<PublicMarket />} />}
+                        {MARKET_ENABLED && <Route path="/market/:role" element={<PublicMarket />} />}
                         <Route path="*" element={<Navigate to="/" replace />} />
                     </Routes>
                     </Suspense>

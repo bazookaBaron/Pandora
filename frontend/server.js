@@ -97,6 +97,11 @@ import {
 } from "./routes/autoapply.js";
 import { createOnboardingRouter } from "./routes/onboarding.js";
 import { createTitlesRouter } from "./routes/titles.js";
+import { createMarketRouter } from "./routes/market.js";
+import { createMarketService, fixturesAllowed, marketEnabled } from "./lib/market.js";
+import { marketFixtureTables, memoryDb } from "./lib/marketFixtures.js";
+import { marketHead } from "./lib/marketSeo.js";
+import { rolePath } from "./lib/marketMath.js";
 import { makeLimiter, tokenOrIpKey, ipKey } from "./lib/rateKeys.js";
 import { registerProfileCompanyRoutes, getVerifiedCompany } from "./routes/profileCompany.js";
 import { normalizeCompany } from "./lib/companyNormalize.js";
@@ -3612,6 +3617,11 @@ app.use(
 // All-roles onboarding and AI job titles: off until ALL_ROLES_ENABLED=1 (lib/autoapply/allRoles.js).
 app.use("/api/onboarding", createOnboardingRouter());
 app.use("/api/titles", createTitlesRouter());
+// Public market totals (/market): off until MARKET_ENABLED=1. MARKET_FIXTURES=1 is sample data for a local preview.
+const marketSample = fixturesAllowed();
+if (process.env.MARKET_FIXTURES === "1" && !marketSample) console.warn("[market] MARKET_FIXTURES is ignored in production");
+const marketService = createMarketService(marketSample ? { db: memoryDb(marketFixtureTables()), sample: true } : { db: supabaseAdmin });
+app.use("/api/market", createMarketRouter({ service: marketService, limiter: catalogLimiter }));
 
 // ── Blog (public) ──────────────────────────────────────────────────
 // The `blogs` table (sql/13) is RLS-readable for published rows; these routes
@@ -3696,6 +3706,7 @@ app.get("/robots.txt", (req, res) => {
     "Allow: /lld",
     "Allow: /hld",
     "Allow: /interview",
+    "Allow: /market",
   ];
   const disallows = [
     "Disallow: /api/",
@@ -3816,6 +3827,18 @@ app.get("/sitemap.xml", async (req, res) => {
     }
   } catch (e) {
     console.warn("[seo] sitemap lld query failed", redact(String(e && e.message)));
+  }
+  if (marketEnabled()) {
+    try {
+      // only when there are numbers, and only roles with enough of them (sample data is never listed)
+      const roles = marketSample ? [] : await marketService.indexable();
+      if (roles.length) {
+        urls.push({ loc: `${base}/market`, priority: "0.8", changefreq: "daily" });
+        for (const role of roles) urls.push({ loc: rolePath(`${base}/market`, role), priority: "0.6", changefreq: "daily" });
+      }
+    } catch (e) {
+      console.warn("[seo] sitemap market query failed", redact(String(e && e.message)));
+    }
   }
   const body =
     '<?xml version="1.0" encoding="UTF-8"?>\n' +
@@ -3944,12 +3967,20 @@ app.get(/^(?!\/api).*/, async (req, res, next) => {
     }
   }
 
+  let market;
+  if (c.key === "market" || c.key === "marketRole") {
+    market = await marketHead({ service: marketService, classify: c, enabled: marketEnabled(), sample: marketSample });
+    if (market.noindex) c = { kind: "noindex" };
+    if (market.status === 404) res.status(404);
+  }
+
   const html = renderIndex(INDEX_TEMPLATE, {
     classify: c,
     base: baseUrl(req),
     path: req.path,
     post,
     initialData,
+    market,
   });
   res.set("Content-Type", "text/html; charset=utf-8");
   // s-maxage was 300s — a shared/CDN cache could keep serving this shell for

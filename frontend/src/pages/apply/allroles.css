@@ -401,3 +401,26 @@ html.vr-full .sys-bnav, html.vr-full .app-footer { display: none; }
 .vr .sys-bnav-badge { background: color-mix(in srgb, var(--warm) 88%, var(--bright)); }
 .vr .aa-req { color: color-mix(in srgb, var(--warm) 85%, var(--bright)); }
 .vr .aa-field button[aria-pressed="true"], .vr .aa-field button[aria-checked="true"], .vr .aa-field button.is-on, .vr .aa-field button.on { color: color-mix(in srgb, var(--vr-link) 75%, var(--bright)); }
+
+/* ── wallet, top right ── */
+.vr-top-side.is-end { gap: 4px; }
+.vr-web-in > .vr-wallet { margin-left: auto; }
+/* drawn 36px high; the link and the button stay 44px high to touch */
+.vr-wallet { position: relative; isolation: isolate; flex: none; display: inline-flex; align-items: stretch; }
+.vr-wallet::before { content: ''; position: absolute; inset: 4px 0; z-index: -1; border: 1px solid var(--subtle-strong); border-radius: 10px; background: var(--panel); }
+.vr .vr-wallet-sum { min-height: 44px; min-width: 76px; padding: 0 10px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; font-size: 13.5px; color: var(--bright); text-decoration: none; }
+.vr-wallet-sum > svg { color: var(--muted); }
+.vr-wallet-sum > .vr-sk { width: 36px; height: 12px; }
+.vr-wallet-sum small { font-size: 12px; font-weight: 600; color: var(--vr-warm); }
+.vr-wallet.is-low::before { border-color: color-mix(in srgb, var(--warm) 55%, transparent); }
+.vr button.vr-wallet-add { min-width: 44px; min-height: 44px; display: grid; place-items: center; padding: 0; border: 0; background: none; color: var(--vr-link); }
+.vr button.vr-wallet-add::before { content: ''; position: absolute; inset: 5px 1px 5px auto; width: 42px; z-index: -1; border-left: 1px solid var(--subtle-strong); border-radius: 0 9px 9px 0; background: var(--pop-dim); }
+.vr button.vr-wallet-add:hover { color: var(--bright); }
+.vr button.vr-wallet-add:hover::before { background: var(--pop-line); }
+.vr .vr-top { gap: 8px; }
+.vr-walb { display: grid; gap: 12px; }
+.vr-walb-low { color: var(--vr-warm); }
+@media (min-width: 768px) {
+    .vr-walb { grid-template-columns: auto minmax(0, 320px) auto; align-items: center; justify-content: space-between; gap: 24px; }
+    .vr-walb .vr-walb-low { grid-column: 1 / -1; }
+}

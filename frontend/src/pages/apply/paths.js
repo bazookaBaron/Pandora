@@ -1,16 +1,22 @@
 // Route rules of the all-roles pages. Pure, tested in tests/allRolesClient.test.js.
-export const TABS = [
+import { MARKET_ENABLED } from '../../lib/marketFlag.js'
+
+/** With the market pages on, Market takes the Wallet tab's place: the wallet sits top right and in Profile. */
+export const tabsFor = (market) => [
     { id: 'home', to: '/apply', label: 'Home' },
     { id: 'applications', to: '/apply/applications', label: 'Applications' },
-    { id: 'wallet', to: '/apply/wallet', label: 'Wallet' },
+    market ? { id: 'market', to: '/apply/market', label: 'Market' } : { id: 'wallet', to: '/apply/wallet', label: 'Wallet' },
     { id: 'me', to: '/apply/me', label: 'Profile' },
 ]
+export const TABS = tabsFor(MARKET_ENABLED)
 /** The pages that draw their own top bar and tabs: the site's footer, tab bar and first-visit picker stay away. */
 export const hasOwnChrome = (pathname) => /^\/(welcome|apply|preview)(\/|$)/.test(pathname || '')
-export function activeTab(pathname) {
+export function activeTab(pathname, opts) {
+    const market = opts?.market ?? MARKET_ENABLED
     const p = String(pathname || '').replace(/\/+$/, '')
     if (/^\/apply\/(applications|needs)/.test(p)) return 'applications'
-    if (/^\/apply\/wallet/.test(p)) return 'wallet'
+    if (market && /^\/apply\/market(\/|$)/.test(p)) return 'market'
+    if (/^\/apply\/wallet/.test(p)) return market ? 'me' : 'wallet'
     if (/^\/apply\/(me|setup|questions)/.test(p)) return 'me'
     return 'home'
 }

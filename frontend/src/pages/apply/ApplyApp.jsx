@@ -8,11 +8,18 @@ import ApplicationsPage from './ApplicationsPage'
 import NeedsPage from './NeedsPage'
 import WalletPage from './WalletPage'
 import MePage from './MePage'
+import { MARKET_ENABLED } from '../../lib/marketFlag'
+import { Page } from './Shell'
 
 const BatchFlow = lazy(() => import('./BatchFlow'))
 const BatchPage = lazy(() => import('./BatchPage'))
 const SetupPage = lazy(() => import('./SetupPages').then((m) => ({ default: m.SetupPage })))
 const QuestionsPage = lazy(() => import('./SetupPages').then((m) => ({ default: m.QuestionsPage })))
+const MarketOverview = lazy(() => import('../market/MarketOverview'))
+const MarketRole = lazy(() => import('../market/MarketRole'))
+
+// its own loading state, so the bars stay while the market code arrives
+const market = (Body) => <Page><Suspense fallback={<Skeleton rows={6} />}><Body base="/apply/market" /></Suspense></Page>
 
 function Inner({ state }) {
     useAutoApplyRealtime()
@@ -29,6 +36,8 @@ function Inner({ state }) {
                 <Route path="needs" element={<NeedsPage />} />
                 <Route path="wallet" element={<WalletPage />} />
                 <Route path="me" element={<MePage state={state} />} />
+                {MARKET_ENABLED && <Route path="market" element={market(MarketOverview)} />}
+                {MARKET_ENABLED && <Route path="market/:role" element={market(MarketRole)} />}
                 <Route path="setup" element={<SetupPage />} />
                 <Route path="questions" element={<QuestionsPage />} />
                 <Route path="*" element={<Navigate to="/apply" replace />} />
