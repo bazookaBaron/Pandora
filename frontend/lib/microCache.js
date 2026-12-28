@@ -89,24 +89,34 @@ export function hasFresh(key) {
  * @template T
  * @param {string} key
  * @param {number} ttlMs
+ * With `staleMs`, a value that expired less than that long ago is still
+ * returned at once while one refresh runs in the background, so a visitor
+ * never waits for it. A failed refresh keeps the old value.
+ *
  * @param {() => (T | Promise<T>)} producer
+ * @param {{ staleMs?: number }} [opts]
  * @returns {Promise<T>}
  */
-export async function cached(key, ttlMs, producer) {
+export async function cached(key, ttlMs, producer, { staleMs = 0 } = {}) {
   const hit = store.get(key);
   if (hit) {
-    if (hit.exp > Date.now()) {
+    const now = Date.now();
+    if (hit.exp + staleMs > now) {
       // LRU touch: move to the most-recent end.
       store.delete(key);
       store.set(key, hit);
+      if (hit.exp <= now && !inflight.has(key)) {
+        produce(key, ttlMs, producer).catch((e) => console.warn("[cache] refresh failed", key, String((e && e.message) || e).slice(0, 200)));
+      }
       return hit.value;
     }
     removeEntry(key);
   }
 
-  const pending = inflight.get(key);
-  if (pending) return pending;
+  return inflight.get(key) || produce(key, ttlMs, producer);
+}
 
+async function produce(key, ttlMs, producer) {
   const ns = nsOf(key);
   const startGen = genOf(ns);
   const p = (async () => producer())();

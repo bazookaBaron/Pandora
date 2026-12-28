@@ -4,7 +4,11 @@
 export const COUNTRIES = ['US', 'IN', 'EU']
 export const COUNTRY_NAME = { US: 'the United States', IN: 'India', EU: 'Europe' }
 export const COUNTRY_LABEL = { US: 'United States', IN: 'India', EU: 'Europe' }
-export const WINDOWS = { '30d': { label: '30 days', span: 30, unit: 'day' }, '6m': { label: '6 months', span: 26, unit: 'week' } }
+/** The fields that count as tech (config/roleCatalog.json, tech: true; a test keeps the two the same). */
+export const TECH_FIELDS = ['software', 'data_ai', 'devops_it', 'qa', 'security', 'erp_crm']
+export const SCOPES = ['all', 'tech']
+/** The date picker goes back this far; the tables keep a little more. */
+export const MAX_MONTHS = 6
 /** A trend line and a percentage need this many points. */
 export const MIN_POINTS = 4
 /** A share or a percent change needs this many jobs or adverts behind it. */
@@ -24,48 +28,92 @@ export const rolePath = (base, role) => `${base}/${encodeURIComponent(role).repl
 const DAY_MS = 86_400_000
 const at = (d) => Date.parse(`${d}T00:00:00Z`)
 export const addDays = (d, n) => new Date(at(d) + n * DAY_MS).toISOString().slice(0, 10)
-const finite = (v) => typeof v === 'number' && Number.isFinite(v)
+export const finite = (v) => typeof v === 'number' && Number.isFinite(v)
 
-/**
- * Rows of one role -> the points of a window, one per calendar step ending at the newest row. A step without a row has
- * null values (a gap). The series starts at the first step we have, so an empty past is not drawn.
- */
-export function series(rows, { key, step, span }) {
-    const sorted = [...(rows || [])].filter((r) => r && r[key]).sort((a, b) => (a[key] < b[key] ? -1 : 1))
-    if (!sorted.length) return { points: [], rows: [], collected: 0, span }
-    const last = sorted[sorted.length - 1][key]
-    const from = addDays(last, -(span - 1) * step)
-    const inside = sorted.filter((r) => r[key] >= from)
-    const by = new Map(inside.map((r) => [r[key], r]))
+const isDate = (d) => typeof d === 'string' && /^\d{4}-\d\d-\d\d$/.test(d) && Number.isFinite(at(d)) && addDays(d, 0) === d
+/** The same day `n` months earlier; the last day of the month when there is no such day. */
+export function monthsBack(d, n) {
+    const [y, m, day] = d.split('-').map(Number)
+    const end = new Date(Date.UTC(y, m - n, 0)).getUTCDate()
+    return new Date(Date.UTC(y, m - 1 - n, Math.min(day, end))).toISOString().slice(0, 10)
+}
+/** The chosen dates, kept between six months ago and today. Anything unusable falls back to the whole period. */
+export function rangeOf(from, to, today) {
+    const min = monthsBack(today, MAX_MONTHS)
+    const fit = (d, other) => (!isDate(d) ? other : d < min ? min : d > today ? today : d)
+    const a = fit(from, min); const b = fit(to, today)
+    return { from: a <= b ? a : b, to: a <= b ? b : a, min, max: today }
+}
+
+const inDays = (rows, { from, to }) => (rows || []).filter((r) => r.day >= from && r.day <= to)
+/** Weeks (Monday dates) that share a day with the range. */
+const inWeeks = (rows, { from, to }) => (rows || []).filter((r) => addDays(r.week, 6) >= from && r.week <= to)
+
+/** Sorted rows -> one point per calendar step, first row to last row. A step without a row has null values (a gap). */
+export function series(rows, key, step) {
+    const sorted = [...rows].sort((a, b) => (a[key] < b[key] ? -1 : 1))
+    if (!sorted.length) return { points: [], rows: [], collected: 0 }
+    const by = new Map(sorted.map((r) => [r[key], r]))
     const points = []
-    for (let d = inside[0][key]; d <= last; d = addDays(d, step)) {
+    for (let d = sorted[0][key]; d <= sorted[sorted.length - 1][key]; d = addDays(d, step)) {
         const r = by.get(d)
         points.push({ date: d, open: r ? r.open : null, new: r ? r.new : null, closed: r ? r.closed : null })
     }
-    return { points, rows: inside, collected: inside.length, span }
+    return { points, rows: sorted, collected: sorted.length }
 }
-export const dailySeries = (rows, span = WINDOWS['30d'].span) => series(rows, { key: 'day', step: 1, span })
-export const weeklySeries = (rows, span = WINDOWS['6m'].span) => series(rows, { key: 'week', step: 7, span })
+/** Our own count over the chosen dates: by day for short ranges or while there are only a few weeks, else by week. */
+export function ownSeries({ daily, weekly }, range) {
+    const days = inDays(daily, range); const weeks = inWeeks(weekly, range)
+    const short = (at(range.to) - at(range.from)) / DAY_MS <= 45
+    const byDay = days.length > 0 && (short || weeks.length < MIN_POINTS)
+    const s = byDay ? series(days, 'day', 1) : series(weeks, 'week', 7)
+    return { ...s, unit: byDay ? 'day' : 'week', change: byDay ? changeOfDays(s.rows) : changeOfWeeks(s.rows) }
+}
 
 /** Our own weekly history is long enough from here on; the older count is then no longer shown. */
 export const OWN_WEEKS = 12
-/**
- * The older count (market_past) as a weekly series with gaps. The way of counting changed between its parts, so the
- * change compares the first and last week of the newest part only.
- */
-export function pastSeries(rows) {
-    const { points, rows: inside } = series(rows, { key: 'week', step: 7, span: WINDOWS['6m'].span })
+
+/** The weeks a change may compare: the newest part of the range, because the way of counting changed between parts. */
+const newestPart = (rows) => rows.filter((r) => r.part === rows[rows.length - 1]?.part)
+const changeIn = (a, b) => (a >= MIN_SAMPLE && b >= MIN_SAMPLE ? b / a - 1 : null)
+
+/** The older count (market_past) over the chosen dates, as weekly series with gaps. */
+export function pastSeries(rows, range) {
+    const { points, rows: inside } = series(inWeeks(rows, range), 'week', 7)
     const by = new Map(inside.map((r) => [r.week, r]))
     const of = (key, scale = 1) => points.map((p) => { const v = by.get(p.date)?.[key]; return { date: p.date, value: v === null || v === undefined ? null : Math.round(Number(v) * scale * 10) / 10 } })
-    const last = inside[inside.length - 1]
-    const part = inside.filter((r) => r.part === last.part)
-    const ok = part.length >= MIN_POINTS && part[0].open >= MIN_SAMPLE && last.open >= MIN_SAMPLE
+    const last = inside[inside.length - 1] || null
+    const part = newestPart(inside)
+    const change = part.length >= MIN_POINTS ? changeIn(part[0].open, last.open) : null
     return {
         open: of('open'), new: of('new'), remote: of('remote_share', 100), pay: of('pay_usd_p50'),
-        collected: inside.length, split: new Set(inside.map((r) => r.part)).size > 1,
-        change: ok ? last.open / part[0].open - 1 : null,
-        weeks: ok ? Math.round((at(last.week) - at(part[0].week)) / (7 * DAY_MS)) : 0,
+        collected: inside.length, split: new Set(inside.map((r) => r.part)).size > 1, last,
+        added: inside.reduce((a, r) => a + (r.new || 0), 0),
+        change, since: change === null ? null : part[0].week, weeks: change === null ? 0 : Math.round((at(last.week) - at(part[0].week)) / (7 * DAY_MS)),
     }
+}
+
+/**
+ * The role list from the older count for the chosen dates, in the shape of the daily list (`change30` = the change in these
+ * dates). `past` are the weekly rows of the page; every role carries its open jobs for the same weeks.
+ */
+export function pastRoles({ past, pastRoles: list }, range) {
+    const weeks = (past || []).map((r, i) => ({ ...r, i })).filter((r) => inWeeks([r], range).length)
+    if (!weeks.length) return []
+    const part = newestPart(weeks)
+    const end = weeks[weeks.length - 1].i
+    // remote share and pay are known for the newest week only
+    const newest = end === past.length - 1
+    return (list || []).filter((r) => r.open[end] > 0).map((r) => ({
+        role: r.role, label: r.label, field: r.field, open: r.open[end], remote_share: newest ? r.remote_share : null, pay_p50: newest ? r.pay_p50 : null, pay_cur: 'USD',
+        change30: part.length >= MIN_POINTS ? changeIn(r.open[part[0].i], r.open[end]) : null,
+    }))
+}
+/** Fields of a role list, by adding their roles. */
+export function fieldsOf(roles, labels) {
+    const by = new Map()
+    for (const r of roles) by.set(r.field, (by.get(r.field) || 0) + r.open)
+    return [...by].map(([id, open]) => ({ role: `field:${id}`, field: id, label: labels?.[id] || id, open }))
 }
 
 /** Product of ratios minus 1; null without a usable ratio. */

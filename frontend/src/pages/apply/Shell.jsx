@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
-import { House, List, Plus, TrendingUp, User, Wallet } from 'lucide-react'
+import { House, LayoutGrid, List, Plus, User, Wallet } from 'lucide-react'
 import { useAnswersNeededCount, useWallet } from '../../lib/useAutoApply'
 import { rupees } from '../autoapply/ui'
 import WalletTopUp from '../autoapply/WalletTopUp'
@@ -8,7 +8,7 @@ import { ratePaise } from './data'
 import { TABS, activeTab } from './paths'
 import { BackButton, Logo, OfflineNote, Progress, Top, useFullScreen } from './kit'
 
-const ICON = { home: House, applications: List, wallet: Wallet, market: TrendingUp, me: User }
+const ICON = { home: House, applications: List, wallet: Wallet, tools: LayoutGrid, me: User }
 
 function Tabs({ web }) {
     const { pathname } = useLocation()

@@ -651,8 +651,8 @@ img, video, canvas, iframe { max-width: 100%; }
     transition: color var(--transition), background var(--transition), border-color var(--transition);
 }
 .sys-stab::after { content: ""; position: absolute; left: 0; right: 0; top: -5px; bottom: -5px; } /* 40px tall hit area */
-.sys-stab:hover:not([aria-selected="true"]):not(:disabled) { color: var(--bright); border-color: var(--subtle-strong); }
-.sys-stab[aria-selected="true"] { background: var(--tone, var(--pop)); border-color: var(--tone, var(--pop)); color: var(--surface); }
+.sys-stab:hover:not([aria-selected="true"]):not([aria-current]):not(:disabled) { color: var(--bright); border-color: var(--subtle-strong); }
+.sys-stab:is([aria-selected="true"], [aria-current="page"]) { background: var(--tone, var(--pop)); border-color: var(--tone, var(--pop)); color: var(--surface); }
 .sys-stab:disabled { opacity: 0.45; cursor: not-allowed; }
 .sys-stab:focus-visible { outline: 2px solid var(--tone, var(--pop)); outline-offset: 2px; }
 .sys-stab-label { line-height: 1.4; overflow: hidden; text-overflow: ellipsis; }

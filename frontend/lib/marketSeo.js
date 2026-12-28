@@ -12,7 +12,7 @@ export async function marketHead({ service, classify, enabled, sample = false })
         return {
             noindex: sample || head.open < ENOUGH_JOBS,
             title: `${head.label} Jobs: Demand, Pay and Skills | Vloombox`,
-            description: `${count(head.open, head.country)} open ${head.label} jobs in ${COUNTRY_NAME[head.country]} on the company job boards we check. See demand, pay, skills, cities and companies.`,
+            description: `${count(head.open, head.country)} open ${head.label} jobs in ${COUNTRY_NAME[head.country]} on the company job boards we check. ${head.basis === 'past' ? 'See how demand moved week by week.' : 'See demand, pay, skills, cities and companies.'}`,
         }
     } catch (e) {
         console.warn('[seo] market head failed', String((e && e.message) || e).slice(0, 200))

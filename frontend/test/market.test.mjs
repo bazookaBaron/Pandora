@@ -11,6 +11,10 @@ import { classifyRoute, renderIndex } from '../lib/seoHead.js'
 import { createMarketRouter } from '../routes/market.js'
 import * as m from '../lib/marketMath.js'
 import * as say from '../lib/marketText.js'
+import { CATALOG } from '../lib/autoapply/roleCatalog.js'
+import { roleInfo } from '../lib/marketCatalog.js'
+import { combineNow, combineWeeks } from '../lib/marketCombine.js'
+import { cached } from '../lib/microCache.js'
 import { pickedRole, rememberRole, withPickedRole } from '../src/lib/marketPrefill.js'
 import { activeTab, tabsFor } from '../src/pages/apply/paths.js'
 
@@ -30,30 +34,58 @@ test('a fair change is the product of the daily ratios; few or unusable days giv
     assert.ok(Math.abs(m.changeOfWeeks([{ lfl: 9 }, { lfl: 1.5 }, { lfl: null }, { lfl: 2 }]) - 2) < 1e-9)
 })
 
-test('missing days are gaps, never zeros, and the window ends at the newest day', () => {
-    const s = m.dailySeries([row(0), row(2, { open: 7 }), row(40)])
-    assert.equal(s.collected, 1, 'days older than 30 are left out')
-    const g = m.dailySeries([row(0), row(1), row(3)])
+const PAST_KEYS = 'account-executive account-manager accountant ai-engineer analytics-engineer application-security-engineer applied-scientist auditor automation-engineer backend-engineer business-analyst buyer caregiver cleaner cloud-engineer compliance-officer construction-manager content-strategist content-writer cook customer-success-manager cyber-security-analyst data-analyst data-architect data-engineer data-scientist database-administrator dentist devops-engineer driver ehs-specialist electrical-engineer electrician embedded-engineer engineering-manager executive-assistant facilities-manager finance-manager financial-analyst firmware-engineer frontend-engineer full-stack-developer graphic-designer hardware-engineer hr-manager lawyer legal-counsel logistics-coordinator machine-learning-engineer maintenance-technician marketing-manager mechanical-engineer medical-representative mlops-engineer mobile-developer network-engineer operations-manager pharmacist physician platform-engineer producer product-manager program-coordinator project-manager qa-engineer quantitative-analyst recruiter registered-nurse release-engineer research-engineer research-scientist risk-manager sales-development-representative sales-engineer sales-manager scrum-master sdet security-engineer security-officer site-reliability-engineer social-worker software-engineer solutions-architect store-manager supply-chain-manager system-administrator teacher technical-lead technical-program-manager technical-writer ux-researcher warehouse-associate'.split(' ')
+const RANGE = { from: '2026-06-28', to: '2026-12-28' }
+
+test('missing days are gaps, never zeros', () => {
+    const g = m.series([row(0), row(1), row(3)], 'day', 1)
     assert.deepEqual(g.points.map((p) => p.open), [100, 100, null, 100])
     assert.equal(g.points[2].new, null)
     assert.equal(g.collected, 3)
-    assert.equal(m.weeklySeries([{ week: '2026-12-07', open: 1 }, { week: '2026-12-21', open: 2 }]).points.length, 3)
-    assert.equal(m.dailySeries([]).points.length, 0)
+    assert.equal(m.series([{ week: '2026-12-07', open: 1 }, { week: '2026-12-21', open: 2 }], 'week', 7).points.length, 3)
+    assert.equal(m.series([], 'day', 1).points.length, 0)
+})
+
+test('the dates: six months back at most, never after today, and rubbish means the whole period', () => {
+    const t = '2026-12-28'
+    assert.equal(m.monthsBack('2026-08-31', 6), '2026-02-28')
+    assert.equal(m.monthsBack('2026-03-15', 6), '2025-09-15')
+    assert.deepEqual(m.rangeOf(null, null, t), { from: '2026-06-28', to: t, min: '2026-06-28', max: t })
+    assert.deepEqual(m.rangeOf('2020-01-01', '2030-01-01', t), m.rangeOf(null, null, t))
+    for (const bad of ['', 'x', '2026-02-31', '2026-13-01', '2026-1-1']) assert.equal(m.rangeOf(bad, bad, t).from, '2026-06-28', bad)
+    const swapped = m.rangeOf('2026-12-01', '2026-11-01', t)
+    assert.deepEqual([swapped.from, swapped.to], ['2026-11-01', '2026-12-01'])
+})
+
+test('our own count: days for a short range or a young history, else weeks', () => {
+    const daily = Array.from({ length: 28 }, (_, i) => row(i))
+    const weekly = ['2026-11-02', '2026-11-09', '2026-11-16', '2026-11-23', '2026-11-30', '2026-12-07', '2026-12-14', '2026-12-21'].map((week) => ({ week, open: 100, new: 5, lfl: 1.01 }))
+    assert.equal(m.ownSeries({ daily, weekly }, RANGE).unit, 'week')
+    assert.equal(m.ownSeries({ daily, weekly: weekly.slice(-3) }, RANGE).unit, 'day', 'three weeks do not make a line')
+    const short = m.ownSeries({ daily, weekly }, { from: '2026-12-10', to: '2026-12-20' })
+    assert.deepEqual([short.unit, short.points.length], ['day', 11])
+    assert.equal(m.ownSeries({ daily, weekly }, { from: '2026-11-04', to: '2026-11-20' }).collected, 3, 'a week that shares a day counts')
 })
 
 const past = (weeks, x = {}) => weeks.map(([week, open, part]) => ({ week, open, new: 5, remote_share: 0.123, pay_usd_p50: null, part, ...x }))
 
 test('the older count: a gap where counting changed, and a change inside the newest part only', () => {
     const rows = past([['2026-11-02', 900, 1], ['2026-11-09', 1000, 1], ['2026-11-23', 500, 2], ['2026-11-30', 490, 2], ['2026-12-07', 470, 2], ['2026-12-14', 450, 2]])
-    const p = m.pastSeries(rows)
+    const p = m.pastSeries(rows, RANGE)
     assert.deepEqual(p.open.map((x) => x.value), [900, 1000, null, 500, 490, 470, 450])
     assert.ok(Math.abs(p.change + 0.1) < 1e-9 && p.weeks === 3 && p.split)
     assert.equal(p.remote[0].value, 12.3)
     assert.ok(p.pay.every((x) => x.value === null), 'unknown pay stays empty')
     assert.equal(say.pastLine(p), 'Open jobs in this older count fell about 10% over the last 3 weeks.')
-    const short = m.pastSeries(rows.slice(0, 5))
+    const short = m.pastSeries(rows.slice(0, 5), RANGE)
     assert.equal(short.change, null, '3 weeks after the break are not enough, and the old weeks are not used')
     assert.equal(say.pastLine(short), null)
+    const early = m.pastSeries(rows, { from: '2026-11-01', to: '2026-11-15' })
+    assert.deepEqual([early.collected, early.last.week, early.change], [2, '2026-11-09', null])
+    assert.equal(say.pastHeadline({ ...p, country: 'US', label: 'tech' }), 'Open tech jobs in the United States fell 10% between the weeks of 23 Nov and 14 Dec.')
+    assert.match(say.pastHeadline({ ...early, country: 'US' }), /1,000 open jobs in the United States, counted in the week of 9 Nov\.$/)
+    assert.equal(say.pastHeadline({ last: null }), null)
+    assert.equal(m.pastSeries([], RANGE).last, null)
 })
 
 test('pay is written the local way and unknown is null', () => {
@@ -153,6 +185,82 @@ test('the older count comes with the page, and its missing table changes nothing
     delete tables.market_past
     const old = await createMarketService({ db: memoryDb(tables) }).role('data-analyst', 'US')
     assert.ok(old.found && old.daily.length && !old.past.length)
+})
+
+const pastOnly = () => {
+    const weeks = ['2026-11-23', '2026-11-30', '2026-12-07', '2026-12-14']
+    const of = (country, role, open, x) => weeks.map((week, i) => ({ country, role, week, open: open + i * 10, new: 10, remote_share: 0.5, pay_usd_p50: 100000, part: 2, days: 7, ...x }))
+    return createFakeDb({
+        market_past: [...of('US', '*', 5000, { pay_usd_p50: null }), ...of('US', 'data-analyst', 100), ...of('US', 'data-engineer', 300, { remote_share: null }), ...of('US', 'cook', 200), ...of('IN', 'data-analyst', 20), ...of('US', 'not-in-catalogue', 900)],
+        aa_role_counts: [{ country: 'US', role: 'Data Analyst', n: 33 }],
+    })
+}
+
+test('before the first daily count the older weekly count fills the pages', async () => {
+    const get = await api(pastOnly())
+    const all = (await get('/overview?country=US')).body
+    assert.deepEqual([all.ready, all.basis, all.run, all.past.length], [true, 'past', null, 4])
+    assert.deepEqual(all.pastRoles.map((r) => r.label).sort(), ['Cook', 'Data Analyst', 'Data Engineer'])
+    const list = m.pastRoles(all, RANGE)
+    const analyst = list.find((r) => r.role === 'data-analyst')
+    assert.deepEqual([analyst.open, analyst.pay_cur, Math.round(analyst.change30 * 100)], [130, 'USD', 30])
+    assert.equal(m.pastRoles(all, { from: '2026-11-23', to: '2026-11-29' }).find((r) => r.role === 'data-analyst').open, 100, 'the chosen dates decide')
+    assert.equal(m.pastRoles(all, { from: '2026-11-23', to: '2026-11-29' })[0].pay_p50, null, 'newest pay is not shown for older dates')
+    assert.deepEqual(m.pastRoles(all, { from: '2026-07-01', to: '2026-07-02' }), [])
+    assert.equal(m.fieldsOf(list, all.fieldLabels).find((f) => f.field === 'data_ai').open, 460)
+
+    const role = (await get('/role/data-analyst?country=US')).body
+    assert.deepEqual([role.basis, role.role.label, role.applyable, role.field.role, role.countries], ['past', 'Data Analyst', 33, 'field:data_ai', ['US', 'IN']])
+    const field = (await get('/role/field:data_ai?country=US')).body
+    assert.deepEqual([field.role.kind, field.past[0].open, field.past[0].remote_share, field.past[0].pay_usd_p50], ['field', 400, 0.5, null])
+    assert.deepEqual((await get('/role/cook?country=IN')).body.countries, ['US'])
+    for (const p of ['/role/nothing-here', '/role/not-in-catalogue']) assert.equal((await get(p)).status, 404, p)
+    assert.equal((await get('/overview?country=EU')).body.ready, false)
+
+    const service = createMarketService({ db: pastOnly() })
+    assert.deepEqual(await service.indexable(), ['cook', 'data-analyst', 'data-engineer'])
+    const h = await marketHead({ service, classify: classifyRoute('/market/data-analyst'), enabled: true })
+    assert.equal(h.noindex, false)
+    assert.doesNotMatch(h.description, /skills|companies/, 'nothing promised that the page does not have')
+    await service.warm()
+})
+
+test('tech people see tech jobs only', async () => {
+    assert.deepEqual(CATALOG.fields.filter((f) => f.tech).map((f) => f.id).sort(), [...m.TECH_FIELDS].sort())
+    const get = await api(pastOnly())
+    const t = (await get('/overview?country=US&scope=tech')).body
+    assert.deepEqual(t.pastRoles.map((r) => r.role).sort(), ['data-analyst', 'data-engineer'])
+    assert.deepEqual(t.past.map((r) => r.open), [400, 420, 440, 460], 'the total is the tech roles, not every job')
+    for (const bad of ['scope=x', 'scope=', 'scope=tech&scope=all']) assert.equal((await get(`/overview?${bad}`)).status, 400, bad)
+    const svc = createMarketService({ db: memoryDb(marketFixtureTables()) })
+    const own = await svc.overview('US', 'tech'); const every = await svc.overview('US')
+    assert.ok(own.roles.length && own.roles.length < every.roles.length)
+    assert.ok([...own.roles, ...own.fields].every((r) => m.TECH_FIELDS.includes(r.field)))
+    assert.equal(own.all.open, own.fields.reduce((a, f) => a + f.open, 0))
+    assert.equal(own.all.companies, null, 'one company may hire in two fields')
+    assert.ok(own.daily.length === every.daily.length && own.daily.at(-1).open < every.daily.at(-1).open)
+})
+
+test('adding fields: only what adds up', () => {
+    const r = combineNow([now({ open: 100, remote_share: 0.5, stats: { visa: { n: 10, yes: 1, no: 2 }, companies: [1] } }), now({ open: 300, remote_share: null, stats: { visa: { n: 5, yes: 1, no: 0 } } })], [], { role: '*', label: 'x' })
+    assert.deepEqual([r.open, r.remote_share, r.change30, r.stats], [400, 0.5, null, { visa: { n: 15, yes: 2, no: 2 } }])
+    const w = combineWeeks([{ week: 'a', open: 110, lfl: 1.1 }, { week: 'a', open: 90, lfl: 0.9 }, { week: 'a', open: 50, lfl: null }])
+    assert.ok(w[0].open === 250 && Math.abs(w[0].lfl - 1) < 1e-9)
+})
+
+test('every role of the older count has a name in the catalogue', () => {
+    for (const k of PAST_KEYS) assert.ok(roleInfo(k), k)
+})
+
+test('an old answer goes out at once while one refresh runs; a failed refresh keeps it', async () => {
+    let n = 0
+    const read = (fail) => cached('t:stale', 1, async () => { if (fail) throw new Error('down'); return ++n }, { staleMs: 60_000 })
+    const wait = () => new Promise((ok) => setTimeout(ok, 15))
+    assert.equal(await read(), 1); await wait()
+    assert.deepEqual(await Promise.all([read(), read()]), [1, 1]); await wait()
+    assert.equal(n, 2, 'one refresh for two readers')
+    assert.equal(await read(true), 2); await wait()
+    assert.equal(await read(true), 2); await wait()
 })
 
 test('a role: its facts, field, applyable count, other countries and not found', async () => {
@@ -255,11 +363,11 @@ test('search engines: thin, unknown and switched-off pages are noindex', async (
     assert.match(thin, /<title>A &amp; B<\/title>/)
 })
 
-test('the tabs: Market takes the Wallet place only with the switch on', () => {
-    assert.deepEqual(tabsFor(true).map((t) => t.label), ['Home', 'Applications', 'Market', 'Profile'])
+test('the tabs: Tools takes the Wallet place only with the switch on', () => {
+    assert.deepEqual(tabsFor(true).map((t) => t.label), ['Home', 'Applications', 'Tools', 'Profile'])
     assert.deepEqual(tabsFor(false).map((t) => t.label), ['Home', 'Applications', 'Wallet', 'Profile'])
     const on = (p) => activeTab(p, { market: true })
-    assert.deepEqual(['/apply/market', '/apply/market/data-analyst', '/apply/wallet', '/apply/me', '/apply'].map(on), ['market', 'market', 'me', 'me', 'home'])
+    assert.deepEqual(['/apply/market', '/apply/market/data-analyst', '/apply/leads', '/apply/resume', '/apply/wallet', '/apply/me', '/apply'].map(on), ['tools', 'tools', 'tools', 'tools', 'me', 'me', 'home'])
     assert.equal(activeTab('/apply/wallet'), 'wallet', 'off in node, where there is no build flag')
     assert.match(readFileSync(new URL('../src/App.jsx', import.meta.url), 'utf8'), /MARKET_ENABLED && <Route path="\/market\/:role"/)
     assert.match(readFileSync(new URL('../src/lib/marketFlag.js', import.meta.url), 'utf8'), /import\.meta\.env\?\.VITE_MARKET === '1'/)

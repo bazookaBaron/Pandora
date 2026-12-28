@@ -4106,5 +4106,11 @@ app.listen(PORT, "0.0.0.0", () => {
     console.log(`Resume optimizer running at http://localhost:${PORT}`);
   }
   console.log(`Reading baseline resume from: ${SOURCE_DIR}`);
+  if (marketEnabled()) {
+    // the market answers are ready before the first visitor asks, and stay fresh
+    const warm = () => marketService.warm().catch((e) => console.warn("[market] warm-up failed", redact(String(e && e.message))));
+    warm();
+    setInterval(warm, 10 * 60_000).unref();
+  }
 });
 

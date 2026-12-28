@@ -7,7 +7,7 @@
 .mk h3 { font-size: 13px; line-height: 1.4; font-weight: 600; color: var(--accent); margin-top: 6px; text-transform: none; letter-spacing: 0; }
 .mk a { color: var(--mk-link); text-decoration: none; }
 .mk a:hover { text-decoration: underline; }
-.mk :is(a, button, select, summary, [role="slider"]):focus-visible { outline: 2px solid var(--mk-link); outline-offset: 2px; border-radius: 6px; }
+.mk :is(a, button, select, input, summary, [role="slider"]):focus-visible { outline: 2px solid var(--mk-link); outline-offset: 2px; border-radius: 6px; }
 .mk-num { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .mk-note { color: var(--muted); font-size: 12.5px; line-height: 1.5; }
 .mk-sample { padding: 8px 12px; border: 1px dashed var(--warm); border-radius: 8px; font-size: 13px; }
@@ -15,7 +15,13 @@
 .mk-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 10px 16px; }
 .mk-head > div:first-child { min-width: 0; }
 .mk-back { display: inline-flex; align-items: center; min-height: 44px; margin: -10px 0 -4px; font-size: 13px; }
-.mk-switches { display: flex; flex-wrap: wrap; gap: 8px; }
+.mk-switches { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+.mk-dates { display: flex; gap: 8px; min-width: 0; }
+.mk-date { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 13px; color: var(--muted); }
+.mk-date input { min-height: 44px; min-width: 0; width: 100%; padding: 6px 8px; border: 1px solid var(--subtle-strong); border-radius: 8px; background: var(--surface); color: var(--bright); font: inherit; font-size: 16px; font-variant-numeric: tabular-nums; }
+@media (max-width: 479px) { .mk-switches, .mk-dates { width: 100%; } .mk-date { flex: 1 1 0; flex-direction: column; align-items: stretch; gap: 2px; } }
+@media (max-width: 359px) { .mk-dates { flex-direction: column; } .mk-date { flex-direction: row; align-items: center; } .mk-date span { flex: 0 0 40px; } }
+@media (min-width: 768px) { .mk-date input { font-size: 14px; } }
 .mk .sys-segmented > button { min-height: 44px; min-width: 56px; }
 .mk-headline { font-size: 20px; line-height: 1.35; font-weight: 600; letter-spacing: -0.01em; max-width: 40ch; text-wrap: balance; }
 

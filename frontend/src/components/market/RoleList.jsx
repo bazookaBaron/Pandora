@@ -6,10 +6,10 @@ import { MIN_SAMPLE, count, filterRoles, money, percent, rolePath, signed } from
 
 const PAGE = 50
 const SORTS = [['open', 'Open jobs'], ['change', 'Change'], ['pay', 'Middle pay'], ['remote', 'Remote share'], ['name', 'Name']]
-const COLS = [['name', 'Role'], ['open', 'Open jobs'], ['change', '30-day change'], ['pay', 'Middle pay'], ['remote', 'Remote']]
+const COLS = [['name', 'Role'], ['open', 'Open jobs'], ['change', 'Change'], ['pay', 'Middle pay'], ['remote', 'Remote']]
 
 /** Searchable, sortable list of roles: a table on wide screens, rows on phones. 50 at a time, so 500 stay quick. */
-export default function RoleList({ roles, fields, base, search, country }) {
+export default function RoleList({ roles, fields, base, search, country, note }) {
     const wide = useMediaQuery('(min-width: 768px)')
     const [q, setQ] = useState('')
     const [field, setField] = useState('')
@@ -43,7 +43,7 @@ export default function RoleList({ roles, fields, base, search, country }) {
                     </label>
                 )}
             </div>
-            <p className="mk-note" role="status">{count(list.length, country)} {list.length === 1 ? 'role' : 'roles'}. A dash means not known.</p>
+            <p className="mk-note" role="status">{count(list.length, country)} {list.length === 1 ? 'role' : 'roles'}. A dash means not known. {note}</p>
             {!list.length ? <p className="mk-note">No role matches. Try fewer words.</p> : wide ? (
                 <table className="mk-table is-roles">
                     <caption className="sys-sr">Roles. Choose a column heading to sort.</caption>

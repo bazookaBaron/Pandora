@@ -18,6 +18,7 @@ import { createMutationCache } from './lib/mutationCache'
 import { useAuth } from './contexts/AuthContext'
 import { useOnboarding } from './lib/allRoles'
 import { rememberExperience, rememberedExperience } from './lib/homeRoute'
+import { marketPages, warmMarket } from './lib/useMarket'
 import { recovery } from './lib/recovery'
 import { forgetReturnTo, peekReturnTo } from './lib/returnTo'
 import { hasOwnChrome, homeFor } from './pages/apply/paths'
@@ -53,7 +54,7 @@ const AutoApplyHealth = lazy(() => import('./pages/autoapply/HealthPage'))
 const WelcomePage = lazy(() => import('./pages/welcome/WelcomePage'))
 const ApplyApp = lazy(() => import('./pages/apply/ApplyApp'))
 // public market pages (VITE_MARKET=1); without the flag /market goes to "/" like any unknown address
-const PublicMarket = lazy(() => import('./pages/market/PublicMarket'))
+const PublicMarket = lazy(marketPages.site)
 
 const TermsPage = lazy(() => import('./pages/LegalPages').then(m => ({ default: m.TermsPage })))
 const PrivacyPage = lazy(() => import('./pages/LegalPages').then(m => ({ default: m.PrivacyPage })))
@@ -94,6 +95,13 @@ const queryClient = new QueryClient({
         }
     }
 })
+
+// A market address: fetch its code and numbers now, next to the sign-in check instead of after it.
+if (MARKET_ENABLED && typeof window !== 'undefined') {
+    const { pathname, search } = window.location
+    if (/^\/market(\/|$)/.test(pathname)) marketPages.site().catch(() => {})
+    if (/^\/(apply\/)?market\/?$/.test(pathname)) warmMarket(queryClient, new URLSearchParams(search).get('c'))
+}
 
 // Don't let the browser restore the previous scroll position on reload/back —
 // every page should start at the top.

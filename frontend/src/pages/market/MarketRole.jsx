@@ -3,9 +3,9 @@ import { useOnboarding } from '../../lib/allRoles'
 import { useMarketOverview, useMarketRole } from '../../lib/useMarket'
 import { AUTOAPPLY_ENABLED } from '../../lib/sections'
 import { rememberRole } from '../../lib/marketPrefill'
-import { COUNTRY_LABEL, COUNTRY_NAME, MIN_POINTS, MIN_SAMPLE, changeOfWeeks, count, dateLabel, money, percent, rolePath, share, signed } from '../../../lib/marketMath.js'
+import { COUNTRY_LABEL, COUNTRY_NAME, MIN_SAMPLE, count, dateLabel, money, ownSeries, pastRoles, pastSeries, percent, rolePath, share, signed } from '../../../lib/marketMath.js'
 import * as say from '../../../lib/marketText.js'
-import { AboutData, Block, LoadError, Loading, NotReady, Numbers, PastTrend, SampleNote, State, Switches, Trend, useTitle, useView, windowSeries } from '../../components/market/common'
+import { AboutData, AboutPast, Block, LoadError, Loading, NotReady, Numbers, PastNote, PastNumbers, PastTrend, SampleNote, State, Switches, Trend, useTitle, useView } from '../../components/market/common'
 import { Bars, PayRanges, Split, Weekdays } from '../../components/market/charts'
 
 const LEVELS = [['entry', 'Entry'], ['mid', 'Mid'], ['senior', 'Senior'], ['lead', 'Lead'], ['unknown', 'Not stated']]
@@ -147,14 +147,86 @@ function Titles({ row, country }) {
 }
 
 /** A field page lists its roles. */
-function FieldRoles({ field, country, base, search }) {
-    const q = useMarketOverview(country)
-    const list = (q.data?.roles || []).filter((r) => r.field === field).sort((a, b) => b.open - a.open)
+function FieldRoles({ field, country, scope, range, base, search }) {
+    const q = useMarketOverview(country, scope)
+    const d = q.data?.country === country ? q.data : null
+    const list = (d ? (d.basis === 'past' ? pastRoles(d, range) : d.roles) : []).filter((r) => r.field === field).sort((a, b) => b.open - a.open)
     if (!list.length) return null
     return (
         <Block title="Which roles are in this field?" wide>
             <ul className="mk-rows is-cols">{list.map((r) => <li key={r.role}><Link to={`${rolePath(base, r.role)}${search}`}><span><b>{r.label}</b></span><span className="mk-num">{count(r.open, country)}</span></Link></li>)}</ul>
         </Block>
+    )
+}
+
+function Close({ related, field, base, search }) {
+    if (!related.length && !field) return null
+    return (
+        <Block title="Which roles are close to this?">
+            <ul className="mk-chips">
+                {related.map((r) => <li key={r.role}><Link to={`${rolePath(base, r.role)}${search}`}>{r.label}</Link></li>)}
+                {field && <li><Link to={`${rolePath(base, field.role)}${search}`}>All of {field.label}</Link></li>}
+            </ul>
+        </Block>
+    )
+}
+
+const Apply = ({ row, data }) => (row.kind === 'role' ? (
+    <div className="mk-apply">
+        <ApplyButton role={row.label} />
+        {data.applyable != null && <p className="mk-note">Jobs we can apply to for you: <b>{count(data.applyable, data.country)}</b></p>}
+    </div>
+) : null)
+
+function PastView({ data, view, base }) {
+    const { role: row, country: c } = data
+    const { range, search, scope } = view
+    const past = pastSeries(data.past, range)
+    const pay = money(past.last?.pay_usd_p50, 'USD')
+    const isField = row.kind === 'field'
+    return (
+        <>
+            <PastNote rows={data.past} past={past} range={range} country={c} />
+            {past.last && <><p className="mk-headline">{say.pastHeadline({ ...past, country: c, label: isField ? null : row.label })}</p><PastNumbers past={past} country={c} /></>}
+            <Apply row={row} data={data} />
+            <div className="mk-grid">
+                <PastTrend past={past} country={c} alone title="How many jobs are open?" />
+                {isField && <FieldRoles field={row.field} country={c} scope={scope} range={range} base={base} search={search} />}
+                {pay && <Block title="What does it pay?" finding={`The middle advertised pay is ${pay} a year.`}><p className="mk-note">In US dollars, from adverts that state it, in the week of {dateLabel(past.last.week)}.</p></Block>}
+                <Close related={[]} field={data.field} base={base} search={search} />
+                <AboutPast>{isField && <li>This field is the sum of the roles listed here, not of every job in it.</li>}</AboutPast>
+            </div>
+        </>
+    )
+}
+
+function OwnView({ data, view, base }) {
+    const { role: row, country: c, run } = data
+    const { range, search, scope } = view
+    const series = ownSeries(data, range)
+    const change = row.open < MIN_SAMPLE ? null : series.change
+    const span = `${series.points.length - 1} ${series.unit}s`
+    return (
+        <>
+            <p className="mk-note">{COUNTRY_LABEL[c]}. {run ? `Updated ${dateLabel(run.day, true)}.` : ''}</p>
+            <p className="mk-headline">{say.headline({ open: row.open, change, span, country: c, label: row.kind === 'role' ? row.label : null })}</p>
+            <Numbers items={[['Open jobs now', count(row.open, c)], [run?.days >= 7 ? 'New in 7 days' : 'New so far', count(row.new7, c)], ['Companies hiring', count(row.companies, c)], [change === null ? 'Change' : `Change, ${span}`, signed(change) || 'Not yet']]} />
+            <Apply row={row} data={data} />
+            <div className="mk-grid">
+                <Block title="How many jobs are open?" wide><Trend series={series} country={c} /></Block>
+                <PastTrend past={pastSeries(data.past, range)} country={c} />
+                {row.kind === 'field' && <FieldRoles field={row.field} country={c} scope={scope} range={range} base={base} search={search} />}
+                <Pay row={row} />
+                <GetIn row={row} country={c} />
+                <Skills row={row} country={c} />
+                <Who row={row} country={c} />
+                <Where row={row} country={c} />
+                <When row={row} country={c} days={run?.days} />
+                <Titles row={row} country={c} />
+                <Close related={row.stats?.related || []} field={data.field} base={base} search={search} />
+                <AboutData run={run} />
+            </div>
+        </>
     )
 }
 
@@ -166,12 +238,12 @@ export default function MarketRole({ base }) {
     const data = q.data
     const row = data?.found ? data.role : null
     const label = row?.label || data?.label
-    useTitle(label ? `${label} jobs` : 'Job market')
+    useTitle(label ? `${label} jobs` : 'Job Market Trends')
 
     let body
     if (q.isError && !data) {
         body = q.error?.status === 404
-            ? (q.error.body?.error?.code === 'not_found' ? <State title="Role not found" action={<Link className="mk-btn is-line" to={`${base}${search}`}>See all roles</Link>}>We have no numbers for this role.</State> : <NotReady country={country} />)
+            ? (q.error.code === 'not_found' ? <State title="Role not found" action={<Link className="mk-btn is-line" to={`${base}${search}`}>See all roles</Link>}>We have no numbers for this role.</State> : <NotReady country={country} />)
             : <LoadError onRetry={q.refetch} />
     } else if (!data || !country) body = <Loading />
     else if (!data.ready) body = <><SampleNote data={data} /><NotReady country={country} /></>
@@ -179,59 +251,19 @@ export default function MarketRole({ base }) {
         body = (
             <>
                 <SampleNote data={data} />
-                <State title={`No ${label} jobs in ${COUNTRY_NAME[country]}`} action={<div className="mk-acts">{data.countries.map((c) => <button key={c} type="button" className="mk-btn is-line" onClick={() => view.set('c', c)}>See {COUNTRY_LABEL[c]}</button>)}</div>}>
+                <State title={`No ${label} jobs in ${COUNTRY_NAME[country]}`} action={<div className="mk-acts">{data.countries.map((c) => <button key={c} type="button" className="mk-btn is-line" onClick={() => view.setCountry(c)}>See {COUNTRY_LABEL[c]}</button>)}</div>}>
                     We counted none there. {data.countries.length ? 'This role is open in another country.' : ''}
                 </State>
             </>
         )
     } else {
-        const series = windowSeries(data, view.window)
-        const six = view.window === '6m'
-        const change = series.collected < MIN_POINTS || row.open < MIN_SAMPLE ? null : six ? changeOfWeeks(series.rows) : row.change30
-        const span = `${series.points.length - 1} ${six ? 'weeks' : 'days'}`
-        const c = data.country
-        const run = data.run
-        const related = row.stats?.related || []
-        body = (
-            <>
-                <SampleNote data={data} />
-                <p className="mk-note">{COUNTRY_LABEL[c]}. {run ? `Updated ${dateLabel(run.day, true)}.` : ''}</p>
-                <p className="mk-headline">{say.headline({ open: row.open, change, span, country: c, label: row.kind === 'role' ? row.label : null })}</p>
-                <Numbers items={[['Open jobs', count(row.open, c)], [run?.days >= 7 ? 'New in 7 days' : 'New so far', count(row.new7, c)], ['Companies hiring', count(row.companies, c)], [change === null ? 'Change' : `Change, ${span}`, signed(change) || 'Not yet']]} />
-                {row.kind === 'role' && (
-                    <div className="mk-apply">
-                        <ApplyButton role={row.label} />
-                        {data.applyable != null && <p className="mk-note">Jobs we can apply to for you: <b>{count(data.applyable, c)}</b></p>}
-                    </div>
-                )}
-                <div className="mk-grid">
-                    <Block title="How many jobs are open?" wide><Trend series={series} window={view.window} open={row.open} country={c} /></Block>
-                    <PastTrend data={data} window={view.window} country={c} />
-                    {row.kind === 'field' && <FieldRoles field={row.field} country={c} base={base} search={search} />}
-                    <Pay row={row} />
-                    <GetIn row={row} country={c} />
-                    <Skills row={row} country={c} />
-                    <Who row={row} country={c} />
-                    <Where row={row} country={c} />
-                    <When row={row} country={c} days={run?.days} />
-                    <Titles row={row} country={c} />
-                    {(related.length > 0 || data.field) && (
-                        <Block title="Which roles are close to this?">
-                            <ul className="mk-chips">
-                                {related.map((r) => <li key={r.role}><Link to={`${rolePath(base, r.role)}${search}`}>{r.label}</Link></li>)}
-                                {data.field && <li><Link to={`${rolePath(base, data.field.role)}${search}`}>All of {data.field.label}</Link></li>}
-                            </ul>
-                        </Block>
-                    )}
-                    <AboutData run={run} />
-                </div>
-            </>
-        )
+        const View = data.basis === 'past' ? PastView : OwnView
+        body = <><SampleNote data={data} /><View data={data} view={view} base={base} /></>
     }
     return (
         <div className="mk">
             <header className="mk-head">
-                <div><Link className="mk-back" to={`${base}${search}`}>All roles</Link><h1>{label || 'Job market'}</h1></div>
+                <div><Link className="mk-back" to={`${base}${search}`}>All roles</Link><h1>{label || 'Job Market Trends'}</h1></div>
                 {country && <Switches view={view} />}
             </header>
             {body}

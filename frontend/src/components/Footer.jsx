@@ -19,7 +19,7 @@ const COLUMNS = [
     {
         title: 'Product',
         links: [
-            ...(MARKET_ENABLED ? [['Job market', '/market']] : []),
+            ...(MARKET_ENABLED ? [['Job Market Trends', '/market']] : []),
             ['Blog', '/blog'],
             ['Question Bank', '/interview'], // the existing Interview Questions page
             ['Referral Marketplace', '/referrals'],

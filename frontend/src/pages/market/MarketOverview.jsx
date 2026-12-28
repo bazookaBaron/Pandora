@@ -2,9 +2,9 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Segmented } from '../../components/ui'
 import { useMarketOverview } from '../../lib/useMarket'
-import { MIN_POINTS, changeOfWeeks, count, dateLabel, movers, percent, rolePath, share, signed } from '../../../lib/marketMath.js'
+import { COUNTRY_LABEL, count, dateLabel, fieldsOf, movers, ownSeries, pastRoles, pastSeries, percent, rolePath, share, signed } from '../../../lib/marketMath.js'
 import * as say from '../../../lib/marketText.js'
-import { AboutData, Block, LoadError, Loading, NotReady, Numbers, PastTrend, SampleNote, Switches, Trend, useTitle, useView, windowSeries } from '../../components/market/common'
+import { AboutData, AboutPast, Block, LoadError, Loading, NotReady, Numbers, PastNote, PastNumbers, PastTrend, SampleNote, Switches, Trend, useTitle, useView } from '../../components/market/common'
 import { Bars } from '../../components/market/charts'
 import RoleList from '../../components/market/RoleList'
 
@@ -47,11 +47,98 @@ function Tops({ stats, country }) {
     )
 }
 
+function Moving({ roles, note, base, search }) {
+    const move = movers(roles)
+    if (!move.up.length && !move.down.length) return null
+    return (
+        <Block title="Which roles are rising and falling?" wide>
+            <p className="mk-note">{note}</p>
+            <div className="mk-pair is-even"><Movers title="Rising" list={move.up} base={base} search={search} /><Movers title="Falling" list={move.down} base={base} search={search} /></div>
+        </Block>
+    )
+}
+
+/** Only the weekly count exists: demand, movers, fields and roles for the chosen dates. */
+function PastView({ data, range, base, search }) {
+    const c = data.country
+    const tech = data.scope === 'tech'
+    const past = pastSeries(data.past, range)
+    const roles = pastRoles(data, range)
+    const fields = fieldsOf(roles, data.fieldLabels)
+    const trend = <PastTrend past={past} country={c} alone title="How is hiring moving?" />
+    const note = <PastNote rows={data.past} past={past} range={range} country={c} />
+    if (!past.last) return <>{note}<div className="mk-grid">{trend}</div></>
+    const weeks = past.since ? `Change between the weeks of ${dateLabel(past.since)} and ${dateLabel(past.last.week)}` : null
+    return (
+        <>
+            {note}
+            <p className="mk-headline">{say.pastHeadline({ ...past, country: c, label: tech ? 'tech' : null })}</p>
+            <PastNumbers past={past} country={c} />
+            <div className="mk-grid">
+                {trend}
+                {weeks && <Moving roles={roles} base={base} search={search} note={`${weeks}, for roles with 100 or more open jobs.`} />}
+                {fields.length > 0 && (
+                    <Block title="Which fields have the most jobs?" finding={say.fieldLine(fields)} wide>
+                        <Fields fields={fields} base={base} search={search} country={c} />
+                        <p className="mk-note">Counted in the {roles.length} roles below, not in every job.</p>
+                    </Block>
+                )}
+                <Block title="Find a role" wide><RoleList roles={roles} fields={fields} base={base} search={search} country={c} note={`${weeks ? `${weeks}. ` : ''}Pay is in US dollars.`} /></Block>
+                <AboutPast>{tech && <li>Tech jobs are the jobs in the {data.pastRoles.length} tech roles we follow.</li>}</AboutPast>
+            </div>
+        </>
+    )
+}
+
+function OwnView({ data, range, base, search }) {
+    const { all, run, fields, roles } = data
+    const c = data.country
+    const tech = data.scope === 'tech'
+    const stats = all.stats || {}
+    const series = ownSeries(data, range)
+    const past = pastSeries(data.past, range)
+    const span = `${series.points.length - 1} ${series.unit}s`
+    // until our own count can compare days, the older count tells which roles move
+    const moved = roles.some((r) => r.change30 !== null)
+    const facts = [
+        ['Is it worth applying today?', say.freshLine(stats.fresh)],
+        ['Which day should I check?', say.weekdayLine(stats.weekdays)],
+        ['Can a fresher get in?', say.entryLine({ entryShare: all.entry_share, exp: stats.exp })],
+        ['Can I apply from abroad?', say.visaLine(stats.visa)],
+        ['Do I need a degree?', say.degreeLine(stats.degree)],
+        ['Is AI asked for?', say.aiLine(stats.ai)],
+    ].filter(([, v]) => v)
+    return (
+        <>
+            <p className="mk-note">{COUNTRY_LABEL[c]}. {run ? `Updated ${dateLabel(run.day, true)}. ${count(run.boards, 'US')} company boards checked.` : ''}</p>
+            <p className="mk-headline">{say.headline({ open: all.open, change: series.change, span, country: c, label: tech ? 'tech' : null })}</p>
+            <Numbers items={[['Open jobs now', count(all.open, c)], [run?.days >= 7 ? 'New in 7 days' : 'New so far', count(all.new7, c)],
+                all.companies != null ? ['Companies hiring', count(all.companies, c)] : ['Marked remote', percent(all.remote_share)],
+                [series.change === null ? 'Change' : `Change, ${span}`, signed(series.change) || 'Not yet']]} />
+            <div className="mk-grid">
+                <Block title="How is hiring moving?" wide><Trend series={series} country={c} /></Block>
+                <PastTrend past={past} country={c} />
+                {moved ? <Moving roles={roles} base={base} search={search} note="30-day change, for roles with 100 or more open jobs." />
+                    : past.since && <Moving roles={pastRoles(data, range)} base={base} search={search} note={`From the older weekly count: change between the weeks of ${dateLabel(past.since)} and ${dateLabel(past.last.week)}, for roles with 100 or more open jobs.`} />}
+                {fields.length > 0 && <Block title="Which fields have the most jobs?" finding={say.fieldLine(fields)}><Fields fields={fields} base={base} search={search} country={c} /></Block>}
+                {facts.length > 0 && (
+                    <Block title="What else stands out?">
+                        <dl className="mk-facts">{facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
+                    </Block>
+                )}
+                <Block title="Find a role" wide><RoleList roles={roles} fields={fields} base={base} search={search} country={c} note="Change is over 30 days." /></Block>
+                <Tops stats={stats} country={c} />
+                <AboutData run={run} />
+            </div>
+        </>
+    )
+}
+
 export default function MarketOverview({ base }) {
     const view = useView()
-    const { country, search } = view
-    const q = useMarketOverview(country)
-    useTitle('Job market')
+    const { country, scope, range, search } = view
+    const q = useMarketOverview(country, scope)
+    useTitle('Job Market Trends')
     const data = q.data
 
     let body
@@ -59,55 +146,12 @@ export default function MarketOverview({ base }) {
     else if (!data || !country) body = <Loading />
     else if (!data.ready) body = <><SampleNote data={data} /><NotReady country={data.country} /></>
     else {
-        const { all, run, fields, roles } = data
-        const c = data.country
-        const stats = all.stats || {}
-        const series = windowSeries(data, view.window)
-        const six = view.window === '6m'
-        const change = series.collected < MIN_POINTS ? null : six ? changeOfWeeks(series.rows) : all.change30
-        const span = `${series.points.length - 1} ${six ? 'weeks' : 'days'}`
-        const move = movers(roles)
-        const facts = [
-            ['Is it worth applying today?', say.freshLine(stats.fresh)],
-            ['Which day should I check?', say.weekdayLine(stats.weekdays)],
-            ['Can a fresher get in?', say.entryLine({ entryShare: all.entry_share, exp: stats.exp })],
-            ['Can I apply from abroad?', say.visaLine(stats.visa)],
-            ['Do I need a degree?', say.degreeLine(stats.degree)],
-            ['Is AI asked for?', say.aiLine(stats.ai)],
-        ].filter(([, v]) => v)
-        body = (
-            <>
-                <SampleNote data={data} />
-                <p className="mk-note">{run ? `Updated ${dateLabel(run.day, true)}. ${count(run.boards, 'US')} company boards checked.` : ''}</p>
-                <p className="mk-headline">{say.headline({ open: all.open, change, span, country: c })}</p>
-                <Numbers items={[['Open jobs', count(all.open, c)], [run?.days >= 7 ? 'New in 7 days' : 'New so far', count(all.new7, c)], ['Companies hiring', count(all.companies, c)], [change === null ? 'Change' : `Change, ${span}`, signed(change) || 'Not yet']]} />
-                <div className="mk-grid">
-                    <Block title="How is hiring moving?" wide><Trend series={series} window={view.window} open={all.open} country={c} /></Block>
-                    <PastTrend data={data} window={view.window} country={c} />
-                    <Block title="Which roles are rising and falling?" wide>
-                        {move.up.length || move.down.length ? (
-                            <>
-                                <p className="mk-note">30-day change, for roles with 100 or more open jobs.</p>
-                                <div className="mk-pair is-even"><Movers title="Rising" list={move.up} base={base} search={search} /><Movers title="Falling" list={move.down} base={base} search={search} /></div>
-                            </>
-                        ) : <p className="mk-note">Not enough history yet. A change needs {MIN_POINTS} days of data.</p>}
-                    </Block>
-                    {fields.length > 0 && <Block title="Which fields have the most jobs?" finding={say.fieldLine(fields)}><Fields fields={fields} base={base} search={search} country={c} /></Block>}
-                    {facts.length > 0 && (
-                        <Block title="What else stands out?">
-                            <dl className="mk-facts">{facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
-                        </Block>
-                    )}
-                    <Block title="Find a role" wide><RoleList roles={roles} fields={fields} base={base} search={search} country={c} /></Block>
-                    <Tops stats={stats} country={c} />
-                    <AboutData run={run} />
-                </div>
-            </>
-        )
+        const View = data.basis === 'past' ? PastView : OwnView
+        body = <><SampleNote data={data} /><View data={data} range={range} base={base} search={search} /></>
     }
     return (
         <div className="mk" aria-busy={q.isFetching || undefined}>
-            <header className="mk-head"><h1>Job market</h1>{country && <Switches view={view} />}</header>
+            <header className="mk-head"><h1>Job Market Trends</h1>{country && <Switches view={view} />}</header>
             {body}
         </div>
     )

@@ -4,10 +4,9 @@
  * a role only in the US and tiny roles.
  */
 import { CATALOG } from './autoapply/roleCatalog.js'
+import { slug } from './marketCatalog.js'
 import { addDays } from './marketMath.js'
 
-// the crawler's slug rule
-const slug = (s) => s.toLowerCase().replace('c++', 'cpp').replace('.net', 'dotnet').replace('node.js', 'nodejs').replaceAll('&', '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')
 const LAST = '2026-12-27'
 const DAYS = 18
 const GAPS = new Set([5, 11])
@@ -121,6 +120,7 @@ export function memoryDb(tables, cap = 1000) {
             const q = {
                 select(c) { if (c && c !== '*') cols = c.split(','); return q },
                 eq(c, v) { filters.push((r) => r[c] === v); return q },
+                in(c, vs) { filters.push((r) => vs.includes(r[c])); return q },
                 gte(c, v) { filters.push((r) => r[c] >= v); return q },
                 order(c) { orders.push(c); return q },
                 limit(n) { size = n; return q },

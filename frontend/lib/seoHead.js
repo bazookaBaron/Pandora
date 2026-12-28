@@ -230,7 +230,7 @@ function metaTag(attr, key, value) {
 function routeMeta({ key, base, path, post, market }) {
   if (key === "market" || key === "marketRole") {
     return {
-      title: (market && market.title) || "Job Market: Open Jobs, Pay and Skills | Vloombox",
+      title: (market && market.title) || "Job Market Trends: Open Jobs, Pay and Skills | Vloombox",
       description: (market && market.description) || "Open jobs, pay, skills and cities by role, counted on the company job boards we check.",
       canonical: `${base}${path || "/market"}`,
       ogType: "website",

@@ -1,5 +1,5 @@
 // The one plain sentence at the top of each block. Each returns null when the data is unknown or the sample too small.
-import { COUNTRY_NAME, MIN_SAMPLE, count, money, percent, share } from './marketMath.js'
+import { COUNTRY_NAME, MIN_SAMPLE, count, dateLabel, money, percent, share } from './marketMath.js'
 
 export { MIN_SAMPLE }
 export const MIN_ADVERTS = 30     // adverts behind a claim about what adverts say
@@ -17,6 +17,16 @@ export function headline({ open, change, span, country, label }) {
     const pct = Math.round(change * 100)
     const start = `${what.charAt(0).toUpperCase()}${what.slice(1)} ${where}`
     return pct === 0 ? `${start} are about the same as ${span} ago.` : `${start} are ${pct > 0 ? 'up' : 'down'} ${Math.abs(pct)}% in ${span}.`
+}
+
+/** The headline while only the weekly count exists: the change between two named weeks. */
+export function pastHeadline({ last, change, since, country, label }) {
+    if (!last) return null
+    if (!n0(change)) return `${headline({ open: last.open, country, label }).slice(0, -1)}, counted in the week of ${dateLabel(last.week)}.`
+    const pct = Math.round(change * 100)
+    const what = label ? `Open ${label} jobs` : 'Open jobs'
+    const weeks = `between the weeks of ${dateLabel(since)} and ${dateLabel(last.week)}`
+    return `${what} in ${COUNTRY_NAME[country]} ${pct === 0 ? 'stayed about the same' : `${pct > 0 ? 'rose' : 'fell'} ${Math.abs(pct)}%`} ${weeks}.`
 }
 
 /** The older count: the change inside its newest part. */

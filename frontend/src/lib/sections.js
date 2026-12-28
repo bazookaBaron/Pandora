@@ -1,5 +1,5 @@
 // ── Sections (WS-M0) ────────────────────────────────────────────────
-// The 4 top-level sections of the site. ONE source of truth for the bottom tab
+// The top-level sections of the site. ONE source of truth for the bottom tab
 // bar, the desktop top bar, PageHeader tones, the Prepare hub and the
 // first-visit picker. Section ids are stable API: do not rename them.
 //
@@ -12,9 +12,11 @@
 // icon      -> lucide-react export name (components import the icon by this name)
 // prefixes  -> route prefixes owned by the section ('/' matches only '/')
 
+import { MARKET_ENABLED } from './marketFlag'
+
 // Shown once VITE_AUTOAPPLY=1 at build time; the /autoapply pages still work by direct link.
 export const AUTOAPPLY_ENABLED = import.meta.env.VITE_AUTOAPPLY === '1'
-export { MARKET_ENABLED } from './marketFlag'
+export { MARKET_ENABLED }
 
 const dim = (token) => `color-mix(in srgb, ${token} 12%, transparent)`
 
@@ -42,6 +44,18 @@ export const SECTIONS = {
         toneDim: dim('var(--pop)'),
         to: '/autoapply',
         prefixes: ['/autoapply'],
+    },
+    market: {
+        id: 'market',
+        tab: 'Market',
+        name: 'Job Market Trends',
+        title: 'Job Market Trends',
+        subtitle: 'Open jobs and demand by role',
+        icon: 'TrendingUp',
+        tone: 'var(--pop)',
+        toneDim: dim('var(--pop)'),
+        to: '/market',
+        prefixes: ['/market'],
     },
     referrals: {
         id: 'referrals',
@@ -72,8 +86,8 @@ export const SECTIONS = {
     },
 }
 
-/** Section ids in tab order. Auto Apply drops out when the build flag is off (3 tabs). */
-export const SECTION_ORDER = [...(AUTOAPPLY_ENABLED ? ['autoapply'] : []), 'prepare', 'referrals', 'me']
+/** Section ids in tab order. Auto Apply and Market drop out when their build flags are off. */
+export const SECTION_ORDER = [...(AUTOAPPLY_ENABLED ? ['autoapply'] : []), 'prepare', ...(MARKET_ENABLED ? ['market'] : []), 'referrals', 'me']
 
 /** Sections in tab order (respects VITE_AUTOAPPLY). */
 export const NAV_SECTIONS = SECTION_ORDER.map((id) => SECTIONS[id])
