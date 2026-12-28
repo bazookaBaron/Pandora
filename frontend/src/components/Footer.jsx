@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom'
 import { useMediaQuery } from '../lib/useMediaQuery'
 import { VLOOMBOX_BLURB } from '../lib/brand'
+import { MARKET_ENABLED } from '../lib/marketFlag'
 
 const SOCIAL = {
     youtube: 'https://www.youtube.com/@Vloomboxin',
@@ -18,6 +19,7 @@ const COLUMNS = [
     {
         title: 'Product',
         links: [
+            ...(MARKET_ENABLED ? [['Job market', '/market']] : []),
             ['Blog', '/blog'],
             ['Question Bank', '/interview'], // the existing Interview Questions page
             ['Referral Marketplace', '/referrals'],

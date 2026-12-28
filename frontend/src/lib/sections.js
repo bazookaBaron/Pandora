@@ -14,6 +14,7 @@
 
 // Shown once VITE_AUTOAPPLY=1 at build time; the /autoapply pages still work by direct link.
 export const AUTOAPPLY_ENABLED = import.meta.env.VITE_AUTOAPPLY === '1'
+export { MARKET_ENABLED } from './marketFlag'
 
 const dim = (token) => `color-mix(in srgb, ${token} 12%, transparent)`
 

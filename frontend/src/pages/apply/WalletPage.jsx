@@ -12,13 +12,13 @@ export default function WalletPage() {
     const q = useWallet()
     const [open, setOpen] = useState(false)
     const w = q.data
-    if (!w) return <Page title="Wallet" right={<span />}>{q.isError ? <Failed err={q.error} onRetry={q.refetch} /> : <Skeleton rows={6} />}</Page>
+    if (!w) return <Page title="Wallet" wallet={false}>{q.isError ? <Failed err={q.error} onRetry={q.refetch} /> : <Skeleton rows={6} />}</Page>
     const rate = ratePaise({ wallet: w })
     const n = rate ? Math.floor(w.balance_paise / rate) : 0
     // money set aside for a running application is not a payment, so it is not listed
     const rows = (w.recent || []).filter((r) => r.kind !== 'hold' && Number(r.delta_paise) !== 0)
     return (
-        <Page title="Wallet" right={<span />}>
+        <Page title="Wallet" wallet={false}>
             <h1 className="vr-only-web">Wallet</h1>
             <div className="vr-cols is-side">
                 <div>

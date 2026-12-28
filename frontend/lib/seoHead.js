@@ -12,6 +12,8 @@
  * gets crawled.
  */
 
+import { isRoleKey } from "./marketMath.js";
+
 export const SITE = {
   name: "Vloombox",
   author: "Vloombox", // used for Article author
@@ -149,6 +151,16 @@ export function classifyRoute(pathname) {
   // "/" is the public landing page (signed-in users are sent on by the client).
   if (p === "/") return { kind: "public", key: "landing" };
   if (p === "/optimizer") return { kind: "public", key: "home" };
+  if (p === "/market") return { kind: "public", key: "market" };
+  if (p.startsWith("/market/")) {
+    let slug = p.slice("/market/".length);
+    try {
+      slug = decodeURIComponent(slug);
+    } catch {
+      return { kind: "noindex" };
+    }
+    return isRoleKey(slug) ? { kind: "public", key: "marketRole", slug } : { kind: "noindex" };
+  }
   if (p === "/dsa") return { kind: "public", key: "dsaList" };
   if (p.startsWith("/dsa/company/")) {
     let slug = p.slice("/dsa/company/".length);
@@ -215,7 +227,16 @@ function metaTag(attr, key, value) {
 // Resolve the human-facing <title> + description + canonical + OG basics for a
 // public route. Shared by buildHeadTags (OG/Twitter/JSON-LD) and renderIndex
 // (the in-place <title> / <meta name="description"> replacement).
-function routeMeta({ key, base, path, post }) {
+function routeMeta({ key, base, path, post, market }) {
+  if (key === "market" || key === "marketRole") {
+    return {
+      title: (market && market.title) || "Job Market: Open Jobs, Pay and Skills | Vloombox",
+      description: (market && market.description) || "Open jobs, pay, skills and cities by role, counted on the company job boards we check.",
+      canonical: `${base}${path || "/market"}`,
+      ogType: "website",
+      ogImage: base + SITE.defaultOgImage,
+    };
+  }
   if (key === "home") {
     return {
       title: "Vloombox — Tailor Your Resume to Any Job with AI",
@@ -411,8 +432,8 @@ function routeMeta({ key, base, path, post }) {
 
 // Build the newline-joined block of <link>/<meta>/<script> lines injected before
 // </head> for a resolved public route. `post` is only used for key "blogPost".
-export function buildHeadTags({ key, base, path, post }) {
-  const m = routeMeta({ key, base, path, post });
+export function buildHeadTags({ key, base, path, post, market }) {
+  const m = routeMeta({ key, base, path, post, market });
   const lines = [];
 
   lines.push(`<link rel="canonical" href="${escapeHtml(m.canonical)}" />`);
@@ -553,7 +574,7 @@ export function buildHeadTags({ key, base, path, post }) {
 // treatment differs by kind). Passing it in is entirely the caller's
 // choice — server.js decides which routes fetch it and never lets that
 // fetch's failure block the response (see the catch-all route).
-export function renderIndex(template, { classify, base, path, post, initialData }) {
+export function renderIndex(template, { classify, base, path, post, initialData, market }) {
   const c = classify || { kind: "passthrough" };
   const withInitialData = (html) =>
     initialData !== undefined ? html.replace("</body>", () => `${initialDataScript(initialData)}\n</body>`) : html;
@@ -565,12 +586,13 @@ export function renderIndex(template, { classify, base, path, post, initialData 
     const inject =
       '<meta name="robots" content="noindex, follow" />\n' +
       `<link rel="canonical" href="${canonical}" />\n</head>`;
-    return withInitialData(template.replace("</head>", () => inject));
+    const titled = market && market.title ? template.replace(/<title>[\s\S]*?<\/title>/, () => `<title>${escapeHtml(market.title)}</title>`) : template;
+    return withInitialData(titled.replace("</head>", () => inject));
   }
 
   // public
-  const m = routeMeta({ key: c.key, base, path, post });
-  const headTags = buildHeadTags({ key: c.key, base, path, post });
+  const m = routeMeta({ key: c.key, base, path, post, market });
+  const headTags = buildHeadTags({ key: c.key, base, path, post, market });
   const titleTag = `<title>${escapeHtml(m.title)}</title>`;
   const descTag = metaTag("name", "description", m.description);
 

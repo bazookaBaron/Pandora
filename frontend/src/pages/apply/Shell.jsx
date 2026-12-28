@@ -1,11 +1,14 @@
+import { useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
-import { House, List, User, Wallet } from 'lucide-react'
+import { House, List, Plus, TrendingUp, User, Wallet } from 'lucide-react'
 import { useAnswersNeededCount, useWallet } from '../../lib/useAutoApply'
 import { rupees } from '../autoapply/ui'
+import WalletTopUp from '../autoapply/WalletTopUp'
+import { ratePaise } from './data'
 import { TABS, activeTab } from './paths'
 import { BackButton, Logo, OfflineNote, Progress, Top, useFullScreen } from './kit'
 
-const ICON = { home: House, applications: List, wallet: Wallet, me: User }
+const ICON = { home: House, applications: List, wallet: Wallet, market: TrendingUp, me: User }
 
 function Tabs({ web }) {
     const { pathname } = useLocation()
@@ -30,20 +33,38 @@ function Tabs({ web }) {
     )
 }
 
-function Balance() {
-    const w = useWallet()
-    return w.data ? <Link className="vr-tbtn is-end vr-num" to="/apply/wallet" aria-label={`Wallet, ${rupees(w.data.balance_paise)}`}>{rupees(w.data.balance_paise)}</Link> : null
+/** Balance (opens the history) and "Add money", top right. The same width while loading, so nothing jumps. */
+function WalletChip({ w, onAdd }) {
+    const rate = ratePaise({ wallet: w.data })
+    const known = !!w.data
+    const low = known && rate != null && w.data.balance_paise < rate
+    const label = known ? `Wallet balance ${rupees(w.data.balance_paise)}${low ? ', too low for one application' : ''}. See history`
+        : w.isError ? 'The wallet balance did not load. Open the wallet' : 'Wallet balance is loading. Open the wallet'
+    return (
+        <div className={`vr-wallet${low ? ' is-low' : ''}`}>
+            <Link className="vr-wallet-sum vr-num" to="/apply/wallet" aria-label={label}>
+                <Wallet size={16} aria-hidden="true" />
+                {known ? <b>{rupees(w.data.balance_paise)}</b> : w.isError ? <b>₹ –</b> : <span className="vr-sk" />}
+                {low && <small>Low</small>}
+            </Link>
+            <button type="button" className="vr-wallet-add" aria-label="Add money" title="Add money" onClick={onAdd}><Plus size={18} aria-hidden="true" /></button>
+        </div>
+    )
 }
 
-/** A tab of the app. */
-export function Page({ children, title, right }) {
+/** A tab of the app. `actions` sit before the wallet; `wallet={false}` on the wallet page, which has its own button. */
+export function Page({ children, title, actions, wallet = true }) {
+    const [adding, setAdding] = useState(false)
+    const w = useWallet()
+    const chip = wallet && <WalletChip w={w} onAdd={() => setAdding(true)} />
     return (
         <div className="vr vr-app">
-            <div className="vr-web"><div className="vr-web-in"><Logo to="/apply" /><Tabs web /><Balance /></div></div>
-            <Top line left={title ? <h1 className="vr-top-h">{title}</h1> : <Logo to="/apply" />} right={right || <Balance />} />
+            <div className="vr-web"><div className="vr-web-in"><Logo to="/apply" /><Tabs web />{chip}</div></div>
+            <Top line left={title ? <h1 className="vr-top-h">{title}</h1> : <Logo to="/apply" />} right={<>{actions}{chip}</>} />
             <OfflineNote />
             <main className="vr-body is-wide">{children}</main>
             <Tabs />
+            {wallet && <WalletTopUp open={adding} wallet={w.data} onClose={() => setAdding(false)} />}
         </div>
     )
 }

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { ArrowRight, Check, Code, FileText, KeyRound, LifeBuoy, LogOut, Mail, MessageSquareText, Pencil, SunMoon, Wallet } from 'lucide-react'
+import { ArrowRight, Check, Code, FileText, KeyRound, LifeBuoy, LogOut, Mail, MessageSquareText, Pencil, SunMoon, BadgeCheck } from 'lucide-react'
 import { useAuth } from '../../contexts/AuthContext'
 import { useTheme } from '../../contexts/ThemeContext'
 import { supabase } from '../../lib/supabase'
@@ -9,10 +9,11 @@ import { toast } from '../../lib/toast'
 import { useFieldQuestions, useRoleCatalog, useSetExperience } from '../../lib/allRoles'
 import { useAnswers, useWallet } from '../../lib/useAutoApply'
 import { rememberExperience } from '../../lib/homeRoute'
-import { rupees } from '../autoapply/ui'
+import { num, rupees } from '../autoapply/ui'
+import WalletTopUp from '../autoapply/WalletTopUp'
 import AvatarEditor from '../profile/AvatarEditor'
-import { Btn, Card, Chevron, Err, Pill, Tile, plural } from './kit'
-import { COUNTRY, useReady } from './data'
+import { Btn, Card, Chevron, Err, Failed, Pill, Skeleton, Stats, Tile, plural } from './kit'
+import { COUNTRY, ratePaise, sameRate, useReady } from './data'
 import { SETUP_GROUPS, linkForMissing, openIn, summaryOf } from './setupGroups'
 import { useResumeFile } from './useResumeFile'
 import { Page } from './Shell'
@@ -107,6 +108,27 @@ function Complete({ me, ready, missing }) {
     )
 }
 
+/** Balance, what it pays for, and the two things to do with it. */
+function WalletBlock({ w }) {
+    const [adding, setAdding] = useState(false)
+    const d = w.data
+    const rate = ratePaise({ wallet: d })
+    const n = d && rate ? Math.floor(d.balance_paise / rate) : null
+    return (
+        <Card id="wallet" title="Wallet" action={<Link className="vr-link" to="/apply/wallet">See history</Link>}>
+            {!d ? (w.isError ? <Failed err={w.error} onRetry={w.refetch} title="The wallet did not load" /> : <Skeleton rows={3} />) : (
+                <div className="vr-walb">
+                    <div><p className="vr-small">Balance</p><p className="vr-big">{rupees(d.balance_paise)}</p></div>
+                    <Stats items={[[sameRate({ wallet: d }) ? 'Applications left' : 'Applications, at least', n === null ? '–' : num(n)], ['Set aside', rupees(d.held_paise || 0)]]} />
+                    <Btn onClick={() => setAdding(true)}>Add money</Btn>
+                    {n === 0 && <p className="vr-small vr-walb-low">Not enough for an application yet.</p>}
+                </div>
+            )}
+            <WalletTopUp open={adding} wallet={d} onClose={() => setAdding(false)} />
+        </Card>
+    )
+}
+
 export default function MePage({ state }) {
     const { user, logout } = useAuth()
     const { theme, toggleTheme } = useTheme()
@@ -142,7 +164,7 @@ export default function MePage({ state }) {
         try { await logout() } finally { setLeaving(false) }
     }
     return (
-        <Page title="Profile" right={<span />}>
+        <Page title="Profile">
             <h1 className="vr-only-web">Profile</h1>
             <section className="vr-card vr-me" aria-label="You">
                 <div className="vr-me-who">
@@ -152,6 +174,7 @@ export default function MePage({ state }) {
                 </div>
                 <Complete me={me.data} ready={ready} missing={missing} />
             </section>
+            <WalletBlock w={wallet} />
             <div className="vr-cols is-two vr-me-cols">
                 <div>
                     <Card flush id="wanted" title="Jobs you want">
@@ -185,7 +208,7 @@ export default function MePage({ state }) {
                         <ul className="vr-list">
                             <Row to="/autoapply/answers" icon={MessageSquareText} title="Answers we gave" />
                             <Row to="/autoapply/inbox" icon={Mail} title="Emails from companies" />
-                            <Row to="/apply/wallet" icon={Wallet} title="Wallet and plan" end={wallet.data && rupees(wallet.data.balance_paise)} />
+                            <Row to="/pricing" icon={BadgeCheck} title="Plan" end={plan && (PLAN[plan] || 'Free')} />
                         </ul>
                     </Card>
                     <Card flush title="Account">

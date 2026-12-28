@@ -8,6 +8,7 @@ import { Btn, Card, Chevron, Failed, Heading, Meter, Pill, Skeleton, Tile, plura
 import { COUNTRY, ageLabel, batchNumbers, dayLabel, ratePaise, sameRate, useJobCount, useReady, useWallet } from './data'
 import { TaskRows, tasksToShow } from './TaskRows'
 import NeedsCard from './NeedsCard'
+import { MARKET_ENABLED } from '../../lib/marketFlag'
 import { Page } from './Shell'
 
 export const batchName = (b) => {
@@ -40,7 +41,7 @@ function WalletBox() {
 
 function RolesBox({ row, jobs }) {
     return (
-        <Card flush title="Your roles" action={<Link className="vr-link" to="/welcome/3?edit=1">Change</Link>}>
+        <Card flush title="Your roles" action={<Link className="vr-link" to="/welcome/3?edit=1">Change</Link>} foot={MARKET_ENABLED && <Link className="vr-link" to="/apply/market">See the market</Link>}>
             <ul className="vr-list">
                 {row.roles.map((r) => { const c = jobs?.byRole.find((x) => x.role === r); return <li key={r} className="vr-row"><span className="vr-row-t">{r}</span>{jobs && <span className="vr-row-e">{jobs.loading ? <span className="vr-sk" style={{ width: 28, height: 12 }} /> : c?.n != null ? plural(c.n, 'job') : ''}</span>}</li> })}
             </ul>
