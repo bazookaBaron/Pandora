@@ -98,6 +98,7 @@ import {
 import { createOnboardingRouter } from "./routes/onboarding.js";
 import { createTitlesRouter } from "./routes/titles.js";
 import { createMarketRouter } from "./routes/market.js";
+import { createJobsSection } from "./routes/jobs.js";
 import { createMarketService, fixturesAllowed, marketEnabled } from "./lib/market.js";
 import { marketFixtureTables, memoryDb } from "./lib/marketFixtures.js";
 import { marketHead } from "./lib/marketSeo.js";
@@ -376,6 +377,9 @@ app.post("/api/events", eventsLimiter, optionalAuth, (req, res) => {
     .catch(() => {});
 });
 
+// Jobs search (routes/jobs.js): off until JOBS_SEARCH_ENABLED=1. Own limits, so typing in it does not use up the general one.
+const jobsSection = createJobsSection();
+app.use("/api/jobs", jobsSection.router);
 app.use("/api", generalLimiter);
 // Cheap blanket caps on route families that had none.
 app.use("/api/referrals", referralLimiter);
@@ -4106,6 +4110,7 @@ app.listen(PORT, "0.0.0.0", () => {
     console.log(`Resume optimizer running at http://localhost:${PORT}`);
   }
   console.log(`Reading baseline resume from: ${SOURCE_DIR}`);
+  jobsSection.start();
   if (marketEnabled()) {
     // the market answers are ready before the first visitor asks, and stay fresh
     const warm = () => marketService.warm().catch((e) => console.warn("[market] warm-up failed", redact(String(e && e.message))));
