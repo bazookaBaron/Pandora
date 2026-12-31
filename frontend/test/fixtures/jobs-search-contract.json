@@ -1,0 +1,42 @@
+{
+ "schema": 1,
+ "file": "search-fixture.sqlite.gz",
+ "version": "20261231T1633Z",
+ "built_at": "2026-12-31T16:33:38Z",
+ "rows": 418,
+ "bytes": 159662,
+ "sqlite_bytes": 557056,
+ "sha256": "b4a915be26d2a29b29a32aeaf6cc09b34b31d8048cc1425fa8057e9103af4f3e",
+ "index_rows": 455,
+ "hidden_duplicates": 37,
+ "coverage": {
+  "field": 0.988,
+  "role": 0.8421,
+  "level": 0.5502,
+  "mode": 0.6555,
+  "type": 0.622,
+  "city": 0.8589,
+  "country": 0.9761,
+  "pay": 0.2273,
+  "posted": 0.7919
+ },
+ "by_country": {
+  "US": 263,
+  "IN": 56,
+  "DE": 25,
+  "FR": 13,
+  "EU": 10,
+  "PL": 10,
+  "CH": 9,
+  "GB": 8,
+  "SE": 8,
+  "IE": 6,
+  "ES": 5,
+  "NL": 5
+ },
+ "by_region": {
+  "US": 263,
+  "IN": 56,
+  "EU": 99
+ }
+}
