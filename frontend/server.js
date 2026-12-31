@@ -100,6 +100,8 @@ import { createTitlesRouter } from "./routes/titles.js";
 import { createMarketRouter } from "./routes/market.js";
 import { createMarketService, fixturesAllowed, marketEnabled } from "./lib/market.js";
 import { marketFixtureTables, memoryDb } from "./lib/marketFixtures.js";
+import { createLeadsRouter } from "./routes/leads.js";
+import { createLeadsService } from "./lib/leads.js";
 import { marketHead } from "./lib/marketSeo.js";
 import { rolePath } from "./lib/marketMath.js";
 import { makeLimiter, tokenOrIpKey, ipKey } from "./lib/rateKeys.js";
@@ -3622,6 +3624,8 @@ const marketSample = fixturesAllowed();
 if (process.env.MARKET_FIXTURES === "1" && !marketSample) console.warn("[market] MARKET_FIXTURES is ignored in production");
 const marketService = createMarketService(marketSample ? { db: memoryDb(marketFixtureTables()), sample: true } : { db: supabaseAdmin });
 app.use("/api/market", createMarketRouter({ service: marketService, limiter: catalogLimiter }));
+// Hiring contacts for signed-in users: off until LEADS_ENABLED=1 (sql/80_leads.sql).
+app.use("/api/leads", createLeadsRouter({ service: createLeadsService({ db: supabaseAdmin }), auth: requireAuth, limiter: makeLimiter({ windowMs: 60 * 1000, max: 60 }) }));
 
 // ── Blog (public) ──────────────────────────────────────────────────
 // The `blogs` table (sql/13) is RLS-readable for published rows; these routes
