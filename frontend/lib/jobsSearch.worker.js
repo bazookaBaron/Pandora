@@ -269,6 +269,11 @@ export function createEngine(db, { autoApply = [], check = false } = {}) {
             return { ...card(r, 30), url: httpUrl(r.url), locations: json(r.locations) || (r.location ? [r.location] : []), years: r.years, first_seen: iso(r.first_seen), last_seen: iso(r.last_seen) }
         },
 
+        /** Up to 200 jobs by key, in the same order; null = no longer in the file. */
+        jobs({ keys }) {
+            return keys.slice(0, 200).map((key) => ops.job({ key }))
+        },
+
         /** Which of these keys are still open (also as a hidden duplicate). */
         open({ keys }) {
             const has = db.prepare('SELECT 1 FROM jobs WHERE key = @k UNION ALL SELECT 1 FROM alias WHERE key = @k LIMIT 1').pluck()

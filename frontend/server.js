@@ -99,6 +99,7 @@ import { createOnboardingRouter } from "./routes/onboarding.js";
 import { createTitlesRouter } from "./routes/titles.js";
 import { createMarketRouter } from "./routes/market.js";
 import { createJobsSection } from "./routes/jobs.js";
+import { createCartRouter } from "./routes/cart.js";
 import { createMarketService, fixturesAllowed, marketEnabled } from "./lib/market.js";
 import { marketFixtureTables, memoryDb } from "./lib/marketFixtures.js";
 import { marketHead } from "./lib/marketSeo.js";
@@ -3621,6 +3622,8 @@ app.use(
 // All-roles onboarding and AI job titles: off until ALL_ROLES_ENABLED=1 (lib/autoapply/allRoles.js).
 app.use("/api/onboarding", createOnboardingRouter());
 app.use("/api/titles", createTitlesRouter());
+// The Auto Apply cart: off until APPLY_CART_ENABLED=1 and sql/84 (lib/applyCart.js). Uses the live jobs file.
+app.use("/api/cart", createCartRouter({ index: jobsSection.index }));
 // Public market totals (/market): off until MARKET_ENABLED=1. MARKET_FIXTURES=1 is sample data for a local preview.
 const marketSample = fixturesAllowed();
 if (process.env.MARKET_FIXTURES === "1" && !marketSample) console.warn("[market] MARKET_FIXTURES is ignored in production");
