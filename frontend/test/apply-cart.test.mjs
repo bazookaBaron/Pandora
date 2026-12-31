@@ -183,6 +183,21 @@ test("a double click starts one batch, at the same moment and later", async () =
   assert.equal((await s.call("POST", `/items/${jobs[0].key}`)).body.error.code, "in_batch", "before the scheduler made its task");
 });
 
+test("a click whose twin finishes while it is still reading gets the twin's batch, not an error", async () => {
+  const j = job(1);
+  const s = await site({ jobs: [j] });
+  await s.call("POST", `/items/${j.key}`);
+  const body = await s.start();
+  const get = s.file.get.bind(s.file);
+  s.file.get = (k) => {                                                     // the cart is read, its jobs are being looked up
+    s.file.get = get;
+    startCartRpc(s.db, { p_user: ANN, p_request: body.request_id, p_keys: [j.key], p_rate_product: 3000, p_rate_service: 3000 });
+    return get(k);
+  };
+  const r = await s.call("POST", "/start", { body });
+  assert.deepEqual([r.status, r.body.already, r.body.batch.id, s.db.rows("aa_batches").length], [200, true, s.db.rows("aa_batches")[0].id, 1]);
+});
+
 test("too little money: nothing starts and the cart stays", async () => {
   const jobs = [job(1), job(2)];
   const s = await site({ jobs, balance: 5999 });

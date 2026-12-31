@@ -226,23 +226,30 @@ async function batchOf(db, userId, requestId) {
  * always gives the same batch, a changed cart gives 409 cart_changed, and never more jobs than quoted are started.
  * The rest of the cart stays, with its reasons. -> { batch, started, already, left: [item], wallet }
  */
-export async function startCart({ db, ask, planGate, userId, requestId, jobs = null, now = new Date() }) {
-  const before = await batchOf(db, userId, requestId);
-  const done = async (batch, already, items = null) => ({
-    batch, already, started: Number(batch.credits_total) || 0,
-    left: (items || (await readCart({ db, ask, userId, now })).items).filter((i) => already || !i.ready), wallet: await getWallet(db, userId),
-  });
-  if (before) return done(before, true);
+export async function startCart(o) {
+  const again = async () => {
+    const batch = await batchOf(o.db, o.userId, o.requestId);
+    return batch && { batch, already: true, started: Number(batch.credits_total) || 0, left: (await readCart(o)).items, wallet: await getWallet(o.db, o.userId) };
+  };
+  const before = await again();
+  if (before) return before;
+  try {
+    return await startNew(o);
+  } catch (e) {
+    // a second click whose twin finished while this one was reading sees an emptied or changed cart: it gets the same batch
+    const won = e instanceof AAError ? await again() : null;
+    if (won) return won;
+    throw e;
+  }
+}
+
+async function startNew({ db, ask, planGate, userId, requestId, jobs = null, now = new Date() }) {
   if (!(await applierReady(db, now))) throw new AAError(503, "applier_not_ready", "Starting from the cart is not possible right now. Try again in a few minutes.");
 
   await assertActivePlan(planGate, userId);
   const { items, user, version } = await readCart({ db, ask, userId, now });
   if (!items.length) throw conflict("cart_empty", "Your cart is empty.");
-  if (version !== requestId) {
-    const won = await batchOf(db, userId, requestId);                       // the other click finished while we were reading
-    if (won) return done(won, true);
-    throw conflict("cart_changed", "Your cart changed. Check it and start again.");
-  }
+  if (version !== requestId) throw conflict("cart_changed", "Your cart changed. Check it and start again.");
   if (!user.prof?.consent_at) throw new AAError(403, "consent_required", "Accept the AutoApply terms (Setup, first step) before you start.");
   const setup = profileReadiness(user.prof, user.answers);
   if (!setup.ok) throw conflict("profile_incomplete", "Finish your Auto Apply setup first.", { missing: setup.missing });
@@ -265,7 +272,7 @@ export async function startCart({ db, ask, planGate, userId, requestId, jobs = n
   }
   const { data: batch, error: bErr } = await db.from("aa_batches").select("*").eq("id", data.batch_id).eq("user_id", userId).maybeSingle();
   if (bErr) throw bErr;
-  return done(batch, !!data.already, data.already ? null : left);
+  return { batch, already: !!data.already, started: Number(batch.credits_total) || 0, left, wallet: await getWallet(db, userId) };
 }
 
 const DROPPED = {
