@@ -22,6 +22,10 @@ const LISTED = 30
 const EUROPE = 3
 const COLUMNS = { country: Int16Array, region: Uint8Array, field: Uint8Array, role: Uint16Array, mode: Uint8Array, type: Uint8Array, level: Uint8Array, city: Int32Array, company: Int32Array, posted: Float64Array, has_pay: Uint8Array, source: Uint16Array }
 
+// SuccessFactors jobs that the crawler labels 'rss', like other feeds. Same check as SF_URL_RE in the applier (saas/discovery/job_index.py): its
+// own hosts, or a career site on the company's domain: /job/<City-Title-560001>/<number>/. Other feeds have no such addresses.
+const SF_URL = /^https?:\/\/[^/?#]*\b(successfactors|sapsf|jobs2web)\.(com|eu|cn)([:/?#]|$)|^https?:\/\/[^/?#]+\/(?:[^/?#]+\/){0,2}job\/[^/?#]+\/\d{6,}\/?([?#]|$)/i
+
 const plain = (s) => String(s).normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().trim()
 const iso = (t) => (t ? new Date(t * 1000).toISOString().replace('.000Z', 'Z') : null)
 const json = (v) => { try { return v ? JSON.parse(v) : null } catch { return null } }
@@ -62,6 +66,10 @@ export function createEngine(db, { autoApply = [], check = false } = {}) {
     const numbered = db.prepare('SELECT id FROM suggest WHERE kind = ? AND slug = ? AND main = 1 LIMIT 1').pluck()
     const autoSource = new Uint8Array(65536)
     for (const s of autoApply) if (bySlug.source.has(s)) autoSource[bySlug.source.get(s)] = 1
+    const canApply = Uint8Array.from(col.source, (s) => autoSource[s])
+    if (autoApply.includes('successfactors') && bySlug.source.has('rss')) {
+        for (const [id, url] of db.prepare('SELECT j.id, j.url FROM jobs j JOIN facet f ON f.id = j.id WHERE f.source = ?').raw().iterate(bySlug.source.get('rss'))) if (SF_URL.test(url || '')) canApply[id] = 1
+    }
 
     // ── filters: one yes/no table per filter, checked row by row ──
     const sizes = {}
@@ -94,7 +102,7 @@ export function createEngine(db, { autoApply = [], check = false } = {}) {
         }
         if (f.posted) { const from = builtAt - POSTED[f.posted]; out.push({ name: 'posted', fits: (i) => col.posted[i] >= from }) }
         if (f.pay) out.push({ name: 'pay', fits: (i) => col.has_pay[i] === 1 })
-        if (f.auto_apply) out.push({ name: 'auto_apply', fits: (i) => autoSource[col.source[i]] === 1 })
+        if (f.auto_apply) out.push({ name: 'auto_apply', fits: (i) => canApply[i] === 1 })
         return out
     }
 
@@ -176,7 +184,7 @@ export function createEngine(db, { autoApply = [], check = false } = {}) {
             pay: Array.isArray(pay) ? { min: pay[0] ?? null, max: pay[1] ?? null, currency: pay[2] ?? null, per: 'year' } : null,
             skills: r.skills ? r.skills.split(', ').slice(0, skills) : [],
             posted_at: iso(r.posted || r.first_seen), date_is_exact: !!r.posted,
-            source: r.source, auto_apply: autoSource[col.source[i]] === 1, similar: r.also_n,
+            source: r.source, auto_apply: canApply[i] === 1, similar: r.also_n,
         }
     }
     const cards = (ids) => ids.map((id) => card(cardRow.get(id)))
@@ -220,7 +228,7 @@ export function createEngine(db, { autoApply = [], check = false } = {}) {
             let total = 0
             const add = (n, i) => {
                 if (n === 'posted') { more.any++; for (const [k, from] of since) if (col.posted[i] >= from) more.posted[k]++ } else if (n === 'pay') more.pay += col.has_pay[i]
-                else if (n === 'auto_apply') more.auto_apply += autoSource[col.source[i]]
+                else if (n === 'auto_apply') more.auto_apply += canApply[i]
                 else { tally[n][col[n][i]]++; if (n === 'country' && col.region[i] === EUROPE) more.europe++ }
             }
             const visit = (i) => {

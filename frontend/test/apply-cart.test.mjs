@@ -1,5 +1,5 @@
 // The Auto Apply cart: eligibility, list, quote, start (double click, balance, changed cart), other users, switches. In memory; the SQL
-// function is imitated here by hand (sql/84 itself needs a real Postgres).
+// function is imitated here by hand; apply-cart.pg.mjs runs the real one.
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
@@ -13,7 +13,7 @@ import { CART_MAX, MANUAL_SOURCES, taskReason } from "../lib/applyCart.js";
 import { batchState, canRestart, restartBatch } from "../lib/autoapply/batchStates.js";
 import { REQUIRED_QUESTIONS } from "../lib/autoapply/profileGate.js";
 import { retriggerFor, startBatch } from "../lib/autoapply/wallet.js";
-import { MANIFEST, createJobsIndex } from "../lib/jobsIndex.js";
+import { MANIFEST, createJobsIndex, jobsIndexFromEnv } from "../lib/jobsIndex.js";
 import { createCartRouter } from "../routes/cart.js";
 import { createFakeDb } from "./fixtures/fakeSupabase.mjs";
 import { keyOf, writeJobsFile } from "./fixtures/jobsFile.mjs";
@@ -34,6 +34,8 @@ const ready = (user_id) => ({
   user_id, consent_at: NOW.toISOString(), onboarding_done: true, resume_path: "r.pdf", apply_alias: `${user_id.slice(0, 4)}@mail.test`,
   prefs: { apply_country: "IN" }, profile: { name: "Ann Example", phone: "+911", location: "Pune", education: [{ school: "S" }] },
 });
+
+const scheduler = (over = {}) => ({ component: "scheduler", status: "ok", last_seen: NOW.toISOString(), stats: { cart_ready: 1, interval_s: 300 }, ...over });
 
 /** The same steps as aa_wallet_start_batch_cart; no await inside, like the wallet row lock. */
 function startCartRpc(db, a) {
@@ -56,7 +58,7 @@ async function site({ jobs = [], env = {}, balance = 100_000, plan = true, index
   const file = new Map(jobs.map((j) => [j.key, j]));
   const db = createFakeDb({
     aa_profiles: [ready(ANN), ready(BOB)], aa_answers: [ANN, BOB].flatMap((user_id) => answers.map((a) => ({ user_id, ...a }))),
-    aa_wallets: [{ user_id: ANN, balance_paise: balance, held_paise: 0 }, { user_id: BOB, balance_paise: balance, held_paise: 0 }], ...seed,
+    aa_wallets: [{ user_id: ANN, balance_paise: balance, held_paise: 0 }, { user_id: BOB, balance_paise: balance, held_paise: 0 }], aa_health: [scheduler()], ...seed,
   });
   db.starts = 0;
   db.rpc = async (name, a) => { assert.equal(name, "aa_wallet_start_batch_cart"); db.starts++; return { data: startCartRpc(db, a), error: null }; };
@@ -202,6 +204,27 @@ test("a job that closes between the quote and the start stays in the cart and is
   assert.deepEqual([(await s.call("GET", "")).body.items[0].reason, s.db.rows("aa_batches")[0].credits_total], ["closed", 2]);
 });
 
+test("no start until the scheduler says it knows carts; a run that already started is still returned", async () => {
+  const jobs = [job(1)];
+  const s = await site({ jobs });
+  await s.call("POST", `/items/${jobs[0].key}`);
+  const body = await s.start();
+  const ago = (min) => new Date(NOW.getTime() - min * 60_000).toISOString();
+  const old = [null, scheduler({ stats: { interval_s: 300, queued: 4 } }), scheduler({ status: "error", stats: { reason: "pass_failed", interval_s: 300 } }), scheduler({ last_seen: ago(11) })];
+  for (const row of old) {
+    s.db.tables.aa_health = row ? [row] : [];
+    const q = (await s.call("GET", "/quote")).body;
+    assert.deepEqual([q.blockers, q.can_start], [["applier_not_ready"], false]);
+    const r = await s.call("POST", "/start", { body });
+    assert.deepEqual([r.status, r.body.error.code], [503, "applier_not_ready"]);
+  }
+  assert.deepEqual([s.db.starts, s.db.rows("apply_cart").length], [0, 1]);
+  s.db.tables.aa_health = [scheduler({ status: "warn", last_seen: ago(9) })];
+  assert.equal((await s.call("POST", "/start", { body })).status, 201);
+  s.db.tables.aa_health = [];
+  assert.deepEqual((({ status, body: b }) => [status, b.already])(await s.call("POST", "/start", { body })), [200, true]);
+});
+
 test("a cart that changed since the quote is not started", async () => {
   const jobs = [job(1), job(2)];
   const s = await site({ jobs });
@@ -305,6 +328,45 @@ test("with the real search file: supported, LinkedIn, and closed by the next dai
   await index.refresh();
   const after = (await s.call("GET", "")).body;
   assert.deepEqual([after.ready, after.items[0].reason], [0, "closed"]);
+});
+
+// the same list as test_successfactors_jobs_the_crawler_read_as_rss in the applier's test_cart_batches.py
+const RSS = {
+  "https://jobs.sap.test/job/Bangalore-Accountant-560066/1234567802/": true,
+  "https://jobs.scotia.test/job/Toronto-Analyst-ON-M5H1H1/593847217/?feedId=1": true,
+  "https://careers.zurich.test/zurich/job/Pune-Actuary/1187654301/": true,
+  "https://career5.successfactors.eu/career?company=acme&career_job_req_id=77": true,
+  "https://acme.jobs2web.com/x/9": true,
+  "https://acme.teamtailor.com/jobs/5512345-accountant": false,
+  "https://firm.test/job/senior-accountant/": false,
+  "https://firm.test/job/accountant/12345": false,
+  "https://successfactors.com.firm.test/jobs/1": false,
+  "https://firm.test/jobs?next=https://acme.successfactors.com/x": false,
+};
+test("SuccessFactors jobs read as rss can be added, other feeds and the boards that only hand back can not", async () => {
+  const root = mkdtempSync(path.join(tmpdir(), "cart-rss-"));
+  closers.push(() => rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
+  const jobs = [...Object.keys(RSS).map((url, i) => ({ url, title: `Job ${i}`, company: `C${i}`, city: "Pune", country: "IN", source: "rss", posted: 1 })),
+    ...["tcs", "infosys", "cognizant", "successfactors"].map((source) => ({ title: source, company: source, city: "Pune", country: "IN", source, posted: 1 }))];
+  const file = writeJobsFile(path.join(root, "a.sqlite"), jobs);
+  const live = async (env) => {
+    const index = jobsIndexFromEnv({ JOBS_SEARCH_ENABLED: "1", JOBS_SEARCH_FILE: file, JOBS_SEARCH_DIR: mkdtempSync(path.join(root, "live-")), ...env }, { log() {}, warn() {}, error() {} });
+    closers.unshift(() => index.stop());
+    await index.refresh();
+    return index;
+  };
+  const index = await live();
+  const found = (await index.current().reader.call("search", { auto_apply: true })).jobs.map((j) => j.title).sort();
+  const want = [...Object.values(RSS).flatMap((ok, i) => (ok ? [`Job ${i}`] : [])), "successfactors"].sort();
+  assert.deepEqual(found, want);
+  const facet = (await index.current().reader.call("facets", {})).facets.auto_apply[0].count;
+  assert.equal(facet, want.length);
+  const s = await site({ index });
+  const { body } = await s.call("POST", "/items", { body: { keys: Object.keys(RSS).map(keyOf) } });
+  assert.deepEqual(body.added.map((i) => i.url).sort(), Object.keys(RSS).filter((u) => RSS[u]).sort());
+  assert.ok(body.skipped.every((x) => x.code === "unsupported_board"));
+  const paused = await live({ JOBS_AUTO_APPLY_SOURCES: "greenhouse" });
+  assert.equal((await paused.current().reader.call("search", { auto_apply: true })).total, 0, "SuccessFactors taken off the list: its rss jobs too");
 });
 
 test("runs from the cart are not restarted with other jobs; normal runs are as before", async () => {

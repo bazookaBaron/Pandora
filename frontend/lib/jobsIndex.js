@@ -22,8 +22,11 @@ import { createGunzip } from 'node:zlib'
 
 export const MANIFEST = 'search-manifest.json'
 export const FORMAT = 1
-/** applyable_ats of the applier (cloud_hunter/saas/config.json). JOBS_AUTO_APPLY_SOURCES replaces it without a deploy. */
-const AUTO_APPLY_SOURCES = 'greenhouse,lever,ashby,workday,successfactors,smartrecruiters,eightfold,atlassian,tcs,infosys,cognizant,techmahindra,ibm'
+/**
+ * Boards the applier fills in by itself: applyable_ats (cloud_hunter/saas/config.json) without tcs, infosys and cognizant, which it only
+ * hands back to the user. JOBS_AUTO_APPLY_SOURCES replaces it without a deploy.
+ */
+const AUTO_APPLY_SOURCES = 'greenhouse,lever,ashby,workday,successfactors,smartrecruiters,eightfold,atlassian,techmahindra,ibm'
 const TAG = 'job-index'
 const FILE_RE = /^search-(\d{8}T\d{4}Z)\.sqlite\.gz$/
 const REPO_RE = /^[A-Za-z0-9][A-Za-z0-9-]*\/[A-Za-z0-9._-]+$/

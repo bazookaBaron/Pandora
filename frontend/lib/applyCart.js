@@ -9,6 +9,7 @@ import { createHash } from "node:crypto";
 import { AUTO_APPLY, applicationPricePaise } from "../config/tiers.js";
 import { applyCountryOf, market } from "./autoapply/applyCountry.js";
 import { forwardState } from "./autoapply/emailForward.js";
+import { healthView } from "./autoapply/health.js";
 import { autoApplyRequiresPlan, monthPurchased } from "./autoapply/limits.js";
 import { AAError } from "./autoapply/orders.js";
 import { profileReadiness } from "./autoapply/profileGate.js";
@@ -18,7 +19,7 @@ import { fetchAll } from "./market.js";
 /** One cart is one batch. */
 export const CART_MAX = AUTO_APPLY.wallet.max_size;
 
-/** On the applier's list, but its code for them only hands the job back to the user (cloud_hunter/portals/{tcs,infosys,cognizant}_apply.py). */
+/** The applier only hands these back to the user (cloud_hunter/portals/{tcs,infosys,cognizant}_apply.py). Kept out also when JOBS_AUTO_APPLY_SOURCES names them. */
 export const MANUAL_SOURCES = new Set(["tcs", "infosys", "cognizant"]);
 
 export const REASONS = {
@@ -113,6 +114,13 @@ async function judge({ db, userId, jobs, country, now }) {
   });
 }
 
+/** Has the scheduler said, in its last passes, that it knows cart batches (stats.cart_ready)? An older one would fill the batch with other jobs. */
+async function applierReady(db, now) {
+  const { data, error } = await db.from("aa_health").select("component, last_seen, status, stats").eq("component", "scheduler").maybeSingle();
+  if (error) throw error;
+  return !!data?.stats?.cart_ready && !healthView(data, now).stale;
+}
+
 const COLS = "key, url, title, company, company_slug, location, country, source, posted_at, added_at";
 async function cartRows(db, userId) {
   const { data, error } = await db.from("apply_cart").select(COLS).eq("user_id", userId).order("added_at").order("key").limit(CART_MAX * 2);
@@ -162,10 +170,11 @@ export async function addToCart({ db, ask, userId, keys, now = new Date() }) {
 /** What a start would do now: how many jobs, the price, the wallet, the limits and what is still missing. */
 export async function quoteCart({ db, ask, env, planGate, cf = null, userId, loginEmail = null, now = new Date() }) {
   const { items, user, version } = await readCart({ db, ask, userId, now });
-  const [wallet, purchased, plan] = await Promise.all([
+  const [wallet, purchased, plan, applier] = await Promise.all([
     getWallet(db, userId),
     monthPurchased(db, userId, now),
     assertActivePlan(planGate, userId).then(() => true, (e) => { if (e instanceof AAError) return false; throw e; }),
+    applierReady(db, now),
   ]);
   const ready = items.filter((i) => i.ready).slice(0, CART_MAX);
   const each = applicationPricePaise();
@@ -183,6 +192,7 @@ export async function quoteCart({ db, ask, env, planGate, cf = null, userId, log
 
   const blockers = [];
   if (!ready.length) blockers.push("no_jobs");
+  if (!applier) blockers.push("applier_not_ready");
   if (missing.some((m) => m.required)) blockers.push("setup");
   if (ready.length > monthLeft) blockers.push("monthly_cap");
   if (wallet.balance_paise < total) blockers.push("insufficient_balance");
@@ -223,6 +233,7 @@ export async function startCart({ db, ask, planGate, userId, requestId, jobs = n
     left: (items || (await readCart({ db, ask, userId, now })).items).filter((i) => already || !i.ready), wallet: await getWallet(db, userId),
   });
   if (before) return done(before, true);
+  if (!(await applierReady(db, now))) throw new AAError(503, "applier_not_ready", "Starting from the cart is not possible right now. Try again in a few minutes.");
 
   await assertActivePlan(planGate, userId);
   const { items, user, version } = await readCart({ db, ask, userId, now });

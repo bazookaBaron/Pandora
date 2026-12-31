@@ -9,7 +9,7 @@ const send = (path, method, body) => apiFetch(path, { method, ...(body ? { json:
 
 /** { items: [{ key, title, company, location, source, url, ready, reason, message }], count, ready, max } */
 export const useCart = (signedIn) => useQuery({ ...opts, enabled: !!signedIn, queryKey: ['cart', 'items'], queryFn: get('/api/cart') })
-/** Ask when the cart is open: jobs, price, wallet, limits, missing (what to set up), blockers, can_start, request_id. */
+/** Ask when the cart is open: jobs, price, wallet, limits, missing (what to set up), blockers (no_jobs, applier_not_ready = try later, setup, monthly_cap, insufficient_balance), can_start, request_id. */
 export const useCartQuote = (open) => useQuery({ ...opts, staleTime: 0, enabled: !!open, queryKey: ['cart', 'quote'], queryFn: get('/api/cart/quote') })
 /** The chosen jobs of a run started from the cart, and what became of each. */
 export const useCartBatch = (id) => useQuery({ ...opts, enabled: !!id, queryKey: ['cart', 'batch', id], queryFn: get(`/api/cart/batches/${id}`) })

@@ -11,6 +11,7 @@
  *   POST   /start { request_id, jobs }   start the ready jobs as one batch (both values from the quote). Safe to send twice
  *   GET    /batches/:id         the chosen jobs of a cart batch and what became of each
  *
+ * No batch starts (503 applier_not_ready, quote.blockers) until the scheduler reports that it supports carts (aa_health, stats.cart_ready).
  * Errors: { error: { code, message } }.
  */
 import express from "express";
@@ -58,7 +59,7 @@ export function createCartRouter({ index, db = supabaseAdmin, env = process.env,
     try { await fn(req, res); } catch (e) {
       if (e?.code === "loading") return fail(res.set("Retry-After", "15"), 503, "loading", "Loading jobs, a moment.");
       if (["busy", "unavailable", "timeout"].includes(e?.code)) return fail(res.set("Retry-After", "5"), 503, "busy", "Busy. Try again in a moment.");
-      if (e?.status >= 400 && e.status < 500) return fail(res, e.status, e.code, e.message, e.extra);
+      if ((e?.status >= 400 && e.status < 500) || e?.code === "applier_not_ready") return fail(res, e.status, e.code, e.message, e.extra);
       if (notApplied(e)) return fail(res, 503, "not_ready", "The cart is not available yet.");
       console.error("[cart]", String((e && e.message) || e).slice(0, 300));
       fail(res, 500, "failed", "That did not work. Try again.");

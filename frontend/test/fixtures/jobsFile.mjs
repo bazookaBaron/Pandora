@@ -23,7 +23,7 @@ const list = (...slugs) => slugs.map((slug, i) => ({ id: i + 1, slug, label: slu
 const MODE = list('remote', 'hybrid', 'onsite')
 const TYPE = list('full_time', 'part_time', 'contract', 'internship')
 const LEVEL = list('entry', 'mid', 'senior', 'lead', 'manager', 'director')
-const SOURCE = list('greenhouse', 'workday', 'linkedin', 'icims')
+const SOURCE = list('greenhouse', 'workday', 'linkedin', 'icims', 'rss', 'successfactors', 'tcs', 'infosys', 'cognizant')
 export const slugify = (s) => s.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
 export const keyOf = (url) => createHash('sha256').update(url).digest('hex').slice(0, 16)
 const catalog = JSON.parse(readFileSync(new URL('../../config/roleCatalog.json', import.meta.url), 'utf8'))
