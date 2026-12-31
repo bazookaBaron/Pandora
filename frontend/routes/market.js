@@ -2,12 +2,16 @@
  * Public market totals, mounted at /api/market. Off until MARKET_ENABLED=1.
  *
  *   GET /overview?country=US|IN|EU&scope=all|tech   run facts, the total, fields, roles (no stats), daily and weekly series
+ *                 &field=<id>                      the same for one field of the catalogue (scope is not used then)
+ *                 &view=compact                    a small answer: ten roles, companies and cities, short series
+ *   GET /suggest?q=&country=&limit=                 roles, fields and companies by name, with their open jobs
  *   GET /role/:slug?country=           one role or field:<id>: today's facts, series, its field, other countries
  *
  * basis: 'past' = only the older weekly count exists yet; 'own' = our daily count. { ready: false } = the tables are missing or empty. Errors never carry database details.
  */
 import express from 'express'
-import { marketEnabled } from '../lib/market.js'
+import { compact, marketEnabled } from '../lib/market.js'
+import { fieldInfo } from '../lib/marketCatalog.js'
 import { COUNTRIES, SCOPES, isRoleKey } from '../lib/marketMath.js'
 
 const fail = (res, status, code, message) => res.status(status).json({ error: { code, message } })
@@ -32,7 +36,18 @@ export function createMarketRouter({ service, env = process.env, limiter }) {
     router.get('/overview', handle(async (req, res, country) => {
         const scope = req.query.scope === undefined ? 'all' : req.query.scope
         if (typeof scope !== 'string' || !SCOPES.includes(scope)) return fail(res, 400, 'invalid_input', 'Choose all or tech.')
-        send(res, await service.overview(country, scope))
+        const { field, view } = req.query
+        if (field !== undefined && (typeof field !== 'string' || !fieldInfo(field))) return fail(res, 400, 'invalid_input', 'That is not a field.')
+        if (view !== undefined && view !== 'compact' && view !== 'full') return fail(res, 400, 'invalid_input', 'Choose compact or full.')
+        const out = await service.overview(country, scope, field)
+        send(res, view === 'compact' ? compact(out) : out)
+    }))
+    router.get('/suggest', handle(async (req, res, country) => {
+        const { q = '', limit = '6' } = req.query
+        if (typeof q !== 'string' || q.length > 60 || typeof limit !== 'string' || !/^([1-9]|1\d|20)$/.test(limit)) return fail(res, 400, 'invalid_input', 'Search with up to 60 characters.')
+        // one letter matches everything
+        if (q.trim().length < 2) return send(res, { ready: true, country, roles: [], fields: [], companies: [] })
+        send(res, await service.suggest(q.trim(), country, Number(limit)))
     }))
     router.get('/role/:slug', handle(async (req, res, country) => {
         if (!isRoleKey(req.params.slug)) return fail(res, 400, 'invalid_input', 'That is not a role name.')

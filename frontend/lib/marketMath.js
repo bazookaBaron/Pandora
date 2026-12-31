@@ -126,6 +126,11 @@ export function changeOfDays(rows) {
     if (!rows || rows.length < MIN_POINTS) return null
     return fairChange(rows.slice(1).map((r) => (r.lfl_prev > 0 ? r.lfl_now / r.lfl_prev : null)))
 }
+/** A "30-day change" needs two days that are really about 30 days apart: the newest and one 27 to 30 days before it. */
+export function monthOfDays(runs) {
+    const last = runs?.[runs.length - 1]?.day
+    return !!last && runs.some((r) => r.day >= addDays(last, -30) && r.day <= addDays(last, -27))
+}
 /** The same over weekly rows: market_week.lfl is already the product of its days. */
 export function changeOfWeeks(rows) {
     if (!rows || rows.length < MIN_POINTS) return null
