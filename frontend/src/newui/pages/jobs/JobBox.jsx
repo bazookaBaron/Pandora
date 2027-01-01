@@ -47,7 +47,7 @@ export function JobBox({ jobKey, card, wide, onClose, onStep, hasPrev, hasNext, 
     return (
         <Layer label={job ? `${job.title}, ${job.company}` : 'Job'} className={`jb-box ${tray ? 'jb-over' : ''}`} scrim={!wide} onClose={onClose}>
             <div ref={inner} className="jb-in" onTouchStart={start} onTouchMove={move} onTouchEnd={end} onTouchCancel={end}>
-                <div className="jb-h">{job && <CoLogo company={job.company} slug={job.company_slug} size={32} />}<div><h2>{job?.title || (error ? 'This job did not open' : <Sk w={180} />)}</h2><p>{job?.company}</p></div></div>
+                <div className="jb-h">{job && <CoLogo company={job.company} slug={job.company_slug} logo={job.companyLogo} domain={job.companyDomain} size={32} />}<div><h2>{job?.title || (error ? 'This job did not open' : <Sk w={180} />)}</h2><p>{job?.company}</p></div></div>
                 <div className="jb-nav">
                     <button type="button" aria-label="Previous job" disabled={!hasPrev} onClick={() => onStep(-1)}><Icon name="left" /></button>
                     <button type="button" aria-label="Next job" disabled={!hasNext} onClick={() => onStep(1)}><Icon name="right" /></button>

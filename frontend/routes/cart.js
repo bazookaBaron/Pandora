@@ -21,6 +21,7 @@ import { autoApplyRequiresPlan } from "../lib/autoapply/limits.js";
 import { requiresActivePlan as realRequiresActivePlan } from "../lib/entitlements.js";
 import { KEY_RE } from "../lib/jobsQuery.js";
 import { missingTable } from "../lib/market.js";
+import { withIcons } from "../lib/companyIcons.js";
 import { companyNames } from "../lib/companyName.js";
 import { ipKey, makeLimiter } from "../lib/rateKeys.js";
 import { requireAuth as realRequireAuth } from "../lib/requireAuth.js";
@@ -34,7 +35,7 @@ const tooMany = { error: { code: "rate_limited", message: "Too many requests. Wa
 // the function or the column of sql/84 is missing (missingTable covers tables)
 const notApplied = (e) => missingTable(e) || ["42703", "42883", "PGRST202", "PGRST204"].includes(e?.code);
 
-export function createCartRouter({ index, db = supabaseAdmin, env = process.env, requireAuth = realRequireAuth, requiresActivePlan = realRequiresActivePlan, cloudflare, limits = LIMITS, now = () => new Date() }) {
+export function createCartRouter({ index, db = supabaseAdmin, env = process.env, requireAuth = realRequireAuth, requiresActivePlan = realRequiresActivePlan, cloudflare, limits = LIMITS, now = () => new Date(), icons = null }) {
   const router = express.Router();
   const limit = (max, keyGenerator) => makeLimiter({ windowMs: 60_000, max, message: tooMany, ...(keyGenerator ? { keyGenerator } : {}) });
   const cf = cloudflare !== undefined ? cloudflare : cloudflareAddresses(env);
@@ -45,7 +46,7 @@ export function createCartRouter({ index, db = supabaseAdmin, env = process.env,
     if (!cartEnabled(env) || !index) return fail(res, 404, "not_enabled", "The cart is not available yet.");
     next();
   });
-  router.use(limit(limits.all, ipKey), requireAuth, companyNames);
+  router.use(limit(limits.all, ipKey), requireAuth, companyNames, withIcons(icons));
 
   /** Rows of the live file for these keys (null = closed). Tried once more when the file changes at this very moment. */
   const ask = async (keys) => {

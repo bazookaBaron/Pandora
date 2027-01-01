@@ -142,7 +142,7 @@ export function Company({ user, row, s, open, onToggle, cart, me }) {
         <li className={`ct-item ${open ? 'open' : ''}`}>
             {/* the whole row is a larger target for the button in it */}
             <div className="ct-row" onClick={(e) => { if (!e.target.closest('button') && !window.getSelection()?.toString()) onToggle() }}>
-                <CoLogo company={company.name} slug={company.slug} logo={company.logo} size={30} />
+                <CoLogo company={company.name} slug={company.slug} logo={company.logo} domain={company.domain} size={30} />
                 <h2 className="ct-nm" title={company.name}>{company.name}</h2>
                 <span className="ct-for" title={names.join(', ')}>{hiring[0] && <><Sign field={signField(hiring[0].id)} /><span>{names.slice(0, 2).join(', ')}</span>{names.length > 2 && <small className="num">+{names.length - 2}</small>}</>}</span>
                 <span className="ct-kind">{kinds(row)}</span>

@@ -59,7 +59,7 @@ export default function CartSheet({ onClose }) {
                             <ul className="jb-items">
                                 {items.map((j) => (
                                     <li key={j.key} className={j.ready ? '' : 'off'}>
-                                        <CoLogo company={j.company} slug={j.company_slug} size={24} />
+                                        <CoLogo company={j.company} slug={j.company_slug} logo={j.companyLogo} domain={j.companyDomain} size={24} />
                                         <div><b>{j.title}</b><span>{j.ready ? [j.company, j.location].filter(Boolean).join(', ') : j.message}</span></div>
                                         <span className="num">{j.ready && quote ? rupees(quote.price.each_paise) : ''}</span>
                                         <button type="button" disabled={busy} aria-label={`Remove ${j.title}`} onClick={() => remove.mutate(j.key, { onSuccess: () => taken([j.key], `${j.title} removed`) })}><Icon name="x" /></button>

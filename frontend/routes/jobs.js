@@ -16,6 +16,7 @@
 import express from 'express'
 import { fetchAll, missingTable } from '../lib/market.js'
 import { companyNames } from '../lib/companyName.js'
+import { withIcons } from '../lib/companyIcons.js'
 import { cached } from '../lib/microCache.js'
 import { jobsEnabled, jobsIndexFromEnv } from '../lib/jobsIndex.js'
 import { KEY_RE, MULTI, PAGES_GUEST, PAGES_MEMBER, cleanText, decodeCursor, encodeCursor, parseFilters, parseFirst, parseSort } from '../lib/jobsQuery.js'
@@ -78,7 +79,7 @@ export async function markSavedJobs(db, ask, now = Date.now()) {
     return { closed: gone.length, reopened: back.length }
 }
 
-export function createJobsRouter({ index, enabled = () => jobsEnabled(), db = supabaseAdmin, optionalAuth = realOptionalAuth, requireAuth = realRequireAuth, limits = LIMITS, mayOpen = createOpenCounter() }) {
+export function createJobsRouter({ index, enabled = () => jobsEnabled(), db = supabaseAdmin, optionalAuth = realOptionalAuth, requireAuth = realRequireAuth, limits = LIMITS, mayOpen = createOpenCounter(), icons = null }) {
     const router = express.Router()
     const limit = (max, keyGenerator) => makeLimiter({ windowMs: 60_000, max, message: tooMany, ...(keyGenerator ? { keyGenerator } : {}) })
 
@@ -87,7 +88,7 @@ export function createJobsRouter({ index, enabled = () => jobsEnabled(), db = su
         if (!enabled() || !index) return fail(res, 404, 'not_enabled', 'Job search is not available.')
         next()
     })
-    router.use(limit(limits.all, ipKey), companyNames)
+    router.use(limit(limits.all, ipKey), companyNames, withIcons(icons))
 
     /** The live file, or a 503 answer. */
     const live = (res) => {
@@ -209,9 +210,9 @@ export function createJobsRouter({ index, enabled = () => jobsEnabled(), db = su
 }
 
 /** Everything server.js needs. With the feature off, the package missing or the file missing, the site runs as before. */
-export function createJobsSection({ env = process.env, db = supabaseAdmin, log = console } = {}) {
+export function createJobsSection({ env = process.env, db = supabaseAdmin, log = console, icons = null } = {}) {
     const index = jobsIndexFromEnv(env, log)
-    const { router, warm } = createJobsRouter({ index, db, enabled: () => jobsEnabled(env) })
+    const { router, warm } = createJobsRouter({ index, db, icons, enabled: () => jobsEnabled(env) })
     index?.onSwitch(warm)
     if (env.SUPABASE_SERVICE_ROLE_KEY && !env.JOBS_SEARCH_FILE) {
         index?.onSwitch(async (now) => {

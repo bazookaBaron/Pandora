@@ -3,6 +3,7 @@
  *
  *   npm run dev:newui                     site on http://localhost:5199, its API on 5200
  *   npm run dev:newui -- --port 5299      another pair of ports
+ *   SAMPLE_REAL=1 npm run dev:newui       adds made-up jobs at real companies, to look at the icons (these come from the internet)
  *
  * Real routers (jobs, cart, market, contacts, onboarding, Auto Apply) over made-up rows in memory.
  * Sign in with any e-mail and password (it is not checked), or use shot.py --in.
@@ -20,7 +21,8 @@ import { createServer } from "vite";
 import { REQUIRED_QUESTIONS } from "../../lib/autoapply/profileGate.js";
 import { createFakeDb } from "../../test/fixtures/fakeSupabase.mjs";
 import { autoApplyRows } from "./autoapply-sample.mjs";
-import { manyJobs, writeJobsFile } from "../../test/fixtures/jobsFile.mjs";
+import { manyJobs, slugify, writeJobsFile } from "../../test/fixtures/jobsFile.mjs";
+import { REAL } from "./real-companies.mjs";
 
 const at = process.argv.indexOf("--port");
 const PORT = at > 0 ? Number(process.argv[at + 1]) : 5199;
@@ -41,12 +43,14 @@ const d = new Date();
 if (!existsSync(FILE)) {
   const jobs = manyJobs(6000, { end: Math.floor(d / 1000) });
   jobs.forEach((j, i) => { if (!j.posted && i % 2) j.posted_before = j.first_seen - 35 * 86_400; }); // "30+ days ago"; the others: "Date not stated"
+  if (process.env.SAMPLE_REAL === "1") jobs.unshift(...REAL.map((r, i) => ({ title: r.title, company: r.company, city: "Pune", country: "IN", field: "finance", mode: "hybrid", source: "greenhouse", url: r.url(i + 1), posted: Math.floor(d / 1000) + 60 - i })));
   writeJobsFile(FILE, jobs, { version: `${d.getUTCFullYear()}${pad(d.getUTCMonth() + 1)}${pad(d.getUTCDate())}T${pad(d.getUTCHours())}${pad(d.getUTCMinutes())}Z`, before: true });
 }
 
 // after the environment is set
 const { jobsIndexFromEnv } = await import("../../lib/jobsIndex.js");
 const { createJobsRouter } = await import("../../routes/jobs.js");
+const { createCompanyIcons, createIconRouter } = await import("../../lib/companyIcons.js");
 const { createCartRouter } = await import("../../routes/cart.js");
 const { createMarketRouter } = await import("../../routes/market.js");
 const { createMarketService } = await import("../../lib/market.js");
@@ -117,10 +121,15 @@ app.use("/api", (req, res, next) => {
 
 const HIGH = { all: 1e6, search: 1e6, facets: 1e6, suggest: 1e6, job: 1e6, write: 1e6, read: 1e6, start: 1e6 };
 const index = jobsIndexFromEnv(env);
-app.use("/api/jobs", createJobsRouter({ index, db: live, enabled: () => true, optionalAuth, requireAuth, limits: HIGH }).router);
-app.use("/api/cart", createCartRouter({ index, db: live, env, requireAuth, requiresActivePlan: async () => ({ ok: true }), cloudflare: null, limits: HIGH }));
+const companyRows = REAL.filter((r) => r.row).map((r) => ({ slug: slugify(r.company), ...r.row }));
+const rowsDb = { schema: () => ({ from: () => { const q = { select: () => q, or: () => q, order: () => q, range: async (a, z) => ({ data: companyRows.slice(a, z + 1), error: null }) }; return q; } }) };
+const icons = createCompanyIcons({ db: rowsDb });
+icons.start();
+app.use("/api/company-icon", createIconRouter());
+app.use("/api/jobs", createJobsRouter({ index, icons, db: live, enabled: () => true, optionalAuth, requireAuth, limits: HIGH }).router);
+app.use("/api/cart", createCartRouter({ index, icons, db: live, env, requireAuth, requiresActivePlan: async () => ({ ok: true }), cloudflare: null, limits: HIGH }));
 app.use("/api/market", createMarketRouter({ service: createMarketService({ db: memoryDb(marketFixtureTables()), sample: true }), env }));
-app.use("/api/leads", createLeadsRouter({ service: createLeadsService({ db: live, env }), auth: requireAuth, env }));
+app.use("/api/leads", createLeadsRouter({ service: createLeadsService({ db: live, env, icons }), auth: requireAuth, env }));
 app.use("/api/onboarding", createOnboardingRouter({ db: live, env, authenticate: requireAuth, maybeAuth: optionalAuth, limiter: (_q, _s, n) => n() }));
 app.use("/api/autoapply", createAutoApplyRouter({ db: live, mailDb: live, env, authenticate: requireAuth, requiresActivePlan: async () => ({ ok: true }), getUserPlan: async () => "pro", getUserCountry: async () => "IN" }));
 

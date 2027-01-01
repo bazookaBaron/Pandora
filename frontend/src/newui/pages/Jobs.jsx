@@ -50,7 +50,7 @@ function Row({ job, region, wide, open, seen, c, onOpen }) {
         <li className={`jb-row ${open ? 'open' : ''} ${seen ? 'seen' : ''} ${saved ? 'saved' : ''}`} data-key={job.key} onClick={(e) => { if (e.target.closest('button') || !String(window.getSelection())) onOpen(job) }}>
             <Sign field={job.field?.value} />
             <span className="jb-t"><b title={job.title}>{job.title}</b><span className="jb-sv"><Icon name="save" /><span className="vh">Saved</span></span></span>
-            <span className="jb-co"><CoLogo company={job.company} slug={job.company_slug} size={18} /><span>{job.company}</span></span>
+            <span className="jb-co"><CoLogo company={job.company} slug={job.company_slug} logo={job.companyLogo} domain={job.companyDomain} size={22} /><span>{job.company}</span></span>
             <span className="jb-ci">{job.city?.label || job.location}</span>
             <span className="jb-mo">{MODE[job.mode]}</span>
             <span className="jb-pay num">{pay || <span className="jb-nopay">{job.closed ? 'Closed' : wide ? 'Not shown' : ''}</span>}</span>

@@ -1,6 +1,7 @@
 // Made-up contacts at the companies of the sample jobs, and stand-ins for the functions of sql/80 (the real ones are tested in test/leads-db.test.mjs).
 import { FIELDS, familiesOf } from "../../lib/leads.js";
 import { manyJobs, slugify } from "../../test/fixtures/jobsFile.mjs";
+import { REAL } from "./real-companies.mjs";
 
 const FIRST = ["Asha", "Daniel", "Priya", "Marta", "Rohan", "Elena", "Sam", "Nikhil", "Julia", "Omar", "Kavitha", "Lukas"];
 const LAST = ["Rao", "Smith", "Kulkarni", "Meyer", "Thomas", "Bauer"];
@@ -19,6 +20,8 @@ for (const j of manyJobs(6000)) {
 ["Harbour and Lane", "Sahyadri Care Hospital of the Western Ghats and Konkan Coast", "Quiet Mills"].forEach((name) => firms.set(`${slugify(name)}|IN`, { slug: slugify(name), name, region: "IN", hiring: {} }));
 
 const PEOPLE = [];
+// real names with a made-up shared mailbox only
+if (process.env.SAMPLE_REAL === "1") REAL.forEach(({ company }, i) => PEOPLE.push({ id: PEOPLE.length + 1, c: { slug: slugify(company), name: company, region: "IN", hiring: { finance: 500 - i } }, type: "shared", email: `careers@${slugify(company)}.example`, country: "IN", country_basis: "contact", source: "website", seen_at: day(3), has_linkedin: false, fields: ["finance"], fields_basis: "company", name: null, title: null }));
 [...firms.values()].forEach((c, i) => {
   if (i % 4 === 3) return; // no contact found
   const fams = Object.keys(c.hiring); const all = Object.keys(FIELDS);

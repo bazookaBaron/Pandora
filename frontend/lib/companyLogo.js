@@ -1,5 +1,6 @@
-// Company logo/domain fields from a crawler.company row (logo_url, icon_url, domain).
+// Company logo/domain fields from a crawler.company row (icon_url, logo_url, domain, website).
 // Pure helpers so they can be unit-tested without the server.
+import { cleanDomain } from "./companySite.js";
 
 const clean = (v) => (typeof v === "string" ? v.trim() : "");
 
@@ -12,7 +13,8 @@ export function safeHttpUrl(v) {
 export function companyLogoFields(meta) {
   const m = meta || {};
   return {
-    companyLogo: safeHttpUrl(m.logo_url) || safeHttpUrl(m.icon_url) || "",
-    companyDomain: clean(m.domain).toLowerCase(),
+    // the square icon first: logos are often wide word marks, unreadable in a small tile
+    companyLogo: safeHttpUrl(m.icon_url) || safeHttpUrl(m.logo_url) || "",
+    companyDomain: cleanDomain(m.domain) || cleanDomain(m.website),
   };
 }

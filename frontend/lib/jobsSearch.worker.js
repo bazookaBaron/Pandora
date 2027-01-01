@@ -8,6 +8,7 @@
  * Messages: { id, op, args } -> { id, value } or { id, error }. First message: { ready: info } or { failed: reason }.
  */
 import { parentPort, workerData } from 'node:worker_threads'
+import { ownSite } from './companySite.js'
 import { FACETS, FIELD_GROUP, GROUPS, MULTI, NOT_STATED, OFFICE_GROUPS, PAGE_SIZE, POSTED, correct, matchQuery, wordsOf } from './jobsQuery.js'
 
 const FORMAT = '1'
@@ -206,7 +207,7 @@ export function createEngine(db, { autoApply = [], check = false } = {}) {
 
     // a job without a date that was already open on this day (files from January 2027 on)
     const before = db.pragma('table_info(jobs)').some((c) => c.name === 'posted_before') ? 'posted_before' : 'NULL AS posted_before'
-    const cardRow = db.prepare(`SELECT id, key, title, company, company_slug, location, country, source, pay, skills, posted, first_seen, also_n, ${before} FROM jobs WHERE id = ?`)
+    const cardRow = db.prepare(`SELECT id, key, url, title, company, company_slug, location, country, source, pay, skills, posted, first_seen, also_n, ${before} FROM jobs WHERE id = ?`)
     const fullRow = db.prepare('SELECT * FROM jobs WHERE id = ?')
     const slugOf = (kind, id) => (id ? byId[kind].get(id)?.slug ?? null : null)
     const choice = (kind, id) => { const e = id ? byId[kind].get(id) : null; return e ? { value: e.slug, label: e.label } : null }
@@ -224,6 +225,7 @@ export function createEngine(db, { autoApply = [], check = false } = {}) {
             skills: r.skills ? r.skills.split(', ').slice(0, skills) : [],
             posted_at: iso(r.posted || r.first_seen), date_is_exact: !!r.posted, posted_before: r.posted ? null : iso(r.posted_before),
             source: r.source, auto_apply: canApply[i] === 1, similar: r.also_n,
+            own_site: ownSite(r.url, { company: r.company, slug: r.company_slug }), // for the icon; lib/companyIcons.js takes it out again
         }
     }
     const cards = (ids) => ids.map((id) => card(cardRow.get(id)))

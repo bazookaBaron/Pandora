@@ -45,7 +45,7 @@ export function familiesOfRole(q) {
 
 const option = (labels) => ({ k, n }) => ({ id: k, label: labels[k] || k, n })
 
-export function createLeadsService({ db, env = process.env }) {
+export function createLeadsService({ db, env = process.env, icons = null }) {
     const call = async (name, args) => {
         const { data, error } = await db.rpc(name, args)
         if (error) throw error
@@ -56,10 +56,11 @@ export function createLeadsService({ db, env = process.env }) {
         p_company: f.company_slug ? `=${f.company_slug}` : f.company || null, p_country: f.country || null, p_type: f.type || null, p_open: f.open ?? null,
     })
     const quota = (used) => ({ limit: dailyReveals(env), used, remaining: Math.max(0, dailyReveals(env) - used) })
+    const companyOf = ({ slug, name, logo }) => ({ slug, name: companyName(name, slug), logo: logo || icons?.of(slug)?.logo || null, domain: icons?.of(slug)?.domain || null })
     // named one by one, so a column added in the database cannot leak by itself
     const shape = (r) => ({
         id: r.id, type: r.type, type_label: TYPES[r.type] || TYPES.other, shared: r.shared, name: r.name || null, title: r.title || null,
-        company: { slug: r.company.slug, name: companyName(r.company.name, r.company.slug), logo: r.company.logo || null },
+        company: companyOf(r.company),
         fields: r.fields.filter((k) => FIELDS[k]).map((k) => ({ id: k, label: FIELDS[k] })), fields_basis: r.fields_basis || null, country: r.country || null, country_basis: r.country_basis || null, open_jobs: r.open_jobs,
         has_email: r.has_email, email_hint: r.email_hint || null, has_linkedin: r.has_linkedin, source: r.source, source_label: SOURCE[r.source] || 'Public source', seen_at: r.seen_at || null,
         matched: r.matched || null, revealed: r.revealed,
@@ -79,7 +80,7 @@ export function createLeadsService({ db, env = process.env }) {
             return {
                 page, limit, total: out.total, pages: Math.ceil(out.total / limit), contacts: out.contacts, reveals: quota(used || 0),
                 rows: out.rows.map((r) => ({
-                    company: { slug: r.slug, name: companyName(r.name, r.slug), logo: r.logo || null }, contacts: r.contacts, shared: r.shared, open_jobs: r.open_jobs,
+                    company: companyOf(r), contacts: r.contacts, shared: r.shared, open_jobs: r.open_jobs,
                     hiring: r.hiring.filter(({ k }) => FIELDS[k]).map(option(FIELDS)), pay: (r.pay || []).map(payOf).filter(Boolean),
                 })),
             }

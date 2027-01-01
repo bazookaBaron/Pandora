@@ -57,7 +57,7 @@ async function indexOf(rel, opts = {}) {
 const HIGH = { all: 1e6, search: 1e6, facets: 1e6, suggest: 1e6, job: 1e6, write: 1e6 }
 async function serve(index, extra = {}) {
     const sign = (req) => { const id = req.headers.authorization; req.user = id ? { id } : null }
-    const router = createJobsRouter({ index, enabled: () => true, db: extra.db, limits: HIGH, optionalAuth: (req, _r, next) => { sign(req); next() }, requireAuth: (req, res, next) => { sign(req); return req.user ? next() : res.status(401).json({ error: 'auth required' }) }, ...extra })
+    const router = createJobsRouter({ index, enabled: () => true, icons: extra.icons, db: extra.db, limits: HIGH, optionalAuth: (req, _r, next) => { sign(req); next() }, requireAuth: (req, res, next) => { sign(req); return req.user ? next() : res.status(401).json({ error: 'auth required' }) }, ...extra })
     const app = express()
     app.use('/api/jobs', router.router)
     const server = await new Promise((r) => { const s = app.listen(0, '127.0.0.1', () => r(s)) })
@@ -82,6 +82,7 @@ test('search, filters, counts, suggestions and one job', async () => {
     assert.equal(all.headers.get('x-robots-tag'), 'noindex')
     assert.match(all.headers.get('cache-control'), /public, max-age=60/)
     assert.ok(all.body.jobs.every((j) => !('url' in j)), 'lists never carry the advert address')
+    assert.ok(all.body.jobs.every((j) => j.companyLogo === null && j.companyDomain === null && !('own_site' in j)), 'no icon source, no guess')
     assert.deepEqual((({ pay, city, mode, similar, auto_apply, source, date_is_exact }) => ({ pay, city, mode, similar, auto_apply, source, date_is_exact }))(all.body.jobs[0]),
         { pay: { min: 70000, max: 90000, currency: 'USD', per: 'year' }, city: { value: 'dallas-us', label: 'Dallas' }, mode: 'onsite', similar: 1, auto_apply: true, source: 'greenhouse', date_is_exact: true })
     assert.equal(all.body.jobs[1].source, 'linkedin')
@@ -159,6 +160,17 @@ test('the example file made by the crawler: opens, and every count is what the l
     const nurses = (await get('/search?q=registered%20nurse')).body
     assert.ok(nurses.jobs.some((j) => /^RN/.test(j.title)))
     assert.equal((await get('/search?q=RN')).body.total, nurses.total)
+})
+
+test('icons: from the map, else from the employer\'s own career site, in lists and in the job box', async () => {
+    const jobs = [['BT', 'https://jobs.bt.com/job/1'], ['Acme & Co', 'https://careers.acme-co.co.uk/2'], ['Kotak Mahindra Bank', 'https://x.fa.em2.oraclecloud.com/3']].map(([company, u], i) => ({ ...small[i], company, url: u, posted: hours(i + 1), dup: null }))
+    const { index } = await indexOf(release(jobs, V1))
+    await index.refresh()
+    const get = await serve(index, { icons: { of: (s) => (s === 'kotak-mahindra-bank' ? { logo: null, domain: 'kotak.com' } : null) } })
+    const rows = (await get('/search')).body.jobs
+    assert.deepEqual(rows.map((j) => [j.company, j.companyDomain]), [['BT', 'bt.com'], ['Acme & Co', 'acme-co.co.uk'], ['Kotak Mahindra Bank', 'kotak.com']])
+    const { job } = (await get(`/${rows[0].key}`)).body
+    assert.deepEqual([job.companyDomain, 'own_site' in job], ['bt.com', false])
 })
 
 test('pages: 25 jobs, at most 3 per company, no job twice, 4 pages signed out and 20 signed in', async () => {

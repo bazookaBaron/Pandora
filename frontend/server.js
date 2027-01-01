@@ -78,6 +78,7 @@ import { createTitlesRouter } from "./routes/titles.js";
 import { createMarketRouter } from "./routes/market.js";
 import { jobsEnabled } from "./lib/jobsIndex.js";
 import { createJobsSection } from "./routes/jobs.js";
+import { createCompanyIcons, createIconRouter } from "./lib/companyIcons.js";
 import { createCartRouter } from "./routes/cart.js";
 import { createMarketService, fixturesAllowed, marketEnabled } from "./lib/market.js";
 import { marketFixtureTables, memoryDb } from "./lib/marketFixtures.js";
@@ -353,7 +354,10 @@ app.post("/api/events", eventsLimiter, optionalAuth, (req, res) => {
 });
 
 // Jobs search (routes/jobs.js): off until JOBS_SEARCH_ENABLED=1. Own limits, so typing in it does not use up the general one.
-const jobsSection = createJobsSection();
+// Company icons (lib/companyIcons.js): pictures have their own limit, a list asks for 25 at once and browsers keep them for a week.
+const companyIcons = createCompanyIcons({ db: supabaseAdmin });
+app.use("/api/company-icon", createIconRouter({ limiter: makeLimiter({ windowMs: 60 * 1000, max: 600, keyGenerator: ipKey }) }));
+const jobsSection = createJobsSection({ icons: companyIcons });
 app.use("/api/jobs", jobsSection.router);
 app.use("/api", generalLimiter);
 // Cheap blanket caps on route families that had none.
@@ -1637,14 +1641,14 @@ app.use(
 app.use("/api/onboarding", createOnboardingRouter());
 app.use("/api/titles", createTitlesRouter());
 // The Auto Apply cart: off until APPLY_CART_ENABLED=1 and sql/84 (lib/applyCart.js). Uses the live jobs file.
-app.use("/api/cart", createCartRouter({ index: jobsSection.index }));
+app.use("/api/cart", createCartRouter({ index: jobsSection.index, icons: companyIcons }));
 // Public market totals (/market): off until MARKET_ENABLED=1. MARKET_FIXTURES=1 is sample data for a local preview.
 const marketSample = fixturesAllowed();
 if (process.env.MARKET_FIXTURES === "1" && !marketSample) console.warn("[market] MARKET_FIXTURES is ignored in production");
 const marketService = createMarketService(marketSample ? { db: memoryDb(marketFixtureTables()), sample: true } : { db: supabaseAdmin });
 app.use("/api/market", createMarketRouter({ service: marketService, limiter: catalogLimiter }));
 // Hiring contacts for signed-in users: off until LEADS_ENABLED=1 (sql/80_leads.sql).
-app.use("/api/leads", createLeadsRouter({ service: createLeadsService({ db: supabaseAdmin }), auth: requireAuth, limiter: makeLimiter({ windowMs: 60 * 1000, max: 60 }) }));
+app.use("/api/leads", createLeadsRouter({ service: createLeadsService({ db: supabaseAdmin, icons: companyIcons }), auth: requireAuth, limiter: makeLimiter({ windowMs: 60 * 1000, max: 60 }) }));
 
 // ── Blog (public) ──────────────────────────────────────────────────
 // The `blogs` table (sql/13) is RLS-readable for published rows; these routes
@@ -1998,6 +2002,7 @@ app.listen(PORT, "0.0.0.0", () => {
   }
   console.log(`Reading baseline resume from: ${SOURCE_DIR}`);
   jobsSection.start();
+  companyIcons.start();
   if (marketEnabled()) {
     // the market answers are ready before the first visitor asks, and stay fresh
     const warm = () => marketService.warm().catch((e) => console.warn("[market] warm-up failed", redact(String(e && e.message))));

@@ -67,7 +67,7 @@ test('companies: named keys only, exact company, sort', async () => {
     const { call, calls } = await api((n) => (n === 'lead_companies' ? { error: null, data: { total: 31, contacts: 90, rows: [one] } } : good(n)))
     const r = await call('/companies?country=US&field=sales&sort=contacts&page=2')
     assert.deepEqual([r.status, r.body.total, r.body.pages, r.body.contacts, r.body.reveals.remaining], [200, 31, 2, 90, 7])
-    assert.deepEqual(r.body.rows, [{ company: { slug: 'lowes', name: "Lowe's", logo: null }, contacts: 3, shared: 1, open_jobs: 12, hiring: [{ id: 'sales', label: 'Sales', n: 9 }],
+    assert.deepEqual(r.body.rows, [{ company: { slug: 'lowes', name: "Lowe's", logo: null, domain: null }, contacts: 3, shared: 1, open_jobs: 12, hiring: [{ id: 'sales', label: 'Sales', n: 9 }],
         pay: [{ field: 'sales', field_label: 'Sales', country: 'US', currency: 'INR', low: 1, typical: 2, high: 3, period: 'year', kind: 'estimate', is_range: true, samples: 12, label: 'Estimate from 12 similar companies', as_of: '2026-12-01' }] }], 'a figure without its label is not sent')
     const sent = (name) => calls.findLast(([n]) => n === name)[1]
     assert.deepEqual([sent('lead_companies').p_sort, sent('lead_companies').p_offset, 'p_user' in sent('lead_companies')], ['contacts', 30, false])

@@ -178,15 +178,18 @@ export function State({ title, children, error, onRetry }) {
 /** Grey bar while loading. */
 export const Sk = ({ w = '100%', h = 12, style }) => <span className="nui-sk" aria-hidden="true" style={{ width: w, height: h, ...style }} />
 
-/** Square company logo (same sources as components/shared/CompanyLogo), or the first letter. */
+/** Square company icon. The first letter is there from the start and stays when no picture loads; the tile never changes size. */
 export function CoLogo({ company, slug, logo, domain, size = 28 }) {
-    const src = logoSources({ logo, domain, name: company, slug, size: 64 })
+    const src = logoSources({ logo, domain, name: company, slug })
     const key = src.join('|')
     const [failed, setFailed] = useState({ key, n: 0 })
     const n = failed.key === key ? failed.n : 0
+    const [shown, setShown] = useState('')
+    const pic = src[n]
     return (
         <span className="nui-co" style={{ width: size, height: size }} aria-hidden="true">
-            {src[n] ? <img src={src[n]} alt="" loading="lazy" onError={() => setFailed({ key, n: n + 1 })} /> : (String(company || '').match(/[\p{L}\p{N}]/u)?.[0] || '?').toUpperCase()}
+            {(String(company || '').match(/[\p{L}\p{N}]/u)?.[0] || '?').toUpperCase()}
+            {pic && <img key={pic} className={shown === pic ? 'on' : ''} src={pic} alt="" width={size} height={size} loading="lazy" decoding="async" referrerPolicy="no-referrer" onLoad={() => setShown(pic)} onError={() => setFailed({ key, n: n + 1 })} />}
         </span>
     )
 }
