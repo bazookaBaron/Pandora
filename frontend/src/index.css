@@ -710,7 +710,6 @@ html[data-nav-compact] { --nav-h: 48px; }
     color: var(--pop);
 }
 
-
 .nav-pulse {
     width: 6px;
     height: 6px;
@@ -816,18 +815,6 @@ html[data-nav-compact] { --nav-h: 48px; }
 }
 
 /* Breadcrumb tag */
-.tag {
-    display: inline-block;
-    background: var(--panel);
-    border: 1px solid var(--subtle);
-    border-radius: var(--radius);
-    padding: 2px 8px;
-    font-size: var(--text-xs);
-    font-weight: var(--fw-bold);
-    text-transform: uppercase;
-    letter-spacing: 0.08em;
-    color: var(--accent);
-}
 
 /* Logo mark styling */
 .logo-mark {
@@ -868,33 +855,19 @@ html[data-nav-compact] { --nav-h: 48px; }
     }
 }
 
-/* Markdown body + resizable-panel separators moved to styles/pages/practice.css */
+/* Markdown body is in styles/pages/markdown.css */
 
 /* Content pages clear the fixed top bar + tab row (--nav-h). Pages set an inline `padding`
    shorthand, so the override has to be !important to win. */
 .wrap { padding-top: calc(var(--nav-h) + 12px) !important; }
-.has-tilebar { padding-top: var(--nav-h) !important; }
 
 /* ── FluidCheckbox (CSS replacement for framer-motion) ── */
-.fluid-checkbox {
-    transition: background-color 0.22s ease-out, border-color 0.22s ease-out, transform 0.12s ease-out;
-}
-.fluid-checkbox:active { transform: scale(0.82); }
-.fluid-checkbox-mark { animation: fluid-check-pop 0.18s ease-out both; }
-.fluid-checkbox-path {
-    stroke-dasharray: 1;
-    stroke-dashoffset: 1;
-    animation: fluid-check-draw 0.22s ease-out forwards;
-}
+
 @keyframes fluid-check-pop {
     from { opacity: 0; transform: scale(0.5); }
     to { opacity: 1; transform: scale(1); }
 }
 @keyframes fluid-check-draw { to { stroke-dashoffset: 0; } }
-@media (prefers-reduced-motion: reduce) {
-    .fluid-checkbox, .fluid-checkbox-mark, .fluid-checkbox-path { transition: none; animation: none; }
-    .fluid-checkbox-path { stroke-dashoffset: 0; }
-}
 
 /* ── Toasts (components/shared/Toaster.jsx) ─────────────────────────── */
 .toast-stack {

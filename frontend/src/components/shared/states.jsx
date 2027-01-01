@@ -140,7 +140,7 @@ export function ErrorState({
 
 // ── EmptyState ───────────────────────────────────────────────────
 // "no results" / "nothing here yet".
-//   art  = an EmptyArt kind ('search', 'jobs', 'doc', 'questions', 'lock', 'people', 'code', 'diagram', …)
+//   art  = an EmptyArt kind ('search', 'jobs', 'doc', 'questions', 'lock', 'people', …)
 //   tone = colour of the illustration (default 'history')
 //   icon = legacy: a React node renders as-is; an emoji string is mapped to an EmptyArt kind (no emoji is shown)
 //   action = any node (usually a <Button>)
@@ -148,8 +148,8 @@ export function ErrorState({
 //   <EmptyState art="search" title="No problems match" message="Try a different filter." action={<Button onClick={reset}>Clear filters</Button>} />
 const EMOJI_ART = {
     '🔍': 'search', '🔎': 'search', '📄': 'doc', '📝': 'doc', '📃': 'doc', '💬': 'questions', '❓': 'questions',
-    '💼': 'jobs', '📭': 'inbox', '📬': 'inbox', '🔒': 'lock', '👥': 'people', '🤝': 'referrals', '📊': 'stats',
-    '📈': 'stats', '💻': 'code', '🧩': 'diagram', '🔔': 'bell', '⚠️': 'error',
+    '💼': 'jobs', '📭': 'inbox', '📬': 'inbox', '🔒': 'lock', '👥': 'people', '📊': 'stats',
+    '📈': 'stats', '🔔': 'bell', '⚠️': 'error',
 }
 
 export function EmptyState({ icon, art, tone = 'history', title, message, action, compact = false, style, className }) {
@@ -184,8 +184,6 @@ export function EmptyState({ icon, art, tone = 'history', title, message, action
 //   default  → a centered card (replaces the ad-hoc 402 notes)
 const FEATURE_NOUN = {
     resume_optimizer: 'resume optimizations',
-    hld_practice: 'HLD practices',
-    ai_explanation: 'AI explanations',
 }
 
 export function LimitReached({ feature, used, limit, resetsAt, compact = false, style, className }) {

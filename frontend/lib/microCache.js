@@ -18,7 +18,7 @@
 
 const MAX_ENTRIES = 1000; // global ceiling
 const NAMESPACE_MAX = 150; // default per-namespace cap
-const NS_CAPS = { "jobs-company": 300, jobs: 150, dsa: 100, lld: 100, hld: 50, ssr: 100, market: 250, "jobs-search": 200, "jobs-facets": 100, "jobs-suggest": 200 };
+const NS_CAPS = { "jobs-company": 300, jobs: 150, ssr: 100, market: 250, "jobs-search": 200, "jobs-facets": 100, "jobs-suggest": 200 };
 
 /** @type {Map<string, { value: any, exp: number, ns: string }>} */
 const store = new Map(); // insertion order == recency order (oldest first)

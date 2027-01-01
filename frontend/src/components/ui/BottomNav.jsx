@@ -1,7 +1,7 @@
 import { Link, useLocation } from 'react-router-dom'
 import { skipToken, useQuery } from '@tanstack/react-query'
 import { useAuth } from '../../contexts/AuthContext'
-import { NAV_SECTIONS, isWorkspacePath, meTarget, sectionFor } from '../../lib/sections'
+import { NAV_SECTIONS, meTarget, sectionFor } from '../../lib/sections'
 import { track, TRACK } from '../../lib/track'
 import { sectionIcon } from './sectionIcons'
 
@@ -17,8 +17,7 @@ function useCachedNeedsCount(uid) {
 
 /**
  * Fixed bottom tab bar for phones (< 768px; hidden by CSS on wider screens).
- * Mounted once in App.jsx. Tabs come from lib/sections.js (4 tabs when
- * VITE_AUTOAPPLY is off). Hidden on the full-height LLD / HLD workspaces.
+ * Mounted once in App.jsx. Tabs come from lib/sections.js.
  *
  *   <BottomNav />                         // badge from the cached needs-you list
  *   <BottomNav badges={{ autoapply: 3 }} /> // explicit badge counts per section id
@@ -27,7 +26,6 @@ export default function BottomNav({ badges }) {
     const { user } = useAuth() || {}
     const { pathname } = useLocation()
     const needs = useCachedNeedsCount(user?.id)
-    if (isWorkspacePath(pathname)) return null
     const active = sectionFor(pathname).id
     const counts = { autoapply: needs, ...(badges || {}) }
 

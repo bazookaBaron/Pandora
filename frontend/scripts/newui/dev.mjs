@@ -57,7 +57,7 @@ const { createAutoApplyRouter } = await import("../../routes/autoapply.js");
 
 const ME = "11111111-1111-4111-8111-111111111111";
 const USER = { id: ME, aud: "authenticated", role: "authenticated", email: "asha@example.test", app_metadata: {}, user_metadata: { full_name: "Asha Example" }, created_at: "2026-01-05T10:00:00Z" };
-const PROFILE = { id: ME, email: USER.email, full_name: "Asha Example", position: "Business Analyst", company: "Northfield Foods", years_of_experience: 4, country: "IN", avatar_url: null, receive_referral_notifications: true };
+const PROFILE = { id: ME, email: USER.email, full_name: "Asha Example", position: "Business Analyst", company: "Northfield Foods", years_of_experience: 4, country: "IN", avatar_url: null };
 const ago = (days) => new Date(Date.now() - days * 86400000).toISOString();
 
 const start = () => ({ cart_ready: "1", balance: "150000", consent: "1", cart: "1", leads: "1", market: "1", jobs: "1", welcome: "0", slow: "0", runs: "", setup: "1", fail: "" });

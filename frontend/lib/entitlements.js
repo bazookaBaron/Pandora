@@ -343,8 +343,7 @@ async function readUsageCount(userId, feature, periodStartISO) {
 // ── public: can this user use `feature` right now? ─────────────────────────
 /**
  * @param {string} userId
- * @param {string} feature  metered key (hld_practice|resume_optimizer|ai_explanation)
- *                          OR a catalog key: 'hld_catalog'
+ * @param {string} feature  metered key, see METERED_FEATURES in config/tiers.js
  * @returns {Promise<{ allowed: boolean, reason?: string, remaining?: number,
  *                     limit?: number|string, used?: number, resetsAt?: string,
  *                     plan?: string }>}
@@ -352,19 +351,6 @@ async function readUsageCount(userId, feature, periodStartISO) {
 export async function canAccess(userId, feature, _context) {
   const plan = await getUserPlan(userId);
 
-  // Catalog-style gate.
-  if (feature === "hld_catalog") {
-    const access = getLimit(plan, "hld_catalog_access"); // 'list_only' | 'full'
-    const allowed = access !== "list_only";
-    return {
-      allowed,
-      plan,
-      limit: access,
-      reason: allowed ? undefined : "upgrade_required",
-    };
-  }
-
-  // Metered gate.
   if (!METERED_FEATURES.includes(feature)) {
     throw new Error(`canAccess: unknown feature "${feature}"`);
   }

@@ -35,28 +35,24 @@ function ok(label, cond) {
 
 // ── classifyRoute ────────────────────────────────────────────────
 check("landing page is public + indexable", classifyRoute("/"), { kind: "public", key: "landing" });
-check("dsa list is public + indexable", classifyRoute("/dsa"), { kind: "public", key: "dsaList" });
-check("dsa company page resolves the slug", classifyRoute("/dsa/company/google"), { kind: "public", key: "dsaCompany", slug: "google" });
-check("lld problem page resolves the slug", classifyRoute("/lld/rate-limiter"), { kind: "public", key: "lldProblem", slug: "rate-limiter" });
-check("hld list is public + indexable", classifyRoute("/hld"), { kind: "public", key: "hldList" });
-check("prepare hub is public + indexable", classifyRoute("/prepare"), { kind: "public", key: "prepare" });
-check("hld workspace stays noindex (session state, not evergreen content)", classifyRoute("/hld/42"), { kind: "noindex" });
+for (const p of ["/prepare", "/dsa", "/dsa/company/google", "/lld", "/lld/rate-limiter", "/hld", "/hld/42", "/interview", "/referrals"])
+  check(`${p} was removed: no page of its own`, classifyRoute(p), { kind: "passthrough" });
 check("removed jobs pages are no longer a public route", classifyRoute("/jobs/company/google"), { kind: "passthrough" });
 check("auth stays noindex", classifyRoute("/auth"), { kind: "noindex" });
-check("referrals stays noindex", classifyRoute("/referrals"), { kind: "noindex" });
 check("unknown route passes through unmodified", classifyRoute("/some/unknown/path"), { kind: "passthrough" });
-
-const prepareTags = buildHeadTags({ key: "prepare", base: BASE, path: "/prepare" });
-ok("prepare hub has its own canonical", prepareTags.includes(`${BASE}/prepare`));
 
 // ── JSON-LD output ───────────────────────────────────────────────
 const faqTags = buildHeadTags({ key: "faq", base: BASE, path: "/faq" });
 ok("faq page emits FAQPage JSON-LD", faqTags.includes('"@type":"FAQPage"'));
-ok("faq JSON-LD carries real question text", faqTags.includes("How do referrals work?"));
+ok("faq JSON-LD carries real question text", faqTags.includes("Who can see my r\u00e9sum\u00e9?"));
 
 const landingTags = buildHeadTags({ key: "landing", base: BASE, path: "/" });
 ok("landing page emits the site-wide entity JSON-LD", landingTags.includes('"@type":"Organization"') && landingTags.includes('"@type":"WebSite"'));
 ok("nothing on the landing page promises a jobs board", !/jobs board|live tech jobs/i.test(landingTags));
+
+const gone = /referral|interview prep|interview question|\bDSA\b|\bLLD\b|\bHLD\b|system design|low-level design/i;
+for (const [key, path] of [["landing", "/"], ["pricing", "/pricing"], ["faq", "/faq"], ["about", "/about"], ["optimizer", "/optimizer"], ["blogList", "/blog"]])
+  ok(`${key} head does not sell what was removed`, !gone.test(buildHeadTags({ key, base: BASE, path })));
 
 if (failures > 0) {
   console.error(`\nFAIL — ${failures} assertion(s) failed.`);

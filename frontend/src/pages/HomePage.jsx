@@ -8,7 +8,7 @@ import { LimitReached, errorText } from '../components/shared/states'
 import { PageContainer, Card } from '../components/shared/Layout'
 import { SectionHead, Button, PageHeader } from '../components/ui'
 import { TERMS } from '../lib/copy'
-import { Expander } from '../components/interview/CollapsibleMarkdown'
+import Expander from '../components/shared/Expander'
 import { track, EVENTS } from '../lib/analytics'
 import { track as trackUi, TRACK } from '../lib/track'
 
@@ -93,7 +93,7 @@ export default function HomePage() {
 
     const handleGenerate = async () => {
         if (!canSubmit) return
-        trackUi(TRACK.CTA_CLICK, { id: 'resume_generate', section: 'prepare' })
+        trackUi(TRACK.CTA_CLICK, { id: 'resume_generate', section: 'me' })
 
         setLoading(true)
         setResults(null)
@@ -275,7 +275,7 @@ export default function HomePage() {
         <>
             <Navbar />
             <PageContainer width="sm">
-                <PageHeader section="prepare" title={TERMS.resumeCheck.one} subtitle="Tailor your resume to one job" back={{ to: '/prepare', label: 'Prepare' }} />
+                <PageHeader section="me" title={TERMS.resumeCheck.one} subtitle="Tailor your resume to one job" />
 
                 {resumeLocked ? (
                     <LockedPanel

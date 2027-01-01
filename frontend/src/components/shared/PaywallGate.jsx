@@ -7,19 +7,8 @@ import { resetText } from '../../lib/format'
 // ── Paywall primitives ──────────────────────────────────────────────
 // Compose these on any list/page to gate content for free-tier users.
 //
-// SECURITY MODEL: these components render their OWN generic skeletons.
-// They never accept or blur real data. The rule is: locked content must
-// never reach the browser on free tier — the list-page queries fetch only
-// the allowed rows (`.limit(limits.X)`) plus a lightweight count for the
-// "N of TOTAL" copy. `LockedSlice` is purely a decorative "there's more
-// behind the paywall" affordance; it contains no titles/companies/slugs.
-//
-//   const { limits, can } = useEntitlements()
-//   // free query: .limit(limits.lld_catalog_visible); separate count query -> total
-//   ...render the <= limit allowed rows...
-//   {total > limit && (
-//     <LockedSlice count={total - limit} noun="LLD problems" variant="card" />
-//   )}
+// These components render their OWN generic skeletons and never accept or blur
+// real data: locked content must not reach the browser on the free tier.
 //
 // For a whole page (e.g. resume optimizer): render <LockedPanel .../> with
 // NO children instead of the page body, so the real UI is never in the DOM.
@@ -27,8 +16,6 @@ import { resetText } from '../../lib/format'
 // Human-readable nouns for the metered features (used by the usage meter).
 const FEATURE_NOUN = {
     resume_optimizer: 'resume generations',
-    hld_practice: 'HLD practices',
-    ai_explanation: 'AI explanations',
 }
 
 // "Resets in 12 days." / "Resets tomorrow." / "Resets on Sep 1."  (shared: lib/format.resetText)
@@ -71,97 +58,6 @@ export function UpgradeButton({ children = 'Unlock Pro', size = 'md' }) {
             <LockIcon size={14} />
             {children}
         </Link>
-    )
-}
-
-// ── Generic skeleton building blocks (NO real data) ─────────────────
-function Bar({ w = '100%', h = 12, r = 4 }) {
-    return (
-        <div style={{
-            width: w, height: h, borderRadius: r, background: 'var(--subtle)',
-            animation: 'pulse 1.5s ease-in-out infinite',
-        }} />
-    )
-}
-
-const BAR_WIDTHS = ['92%', '64%', '81%', '54%', '73%', '60%', '88%', '48%']
-
-function SkeletonCard({ i = 0 }) {
-    return (
-        <div style={{
-            background: 'var(--panel)', border: '1px solid var(--subtle)', borderRadius: 8,
-            padding: 16, display: 'flex', flexDirection: 'column', gap: 10,
-        }}>
-            <Bar w={18} h={18} r={4} />
-            <Bar w={BAR_WIDTHS[i % BAR_WIDTHS.length]} h={14} />
-            <Bar w="100%" h={9} />
-            <Bar w={BAR_WIDTHS[(i + 3) % BAR_WIDTHS.length]} h={9} />
-            <div style={{ display: 'flex', gap: 4, marginTop: 2 }}>
-                <Bar w={18} h={18} r={4} />
-                <Bar w={18} h={18} r={4} />
-                <Bar w={18} h={18} r={4} />
-            </div>
-        </div>
-    )
-}
-
-function SkeletonRow({ i = 0 }) {
-    return (
-        <div style={{
-            display: 'grid', gridTemplateColumns: '28px 1fr 90px 1fr',
-            gap: 8, padding: '12px', alignItems: 'center',
-            borderBottom: '1px solid var(--subtle)',
-        }}>
-            <Bar w={20} h={20} r={4} />
-            <Bar w={BAR_WIDTHS[i % BAR_WIDTHS.length]} h={13} />
-            <Bar w={58} h={13} />
-            <Bar w={BAR_WIDTHS[(i + 2) % BAR_WIDTHS.length]} h={13} />
-        </div>
-    )
-}
-
-function Skeleton({ rows = 4, variant = 'row' }) {
-    const items = Array.from({ length: Math.max(1, rows) })
-    if (variant === 'card') {
-        return (
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: 12 }}>
-                {items.map((_, i) => <SkeletonCard key={i} i={i} />)}
-            </div>
-        )
-    }
-    return <div>{items.map((_, i) => <SkeletonRow key={i} i={i} />)}</div>
-}
-
-// Blurred "more content is locked" affordance shown after the allowed rows.
-// Renders its OWN grey skeleton — never real data. `count` + `noun` drive the
-// headline; `rows` / `variant` only tweak the decorative skeleton shape.
-export function LockedSlice({ count, noun = 'items', rows = 4, variant = 'row', maxHeight = 260 }) {
-    const { showLocks } = useEntitlements()
-    if (!showLocks) return null
-    return (
-        <div style={{ position: 'relative', marginTop: 4 }}>
-            <div aria-hidden style={{
-                filter: 'blur(5px)', pointerEvents: 'none', userSelect: 'none',
-                opacity: 0.5, maxHeight, overflow: 'hidden',
-                maskImage: 'linear-gradient(to bottom, #000 0%, #000 40%, transparent 100%)',
-                WebkitMaskImage: 'linear-gradient(to bottom, #000 0%, #000 40%, transparent 100%)',
-            }}>
-                <Skeleton rows={rows} variant={variant} />
-            </div>
-            <div style={{
-                position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column',
-                alignItems: 'center', justifyContent: 'center', gap: 10, textAlign: 'center', padding: 20,
-            }}>
-                <div style={{ color: 'var(--sys-plan)' }}><LockIcon /></div>
-                <p style={{ margin: 0, color: 'var(--bright)', fontWeight: 'var(--fw-bold)', fontSize: 'var(--text-md)' }}>
-                    {count > 0 ? `${count} more ${noun} locked` : `More ${noun} locked`}
-                </p>
-                <p style={{ margin: 0, color: 'var(--muted)', fontSize: 'var(--text-xs)', maxWidth: 320 }}>
-                    Free tier shows a preview. Upgrade to unlock everything and remove limits.
-                </p>
-                <UpgradeButton />
-            </div>
-        </div>
     )
 }
 

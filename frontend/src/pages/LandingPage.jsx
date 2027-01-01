@@ -23,7 +23,7 @@ export default function LandingPage() {
                         <p>Upload your resume once. We find matching jobs on company career sites, fill in the forms and submit them. {price}</p>
                         <div className="vr-land-cta">
                             {AUTOAPPLY_ENABLED && <Btn to={allRoles ? '/welcome' : '/autoapply'}>Find my jobs</Btn>}
-                            <Btn line={AUTOAPPLY_ENABLED} to="/prepare">Prepare for tech interviews</Btn>
+                            <Btn line={AUTOAPPLY_ENABLED} to="/optimizer">Check my resume</Btn>
                         </div>
                         <p className="vr-small">
                             {allRoles ? 'For software, sales, finance, marketing, HR, operations and more.' : 'For software, data, AI and other tech roles.'}{' '}

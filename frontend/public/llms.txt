@@ -1,24 +1,19 @@
 # Vloombox
-> Vloombox is an auto-apply and interview-prep platform. Auto Apply finds matching jobs on company career sites, fills in the forms and submits them (₹30 per application, paid only when submitted). It also offers an AI resume optimizer that tailors your résumé to a specific job description for better ATS match, DSA / LLD / HLD interview practice, a curated interview question bank, and a peer-to-peer referral board.
+> Vloombox is an auto-apply and job search platform. Auto Apply finds matching jobs on company career sites, fills in the forms and submits them (₹30 per application, paid only when submitted). It also offers an AI resume optimizer that tailors your résumé to a specific job description for better ATS match, and job market numbers by role.
 
 ## What is Vloombox?
-Vloombox helps software engineers and tech candidates find fresh job openings, optimize resumes for specific roles, practice system design and algorithms, and request referrals from people already working at target companies.
+Vloombox helps candidates find open jobs on company career sites, tailor their resume to a specific role, and get applications filled in and submitted for them.
 
 ## Primary pages
 - https://www.vloombox.in/ : Home: how Auto Apply works
 - https://www.vloombox.in/optimizer : AI resume tailoring / ATS optimizer for a specific job description
-- https://www.vloombox.in/dsa : DSA interview questions by company
-- https://www.vloombox.in/lld : Low-level design interview problems
-- https://www.vloombox.in/hld : High-level system design practice
-- https://www.vloombox.in/interview : Interview question bank
 - https://www.vloombox.in/pricing : Free, Pro (from ₹199 a month) and Max plans, renewed until cancelled. Auto Apply is separate: ₹30 per submitted application
 - https://www.vloombox.in/about : About Vloombox
-- https://www.vloombox.in/faq : FAQ (referrals, data, subscriptions)
+- https://www.vloombox.in/faq : FAQ (résumé data, Auto Apply, subscriptions)
 - https://www.vloombox.in/blog : Blog
 
 ## Key facts for citation
 - Applications go to the company's own career page; Vloombox is not the employer.
-- Free tier shows part of the practice content; paid plans unlock all of it. Resume optimizer: 5 a month on Pro, unlimited on Max, not in Free. Auto Apply is paid separately.
-- Referrals are peer-to-peer; Vloombox does not independently verify employment.
+- Resume optimizer: 5 a month on Pro, unlimited on Max, not in Free. Auto Apply is paid separately.
 - Contact: support.vloombox@gmail.com
 - Sitemap: https://www.vloombox.in/sitemap.xml

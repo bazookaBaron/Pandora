@@ -1,19 +1,10 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { supabase } from '../../lib/supabase'
-import { goalsKeyFor, writeFlag } from './storage'
 import { CURRENT_TITLE_OPTIONS, EXPERIENCE_YEARS } from '../../../lib/autoapply/setupOptions.js'
 import './firstrun.css'
 import { lockScroll, unlockScroll } from '../../lib/scrollLock'
 
-const AUTOAPPLY_ON = import.meta.env.VITE_AUTOAPPLY === '1'
-
-const GOALS = [
-    ...(AUTOAPPLY_ON ? [{ id: 'autoapply', label: 'Auto-apply to jobs' }] : []),
-    { id: 'practice', label: 'Practice DSA / System design' },
-    { id: 'referrals', label: 'Find referrals' },
-]
-
-const STEPS = ['About you', 'What you want', 'Done']
+const STEPS = ['About you', 'Done']
 // the same dropdowns as Auto Apply setup: whole years 0-30+, roles from the list
 const YOE_OPTIONS = EXPERIENCE_YEARS
 // same limits as the DB CHECK constraints (sql/59_aa_inputs.sql)
@@ -28,9 +19,8 @@ function textErr(v, label) {
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled])'
 
 /**
- * Post-signup quick setup: 3 steps on one small centered card. It cannot be skipped or
- * closed; the answers themselves are optional. Profile fields go to `profiles` via upsert (allowed columns only);
- * goals stay in localStorage (vb_goals_v1:<uid>).
+ * Post-signup quick setup: 2 steps on one small centered card. It cannot be skipped or
+ * closed; the answers themselves are optional. Profile fields go to `profiles` via upsert (allowed columns only).
  * onFinish(): called when done.
  */
 export default function QuickSetup({ uid, onFinish }) {
@@ -38,7 +28,6 @@ export default function QuickSetup({ uid, onFinish }) {
     const [position, setPosition] = useState('')
     const [yoe, setYoe] = useState('')
     const [company, setCompany] = useState('')
-    const [goals, setGoals] = useState([])
     const [saving, setSaving] = useState(false)
     const [saveErr, setSaveErr] = useState('')
     const cardRef = useRef(null)
@@ -105,11 +94,8 @@ export default function QuickSetup({ uid, onFinish }) {
             if (posErr || coErr || yoeErr) return   // inline errors show
             await saveProfile()
         } // never blocks: a failure only shows a hint
-        if (step === 1) writeFlag(goalsKeyFor(uid), JSON.stringify(goals))
-        setStep((s) => Math.min(2, s + 1))
+        setStep(1)
     }
-
-    const toggleGoal = (id) => setGoals((g) => (g.includes(id) ? g.filter((x) => x !== id) : [...g, id]))
 
     return (
         <div className="fr-backdrop" onKeyDown={onKeyDown}>
@@ -126,7 +112,7 @@ export default function QuickSetup({ uid, onFinish }) {
                 {step === 0 && (
                     <div className="fr-body">
                         <h2 id={titleId} ref={headRef} tabIndex={-1} className="fr-title">Tell us a little about you</h2>
-                        <p className="fr-sub">Helps with referrals and job matches. All optional.</p>
+                        <p className="fr-sub">Helps with job matches. All optional.</p>
                         <label className="fr-field">
                             <span>Current role</span>
                             <select className="fr-input" value={position} aria-invalid={!!(tried && posErr)} onChange={(e) => setPosition(e.target.value)}>
@@ -157,29 +143,15 @@ export default function QuickSetup({ uid, onFinish }) {
 
                 {step === 1 && (
                     <div className="fr-body">
-                        <h2 id={titleId} ref={headRef} tabIndex={-1} className="fr-title">What are you here for?</h2>
-                        <p className="fr-sub">Pick any. You can change this later.</p>
-                        <div className="fr-chips" role="group" aria-label="Goals">
-                            {GOALS.map((g) => (
-                                <button key={g.id} type="button" className={'fr-chip' + (goals.includes(g.id) ? ' is-on' : '')}
-                                    aria-pressed={goals.includes(g.id)} onClick={() => toggleGoal(g.id)}>{g.label}</button>
-                            ))}
-                        </div>
-                    </div>
-                )}
-
-                {step === 2 && (
-                    <div className="fr-body">
                         <h2 id={titleId} ref={headRef} tabIndex={-1} className="fr-title">You are all set</h2>
-                        <p className="fr-sub">Use the tabs to move around: Prepare, Referrals and more.</p>
+                        <p className="fr-sub">Use the tabs to move around.</p>
                     </div>
                 )}
 
                 <div className="fr-actions">
-                    {step < 2 ? (
+                    {step < 1 ? (
                         <>
                             <div className="fr-actions-r" style={{ marginLeft: 'auto' }}>
-                                {step > 0 && <button type="button" className="fr-btn" onClick={() => setStep(step - 1)}>Back</button>}
                                 <button type="button" className="fr-btn is-primary" onClick={next} disabled={saving}>
                                     {saving ? 'Saving…' : 'Continue'}
                                 </button>

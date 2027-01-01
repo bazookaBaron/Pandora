@@ -6,7 +6,6 @@ import { createRecovery, isRecoveryUrl } from '../src/lib/recovery.js'
 import { releasePushDevice } from '../src/lib/pushDevice.js'
 import { isChunkLoadError, mayReload, noteReload } from '../src/lib/chunkReload.js'
 import { checkoutResult } from '../src/lib/checkoutResult.js'
-import { nextNodeId, restoreNodes } from '../src/lib/hldNodes.js'
 import { mergeAnswers, stepAfterChange } from '../src/lib/needsYouForm.js'
 import { isStopped, subscribeError, verifyError } from '../src/lib/billing.js'
 
@@ -92,17 +91,6 @@ test('checkout: a failure inside the open window is not the end', () => {
     assert.deepEqual(run(fail, ['paid', 1], ['closed']), [['paid', 1]])
     assert.deepEqual(run(['closed']), [['dismissed', 'Closed.']])
     assert.deepEqual(run(['closed'], ['closed'], ['paid', 1]), [['dismissed', 'Closed.']])
-})
-
-test('design canvas: ids never repeat and saved nodes work again', () => {
-    assert.equal(nextNodeId([]), 'n101')
-    assert.equal(nextNodeId([{ id: 'n140' }, { id: 'n102' }, { id: 'other' }]), 'n141')
-    const cb = { onRename: () => {}, onDelete: () => {} }
-    const out = restoreNodes(JSON.parse(JSON.stringify([{ id: 'n101', data: { label: 'A', ...cb } }, { id: 'n102', data: { label: 'B' } }, { id: 'n101', data: { label: 'C' } }, { id: 'n101' }, null])), cb)
-    assert.deepEqual(out.map((n) => n.id), ['n101', 'n102', 'n103', 'n104'])
-    assert.equal(out[2].data.label, 'C')
-    assert.ok(out.every((n) => n.data.onDelete === cb.onDelete && n.data.onRename === cb.onRename))
-    assert.deepEqual(restoreNodes('junk', cb), [])
 })
 
 test('answers needed: new questions keep what is typed and the current screen', () => {

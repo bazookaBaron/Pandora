@@ -2,38 +2,29 @@
 // Contact, FAQ, legal and footer pages so the description stays consistent.
 
 export const VLOOMBOX_TAGLINE =
-    'Everything you need to prepare for your next software or data interview — in one place.'
+    'We apply to jobs for you, and help you tailor your résumé.'
 
 // One or two sentences. Footer, page intros, meta descriptions.
 export const VLOOMBOX_BLURB =
-    'Vloombox is an all-in-one interview-prep platform: practise data structures & algorithms, ' +
-    'low-level and high-level system design, and curated interview questions; tailor your résumé ' +
-    'to a specific job with AI; let Auto Apply fill in and submit applications for you; and request referrals ' +
-    'from people already working at your target company.'
+    'Vloombox helps you find and apply to jobs: search open jobs from company career sites, see job market ' +
+    'numbers by role, tailor your résumé to a specific job with AI, and let Auto Apply fill in and submit ' +
+    'applications for you.'
 
 // Longer form for the About page — an array of paragraphs.
 export const VLOOMBOX_ABOUT = [
-    'Vloombox started from a simple frustration: interview preparation is scattered across a dozen ' +
-    'tools. One site for algorithms, another for system design, a separate tab for company research, ' +
-    'a spreadsheet of job links, and a group chat where you ask around for referrals. Vloombox pulls ' +
-    'all of it into a single workspace.',
+    'Vloombox started from a simple frustration: applying to jobs is slow. Every company has its own career ' +
+    'site, its own form and its own account, and most of the answers are the same each time.',
 
-    'Inside you get structured practice for data structures & algorithms, low-level (class) design ' +
-    'and high-level (system) design, a growing bank of real interview questions grouped by topic, and ' +
-    'an AI résumé optimiser that rewrites and scores your résumé against a specific job description. ' +
-    'Auto Apply finds matching jobs and submits the applications for you, and a referral board lets you ' +
-    'ask people already inside a company to refer you — or refer others when you are the one on the inside.',
+    'Auto Apply finds matching jobs on company career sites, fills in the forms and submits them for you. You ' +
+    'see every job, the time and the answers we used. Next to it you get job market numbers by role, and an AI ' +
+    'résumé optimiser that rewrites and scores your résumé against a specific job description.',
 ]
 
 // What each area of the product does — used on the About page.
 export const VLOOMBOX_FEATURES = [
-    ['DSA practice', 'Data-structures & algorithms problems, filterable by company.'],
-    ['Low-level design', 'Class-design problems with a paired diagram and code workspace.'],
-    ['High-level design', 'System-design problems on a canvas, with an AI review of your design.'],
-    ['Interview questions', 'Curated questions grouped by topic and difficulty.'],
     ['Résumé optimiser', 'AI tailoring and scoring of your résumé against a job description.'],
     ['Auto Apply', 'We find matching jobs, fill in the forms and submit them. ₹30 per submitted application.'],
-    ['Referral board', 'Request a referral for a target company, or give one when people target yours.'],
+    ['Job market', 'Open jobs and demand by role, from company career sites.'],
 ]
 
 // ── Plan colours ────────────────────────────────────────────────────

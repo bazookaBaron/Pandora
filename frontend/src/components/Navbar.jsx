@@ -1,4 +1,3 @@
-import { useEffect } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { Moon, Sun } from 'lucide-react'
 import { useAuth } from '../contexts/AuthContext'
@@ -6,13 +5,13 @@ import { useTheme } from '../contexts/ThemeContext'
 import { useAvatarUrl } from '../lib/useAvatar'
 import { useMediaQuery } from '../lib/useMediaQuery'
 import { getInitials, stringToColor } from '../lib/avatar'
-import { NAV_SECTIONS, isWorkspacePath, meTarget, sectionFor } from '../lib/sections'
+import { NAV_SECTIONS, meTarget, sectionFor } from '../lib/sections'
 import { NEW_UI } from '../lib/newUiFlag'
 import { track, TRACK } from '../lib/track'
 import { sectionIcon } from './ui/sectionIcons'
 
 // WS-M0 top bar.
-//   >= 768px: logo · the 4 sections (Auto Apply, Prepare, Referrals, Me / Sign in) · theme toggle
+//   >= 768px: logo · the sections (Auto Apply, Market, Me / Sign in) · theme toggle
 //   <  768px: slim bar (logo + theme toggle); sections live in the bottom tab bar (components/ui/BottomNav,
 //             mounted once in App.jsx).
 // Sections, order, tones and the VITE_AUTOAPPLY flag come from lib/sections.js.
@@ -81,15 +80,6 @@ function TopNav() {
     const { user } = useAuth() || {}
     const location = useLocation()
     const isMobile = useMediaQuery('(max-width: 767px)')
-    // Full-height workspace screens on phones also drop the bottom tab bar (more room for the editor).
-    const compact = isMobile && isWorkspacePath(location.pathname)
-    useEffect(() => {
-        const el = document.documentElement
-        if (compact) el.setAttribute('data-nav-compact', '')
-        else el.removeAttribute('data-nav-compact')
-        return () => el.removeAttribute('data-nav-compact')
-    }, [compact])
-
     const active = sectionFor(location.pathname).id
 
     return (

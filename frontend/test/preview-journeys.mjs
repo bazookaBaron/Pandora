@@ -17,9 +17,6 @@ const fixtures = createServer((req,res) => {
   if (req.method !== 'GET' && req.method !== 'HEAD' && !req.url.startsWith('/rest/v1/rpc/')) { res.statusCode = 405; res.end('{}'); return; }
   const resource = req.url.split('?')[0].split('/').pop();
   let body = [];
-  if (resource === 'leetcode_company_problems') body = [{ id: 1, title: 'Two Sum', company: ['Google'], difficulty: 'Easy', topics: ['Array'], slug: 'two-sum' }];
-  if (resource === 'lld_problems') body = [{ id: 1, title: 'Rate Limiter', slug: 'rate-limiter', companies: ['Google'], difficulty: 'Easy' }];
-  if (resource === 'interview_questions') body = [{ id: 1, category: 'Engineering', subcategory: 'System Design', question: 'Design a cache', order_number: 1, answer_status: 'completed' }];
   if (resource === 'company') body = [{ slug: 'google', name: 'Google', company_type: 'product' }];
   res.setHeader('Content-Range',body.length ? `0-${body.length-1}/${body.length}` : '*/0');
   if (req.headers.accept?.includes('vnd.pgrst.object')) body = body[0] ?? null;
@@ -42,18 +39,20 @@ try {
   for (let n=0;n<60;n++) { try { if ((await request('/api/health')).ok) { ready=true; break; } } catch {} await pause(250); }
   assert.ok(ready,'Preview server failed to start: '+logs.slice(-1500));
   assert.deepEqual(await (await request('/api/health')).json(),{ ok: true,commitSha: sha });
-  for (const route of ['/','/optimizer','/dsa','/lld','/hld','/interview','/pricing','/auth','/blog']) {
+  for (const route of ['/','/optimizer','/pricing','/auth','/blog']) {
     const response = await request(route); assert.equal(response.status,200,route);
     const html = await response.text(); assert.match(html,/<title>[^<]+<\/title>/,route+' title');
     assert.match(html,/\/assets\/[^"']+\.js/,route+' built asset');
     if (route === '/auth') assert.match(html,/noindex/, 'Auth is not indexable');
   }
-  for (const route of ['/api/catalog/companies','/api/catalog/interview','/api/blog']) {
+  for (const route of ['/api/blog']) {
     const response = await request(route); assert.equal(response.status,200,route); await response.json();
   }
+  for (const route of ['/prepare','/dsa','/lld/rate-limiter','/interview','/referrals']) assert.equal((await request(route,{ redirect:'manual' })).status,301,route+' was removed');
+  for (const route of ['/api/catalog/companies','/api/catalog/interview','/api/run']) assert.equal((await request(route)).status,410,route+' was removed');
   assert.match(await (await request('/robots.txt')).text(),/Disallow: \/api\//);
   const sitemap = await (await request('/sitemap.xml')).text(); assert.match(sitemap,/<urlset/); assert.match(sitemap,/\/optimizer<\/loc>/);
-  for (const [route,method] of [['/api/entitlements/me','GET'],['/api/payments/razorpay/order','POST'],['/api/payments/razorpay/verify','POST'],['/api/run','POST']]) {
+  for (const [route,method] of [['/api/entitlements/me','GET'],['/api/payments/razorpay/order','POST'],['/api/payments/razorpay/verify','POST']]) {
     assert.equal((await request(route,{ method,headers: { 'Content-Type': 'application/json' },body: method === 'POST' ? '{}' : undefined })).status,401,route+' rejects anonymous callers');
     assert.equal((await request(route,{ method,headers: { Authorization: 'Bearer invalid', 'Content-Type': 'application/json' },body: method === 'POST' ? '{}' : undefined })).status,401,route+' rejects invalid tokens');
   }
@@ -72,7 +71,7 @@ try {
   await cdp('Network.enable'); await cdp('Network.setBlockedURLs',{ urls: ['https://*','http://*.com/*'] });
   const session = { access_token: token,refresh_token: 'fixture',token_type: 'bearer',expires_in: 3600,expires_at: Math.floor(Date.now()/1000)+3600,user };
   await cdp('Page.addScriptToEvaluateOnNewDocument',{ source: `if(location.pathname==='/auth') localStorage.removeItem('sb-127-auth-token'); else localStorage.setItem('sb-127-auth-token',${JSON.stringify(JSON.stringify(session))})` });
-  for (const [route,heading] of [['/','Jobs'],['/interview','Interview questions'],['/optimizer','Resume check'],['/pricing',"Prep like it’s your job."],['/auth','Vloombox']]) {
+  for (const [route,heading] of [['/','Jobs'],['/optimizer','Resume check'],['/pricing',"Plans"],['/auth','Vloombox']]) {
     await cdp('Page.navigate',{ url:origin+route }); let rendered=false;
     for (let n=0;n<60;n++) {
       const result=await cdp('Runtime.evaluate',{ expression: `JSON.stringify({ headings:[...document.querySelectorAll('h1,h2')].map(n=>n.textContent.trim()),root:!!document.querySelector('#root')?.children.length })`,returnByValue:true });
@@ -82,7 +81,7 @@ try {
     assert.ok(rendered,'React preview did not render expected heading: '+route);
   }
   assert.deepEqual(errors,[],'Unhandled browser exceptions');
-  console.log('PASS: built pages, catalog APIs, metadata, sitemap, auth/payment guards and React rendering. Billing, email and AI use no live credentials.');
+  console.log('PASS: built pages, blog API, metadata, sitemap, auth/payment guards and React rendering. Billing, email and AI use no live credentials.');
 } finally {
   socket?.close();
   const stop = async child => {

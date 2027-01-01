@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Navigate, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
     BrainCircuit, Briefcase, Bug, Building2, Calculator, Check, CloudUpload, Code, Cog, ConciergeBell, Database, FileCheck, FlaskConical, GraduationCap, Handshake,
-    HardHat, Headset, Landmark, Layers, Megaphone, Palette, PenLine, Plus, Presentation, Scale, Send, Server, ShieldCheck, ShoppingBag, SquareKanban, Stethoscope, Truck,
+    HardHat, Headset, Landmark, Megaphone, Palette, PenLine, Plus, Presentation, Scale, Server, ShieldCheck, ShoppingBag, SquareKanban, Stethoscope, Truck,
     Users, Workflow, Wrench, X, Zap,
 } from 'lucide-react'
 import { LOCATION_OPTIONS, locationUiOptions } from '../../../lib/autoapply/setupOptions.js'
@@ -13,15 +13,9 @@ import { POPULAR_FIELDS, canAdd, norm, searchFields, searchRoles } from '../../l
 import { errorText } from '../../lib/errorText'
 import { AllRolesGate, BackButton, Btn, Err, Failed, Heading, Logo, OfflineNote, OptionCards, Progress, SearchBox, Segmented, Skeleton, Tile, Top, useFullScreen } from '../apply/kit'
 import { useResumeFile } from '../apply/useResumeFile'
-import ChoicePage from './ChoicePage'
 import { rememberExperience } from '../../lib/homeRoute'
 import { STEPS, finishedPath, guardStep, stepPath } from './flow'
 
-const GOALS = [
-    { value: 'apply', icon: Send, label: 'Applying to jobs', sub: 'We find matching jobs and submit the applications' },
-    { value: 'prepare', icon: Code, label: 'Preparing for tech interviews', sub: 'DSA, system design and low-level design' },
-    { value: 'both', icon: Layers, label: 'Both', sub: 'Practice for interviews while we apply for you' },
-]
 const COUNTRIES = [{ value: 'IN', label: 'India' }, { value: 'US', label: 'United States' }, { value: 'EU', label: 'Europe' }]
 const YEARS = [['0', '0'], ['1-2', '1–2'], ['3-5', '3–5'], ['6-9', '6–9'], ['10+', '10+']].map(([value, label]) => ({ value, label }))
 
@@ -35,18 +29,18 @@ const FIELD_ICON = {
 /** ?edit=1: one step opened from Me or the batch pages. It saves and goes back instead of walking through the rest. */
 const useEditing = () => useSearchParams()[0].get('edit') === '1'
 
-/** Shared frame: progress, Back, one button. Every question has to be answered; only the resume can wait. */
+/** Shared frame: progress, Back, one button. Every question has to be answered; only the resume can wait. Step 1 (the goal) is no longer asked, so step 2 is shown as the first. */
 function Step({ n, title, sub, children, onNext, busy, disabled, error, nextLabel = 'Continue' }) {
     const { logout } = useAuth()
     const editing = useEditing()
     useEffect(() => { track(EVENTS.ONBOARDING_STEP_VIEWED, { step: n }) }, [n])
     return (
         <div className="vr">
-            <Top left={editing ? <BackButton to="/apply/me" /> : n === 1 ? <Logo /> : <BackButton to={stepPath(n - 1)} />} mid={editing ? null : `Step ${n} of ${STEPS}`}
-                right={!editing && n === 1 && <button type="button" className="vr-tbtn is-end" onClick={logout}>Sign out</button>} />
+            <Top left={editing ? <BackButton to="/apply/me" /> : n === 2 ? <Logo /> : <BackButton to={stepPath(n - 1)} />} mid={editing ? null : `Step ${n - 1} of ${STEPS - 1}`}
+                right={!editing && n === 2 && <button type="button" className="vr-tbtn is-end" onClick={logout}>Sign out</button>} />
             <OfflineNote />
             <div className="vr-sheet">
-                {!editing && <Progress n={n} of={STEPS} />}
+                {!editing && <Progress n={n - 1} of={STEPS - 1} />}
                 <main className="vr-body">
                     <div className="vr-head"><Heading focusKey={n}>{title}</Heading>{sub && <p className="vr-sub">{sub}</p>}</div>
                     {children}
@@ -80,15 +74,20 @@ function useStep(n) {
     return { next, busy: save.isPending, fields, error: err && !Object.keys(fields).length ? errorText(err) : null, clear: () => setErr(null) }
 }
 
-function GoalStep({ row }) {
-    const s = useStep(1)
-    const [goal, setGoal] = useState(row?.goal || null)
-    return (
-        <Step n={1} title="What do you need help with?" sub="We use this to set up your account. You can change it later."
-            onNext={() => s.next({ goal })} busy={s.busy} disabled={!goal} error={s.error}>
-            <OptionCards name="goal" legend="What do you need help with?" options={GOALS} value={goal} onChange={(v) => { setGoal(v); s.clear() }} error={s.fields.goal} />
-        </Step>
-    )
+/** Everyone is here to apply to jobs: the goal is saved without asking, then the questions start. */
+function GoalStep() {
+    const save = useSaveStep()
+    const navigate = useNavigate()
+    const [err, setErr] = useState(null)
+    const busy = useRef(false)
+    const go = async () => {
+        if (busy.current) return
+        busy.current = true
+        setErr(null)
+        try { await save.mutateAsync({ step: 1, goal: 'apply' }); navigate(stepPath(2), { replace: true }) } catch (e) { setErr(e) } finally { busy.current = false }
+    }
+    useEffect(() => { go() }, []) // eslint-disable-line react-hooks/exhaustive-deps
+    return <div className="vr"><Top left={<Logo />} /><main className="vr-body">{err ? <Failed err={err} onRetry={go} /> : <Skeleton rows={5} />}</main></div>
 }
 
 function FieldStep({ row }) {
@@ -305,7 +304,6 @@ function Flow({ state }) {
     useFullScreen()
     useEffect(() => { document.title = 'Set up your account | Vloombox' }, [])
     if (to) return <Navigate to={to} replace />
-    if (step === 'start') return <ChoicePage state={state} />
     const Page = PAGES[step]
     return <Page key={step} row={state.row} />
 }
