@@ -214,41 +214,21 @@
 .profile-kv .link-btn { flex: none; min-height: 32px; }
 
 .profile-form { display: flex; flex-direction: column; gap: 12px; }
-.profile-form-row { display: grid; grid-template-columns: 2fr 1fr; gap: 12px; }
 .profile-actions { display: flex; gap: 8px; justify-content: flex-end; }
-.profile-check { display: flex; align-items: center; gap: 10px; cursor: pointer; min-height: 40px; font-size: var(--text-xs); color: var(--accent); }
-.profile-check input { width: 16px; height: 16px; accent-color: var(--pop); flex: none; }
 .profile-pw { display: flex; align-items: center; gap: 10px; margin-top: 6px; font-size: var(--text-xs); font-weight: var(--fw-semibold); }
 .profile-pw .sys-progress { flex: 1; }
-
-.profile-subhead { font-size: var(--text-xs); font-weight: var(--fw-bold); text-transform: uppercase; letter-spacing: 0.1em; color: var(--muted); margin: 0 0 8px; }
-.profile-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
-.profile-stack { display: flex; flex-direction: column; gap: 8px; }
-.profile-type { text-transform: uppercase; font-weight: var(--fw-bold); font-size: var(--text-xs); letter-spacing: 0.06em; color: var(--tone, var(--bright)); }
-.profile-weak { margin-top: 16px; }
-.profile-chip-link { text-decoration: none; }
-.profile-chip-link:hover { border-color: var(--tone); }
-.profile-empty { font-size: var(--text-xs); color: var(--faint); margin: 0; }
 .profile-quota { margin-bottom: 12px; }
 .profile-locked { display: flex; align-items: center; gap: 10px; padding: 10px 12px; font-size: var(--text-xs); }
-.profile-locked .sys-locked-title { flex: 1; min-width: 0; }
 .profile-row-link { text-decoration: none; font-weight: var(--fw-bold); }
 .profile-row-link:hover { color: var(--tone); }
 .profile-signout { display: flex; justify-content: center; margin: 8px 0 24px; }
-.profile-skel { display: flex; flex-direction: column; gap: 10px; }
-.profile-skel > span { display: block; height: 38px; border-radius: 6px; background: var(--subtle); animation: pulse 1.5s ease-in-out infinite; }
 
-@media (max-width: 767px) {
-    .profile-pair { grid-template-columns: 1fr; }
-}
 @media (max-width: 480px) {
     .profile-hero { gap: 12px; }
     .profile-card { padding: 14px; }
     .profile-kv-label { width: 64px; }
-    .profile-form-row { grid-template-columns: 1fr 88px; gap: 8px; }
     .profile-card > .sys-sec-head .sys-sec-sub { display: none; }
 }
-@media (prefers-reduced-motion: reduce) { .profile-skel > span { animation: none; } }
 
 /* ── Content pages (legal, static, FAQ, blog) — ContentPage in LegalPages.jsx ── */
 .content-page .prose { max-width: none; }
@@ -379,7 +359,7 @@
     .opt-scores .score-label { font-size: var(--text-xs); }
 }
 
-/* ── Mobile-first pass (WS M-D): Me, Auth, Pricing, Referrals, content, landing ── */
+/* ── Mobile-first pass (WS M-D): Me, Auth, Pricing, content, landing ── */
 
 /* Me (/profile) */
 .me-page { gap: 16px; }
@@ -429,58 +409,6 @@
 .pricing-coupon { display: flex; flex-direction: column; align-items: stretch; gap: 10px; margin: 0; }
 .pricing-coupon .input-field { max-width: none; font-size: var(--fs-body); }
 .pricing-coupon-msg { margin: 0; text-align: left; font-size: var(--fs-small); }
-
-/* Referrals */
-.rf-live:empty { display: none; }
-.rf-panels { min-width: 0; }
-.rf-form { display: flex; flex-direction: column; gap: 16px; }
-.rf-form .input-field { font-size: var(--fs-body); }
-.rf-quota { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: var(--fs-small); color: var(--muted); }
-.rf-optional { color: var(--faint); font-weight: var(--fw-regular); }
-.rf-refcount { margin: 6px 0 0; font-size: var(--fs-small); color: var(--green); }
-.rf-noref p { margin: 0 0 6px; }
-.rf-noref p:last-of-type { margin-bottom: 10px; }
-/* Referral company picker options (CompanyAutocomplete referrals) */
-.ac-ref-opt { display: flex; align-items: center; gap: 10px; }
-.ac-ref-logo { flex: none; width: 20px; height: 20px; border-radius: 4px; object-fit: contain; background: var(--surface); }
-.ac-ref-logo.is-letter { display: inline-flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 600; color: var(--muted); border: 1px solid var(--subtle); }
-.ac-ref-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ac-ref-count { flex: none; font-size: var(--fs-small); color: var(--faint); }
-.ac-ref-count.is-yes { color: var(--green); }
-.rf-sendbar {
-    position: sticky; bottom: var(--bnav-h); z-index: 5; margin: 0 calc(-1 * var(--sp-4, 16px)); padding: 12px var(--sp-4, 16px) calc(12px + var(--safe-b, 0px));
-    background: var(--surface); border-top: 1px solid var(--subtle);
-}
-@media (min-width: 768px) { .rf-sendbar { position: static; margin: 0; padding: 0; border: 0; background: none; } }
-/* Referrals: resume upload and work-email check */
-.ref-err { font-size: var(--text-xs); color: var(--sys-danger); }
-.ref-drop {
-    border: 2px dashed var(--subtle); border-radius: 8px; padding: 18px 16px; text-align: center; cursor: pointer;
-    transition: border-color var(--transition), background var(--transition); background: transparent; width: 100%;
-    font: inherit; color: var(--muted); display: flex; flex-direction: column; align-items: center; gap: 4px;
-}
-.ref-drop:hover { border-color: var(--subtle-strong); }
-.ref-drop:focus-visible { outline: 2px solid var(--pop); outline-offset: 2px; }
-.ref-drop-hint { color: var(--faint); font-size: var(--text-xs); }
-.ref-file { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 4px 4px 4px 12px; border: 1px solid color-mix(in srgb, var(--pop) 40%, transparent); background: var(--pop-dim); border-radius: 8px; color: var(--pop); font-size: var(--text-sm); font-weight: var(--fw-bold); }
-.ref-file > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ref-verify { margin-bottom: 14px; display: flex; flex-direction: column; gap: 8px; }
-.ref-verify-row { display: flex; gap: 8px; align-items: flex-start; }
-.ref-verify-row > span { flex: 1; min-width: 0; }
-.ref-verify-row strong { color: var(--bright); }
-.ref-verify form { display: flex; gap: 8px; flex-wrap: wrap; }
-.ref-verify form .input-field { flex: 1; min-width: 160px; }
-.rf-sheet { display: flex; flex-direction: column; gap: 14px; }
-.rf-facts { display: flex; flex-direction: column; }
-.rf-fact { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: var(--tap); border-top: 1px solid var(--subtle); }
-.rf-fact:first-child { border-top: 0; }
-.rf-fact-label { flex: none; font-size: var(--fs-small); color: var(--muted); }
-.rf-fact-value { min-width: 0; text-align: right; color: var(--bright); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.rf-contact { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
-.rf-contact p { margin: 0; }
-.rf-contact a { color: var(--pop); overflow-wrap: anywhere; }
-.rf-empty { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 40px 16px; text-align: center; }
-.rf-empty-text { margin: 0; font-size: var(--fs-body); color: var(--bright); }
 
 /* Content pages: readable article (16px, ~65 characters per line) */
 .content-page .prose.content-body { max-width: 65ch; font-size: var(--fs-body); line-height: 1.65; }
