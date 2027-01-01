@@ -1,1 +1,150 @@
-/* Prefix .ct-, root .p-contacts */
+/* Contacts. Same type roles and frame as Jobs: 20 count, 15 row title, 14 controls and facts, 13 secondary, 12 labels. */
+.p-contacts svg.i,.ct-sheet svg.i,.ct-pop svg.i{width:18px;height:18px}
+.p-contacts .jb-sign,.ct-sheet .jb-sign,.ct-pop .jb-sign{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.p-contacts .ct{max-width:1360px;margin:0 auto;display:grid;grid-template-columns:minmax(0,1fr)}
+.p-contacts .ct-full{min-height:60vh;display:grid;place-content:center}.p-contacts .ct-in{margin:0 0 14px}
+.ct-main{display:inline-flex;align-items:center;justify-content:center;height:40px;padding:0 18px;border-radius:6px;background:var(--icon);color:var(--on-icon);font-size:14px;font-weight:600;text-decoration:none;white-space:nowrap}.ct-main:disabled{opacity:.55;cursor:default}
+
+/* head */
+.p-contacts .ct-top{order:2;display:flex;align-items:center;flex-wrap:wrap;gap:0 2px;padding:2px 16px 0}
+.p-contacts h1{order:2;font-size:15px;line-height:22px;font-weight:600;margin-right:auto;white-space:nowrap}
+.p-contacts .ct-reg{display:flex;flex-basis:100%;margin-left:-10px}
+.p-contacts .ct-reg button{height:40px;padding:0 12px;font-size:14px;color:var(--ink2)}
+.p-contacts .ct-reg button[aria-pressed=true]{color:var(--ink);font-weight:600;box-shadow:inset 0 -2px var(--icon)}
+.p-contacts .ct-left{order:3;font-size:13px;line-height:22px;color:var(--ink2)}.p-contacts .ct-left b{color:var(--ink);font-weight:600}
+.p-contacts .ct-bar{order:1;position:sticky;top:var(--nui-top);z-index:10;display:flex;align-items:center;gap:8px;padding:8px 16px 4px;background:var(--bg)}
+.p-contacts .ct-q{position:relative;flex:1;display:flex;align-items:center}
+.p-contacts .ct-q>svg{position:absolute;left:10px;color:var(--ink2);pointer-events:none}
+.p-contacts .ct-q input{width:100%;height:40px;padding:0 40px 0 36px;border:1px solid var(--line2);border-radius:6px;background:var(--bg);text-overflow:ellipsis}
+.p-contacts .ct-q input::placeholder,.ct-find input::placeholder{color:var(--ink2);opacity:1}
+.p-contacts .ct-q>button{position:absolute;right:0;width:40px;height:40px;display:none;place-items:center;color:var(--ink2)}.p-contacts .ct-q.has>button{display:grid}
+.p-contacts #ct-sug{position:absolute;z-index:12;top:44px;left:0;right:0;padding:4px 0;background:var(--raise);border:1px solid var(--line2);border-radius:6px;box-shadow:0 8px 24px rgb(4 14 16/.16);max-height:50vh;overflow:auto}
+.p-contacts #ct-sug[hidden]{display:none}
+.p-contacts #ct-sug li{display:flex;justify-content:space-between;gap:10px;align-items:center;min-height:40px;padding:0 12px;cursor:pointer;font-size:14px}
+.p-contacts #ct-sug li:hover,.p-contacts #ct-sug li[aria-selected=true]{background:var(--sunk)}
+.p-contacts #ct-sug span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.p-contacts #ct-sug small{font-size:13px;color:var(--ink2);flex:none}
+.p-contacts .ct-sheetb{display:flex;align-items:center;gap:6px;height:40px;padding:0 12px;border:1px solid var(--line2);border-radius:6px;font-size:14px;font-weight:500;flex:none}
+.p-contacts .ct-sheetb b{min-width:18px;height:18px;padding:0 4px;border-radius:4px;background:var(--icon);color:var(--on-icon);font-size:12px;line-height:18px;text-align:center}
+.p-contacts .ct-fs,.p-contacts .ct-bar .ct-sw{display:none}
+.p-contacts .ct-sw{align-items:center;gap:8px;font-size:14px;white-space:nowrap;flex:none}
+.p-contacts .ct-sw i{position:relative;width:32px;height:18px;border-radius:9px;border:1.5px solid var(--ink2);flex:none;transition:background .16s,border-color .16s}
+.p-contacts .ct-sw i::after{content:"";position:absolute;left:2px;top:2px;width:11px;height:11px;border-radius:50%;background:var(--ink2);transition:translate .16s var(--ease),background .16s}
+.p-contacts .ct-sw[aria-checked=true] i{background:var(--icon);border-color:var(--brand)}.p-contacts .ct-sw[aria-checked=true] i::after{translate:14px 0;background:var(--on-icon)}
+.p-contacts .ct-act{order:3;display:flex;align-items:center;gap:6px;overflow-x:auto;padding:6px 16px 8px;scrollbar-width:none}
+.p-contacts .ct-act button{position:relative;display:flex;align-items:center;gap:4px;height:32px;padding:0 10px;flex:none;font-size:13px;font-weight:500;border:1px solid var(--line2);border-radius:4px}
+.p-contacts .ct-act button::after{content:"";position:absolute;inset:-6px 0}
+.p-contacts .ct-act .ct-tog[aria-pressed=true]{background:var(--brand-soft);border-color:var(--brand)}
+.p-contacts .ct-act .ct-chip{background:var(--brand-soft);border-color:transparent;padding-right:6px}.p-contacts .ct-act svg.i{width:14px;height:14px;color:var(--ink2)}
+.p-contacts .ct-sort{position:relative;display:flex;align-items:center;margin-left:auto;flex:none}
+.p-contacts .ct-sort select{appearance:none;height:40px;margin:-4px 0;border:0;background:none;font-size:13px;font-weight:500;padding:0 20px 0 6px;field-sizing:content;cursor:pointer;border-radius:4px}.p-contacts .ct-sort option{background:var(--raise)}.p-contacts .ct-sort select:focus-visible{outline-offset:-3px}
+.p-contacts .ct-sort svg{position:absolute;right:0;pointer-events:none}
+.p-contacts .ct-th{display:none}
+.p-contacts .ct-note{order:5;padding:0 16px 8px;font-size:13px;line-height:18px;color:var(--ink2)}
+.p-contacts .ct-limit{display:flex;gap:8px;color:var(--ink);font-weight:500}.p-contacts .ct-limit svg{color:var(--warn)}
+
+/* rows: phone is two lines, both counts share one right edge */
+.p-contacts .ct-list{order:6;border-top:1px solid var(--line);transition:opacity .15s}.p-contacts .ct-list.old{opacity:.55}
+.p-contacts .ct-item{border-bottom:1px solid var(--line)}
+.p-contacts .ct-row{display:grid;grid-template:"l n j g" 21px "l f p g" 19px/30px minmax(0,1fr) auto 44px;column-gap:11px;align-content:center;align-items:center;height:60px;padding-left:16px;cursor:pointer}
+.p-contacts .ct-row .nui-co{grid-area:l}
+.p-contacts .ct-nm{grid-area:n;font-size:15px;font-weight:600;line-height:21px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.p-contacts .ct-for{grid-area:f;display:flex;align-items:center;gap:6px;font-size:13px;line-height:19px;color:var(--ink2);white-space:nowrap}
+.p-contacts .ct-for span{overflow:hidden;text-overflow:ellipsis}.p-contacts .ct-for small{font:500 13px var(--fc);flex:none}.p-contacts .ct-row .jb-sign{width:14px;height:14px}
+.p-contacts .ct-kind{display:none}
+.p-contacts .ct-j,.p-contacts .ct-p{text-align:right;white-space:nowrap;font-size:13px;line-height:19px;color:var(--ink2)}
+.p-contacts .ct-j{grid-area:j}.p-contacts .ct-p{grid-area:p}.p-contacts .ct-j b{font:600 15px var(--fc);color:var(--ink)}.p-contacts .ct-p b{font-weight:500}
+.p-contacts .ct-j.z b{font-weight:500;color:var(--ink2)}
+.p-contacts .ct-go{grid-area:g;height:60px;display:grid;place-items:center;color:var(--ink2)}.p-contacts .ct-go svg{transition:rotate .18s var(--ease)}.p-contacts .ct-go:focus-visible{outline-offset:-6px;border-radius:10px}
+.p-contacts .open>.ct-row{background:var(--brand-soft)}.p-contacts .open .ct-go{color:var(--ink)}.p-contacts .open .ct-go svg{rotate:180deg}
+.p-contacts .ct-sk{display:grid;grid-template-columns:30px 1fr auto;gap:11px;align-items:center;height:60px;padding:0 60px 0 16px;border-bottom:1px solid var(--line)}
+
+/* open row, in place */
+.p-contacts .ct-panel{padding:0 16px 10px;border-top:1px solid var(--line);background:var(--sunk);animation:ct-in .18s var(--ease)}@keyframes ct-in{from{opacity:0;transform:translateY(-6px)}}
+.p-contacts .ct-wait{display:flex;align-items:center;height:44px}
+.p-contacts .ct-pos{padding:6px 0}.p-contacts .ct-pos+.ct-pos{border-top:1px solid var(--line)}
+.p-contacts .ct-ph{display:flex;align-items:center;gap:8px;min-height:32px;font-size:13px;color:var(--ink2)}.p-contacts .ct-ph h3{font-size:14px;font-weight:600;color:var(--ink)}.p-contacts .ct-ph span{flex:none}
+.p-contacts .ct-job{display:grid;grid-template:"s t t t b" 22px "s c p a b" 20px/16px auto auto minmax(0,1fr) auto;column-gap:8px;align-content:center;align-items:center;min-height:50px;font-size:13px}
+.p-contacts .ct-job>:first-child{grid-area:s;align-self:start;margin-top:3px}
+.p-contacts .ct-job a{grid-area:t;justify-self:start;max-width:100%;font-size:14px;font-weight:600;color:var(--ink);text-decoration:underline;text-decoration-color:var(--line2);text-underline-offset:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:22px;padding:8px 0;margin:-8px 0}
+.p-contacts .ct-job a:hover{text-decoration-color:currentColor}.p-contacts .ct-ph~.ct-job a{font-weight:500}
+.p-contacts .ct-jc{grid-area:c;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.p-contacts .ct-jp{grid-area:p;font:600 14px/20px var(--fc);white-space:nowrap}.p-contacts .ct-jp.ct-nopay{font-weight:500;color:var(--ink2)}.p-contacts .ct-ja{grid-area:a;font:500 13px/20px var(--fc);color:var(--ink2)}
+.p-contacts .ct-add{grid-area:b;display:flex;align-items:center;justify-content:flex-end;gap:5px;font-size:13px;white-space:nowrap}
+.p-contacts button.ct-add{height:44px;padding:0 0 0 12px;color:var(--ink2);font-weight:500}.p-contacts button.ct-add svg{width:15px;height:15px}.p-contacts .ct-add.in{color:var(--ink);font-weight:600}.p-contacts .ct-add.in svg{color:var(--brand);stroke-width:3}
+.p-contacts .ct-con{display:grid;grid-template-columns:16px minmax(0,1fr) auto;column-gap:8px;align-items:center;min-height:46px;padding:5px 0;font-size:13px;line-height:19px}
+.p-contacts .ct-con>svg.i{width:16px;height:16px;color:var(--ink2);align-self:start;margin-top:2px}
+.p-contacts .ct-con b{font-size:14px;font-weight:600;margin-right:7px}.p-contacts .ct-con p{overflow-wrap:anywhere}.p-contacts .ct-con p span,.p-contacts .ct-ad.off,.p-contacts .ct-src{color:var(--ink2)}
+.p-contacts .ct-ad.new{animation:ct-in .2s var(--ease);user-select:all}
+.p-contacts .ct-acts{display:flex}
+.p-contacts .ct-show,.p-contacts .ct-ib{display:flex;align-items:center;justify-content:center;gap:5px;height:44px;min-width:40px;font-size:14px;font-weight:600;color:var(--brand);text-decoration:none;white-space:nowrap}
+.p-contacts .ct-show{padding-left:12px;text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--line2)}.p-contacts .ct-show:disabled{color:var(--ink2);font-weight:500;text-decoration:none;cursor:default}
+.p-contacts .ct-ib svg.i{width:17px;height:17px}.p-contacts .ct-ib span{display:none}.p-contacts .ct-ib:hover,.p-contacts .ct-show:not(:disabled):hover,.p-contacts button.ct-add:hover{color:var(--ink)}
+.p-contacts .ct-con.same{min-height:30px;padding:0}.p-contacts .ct-con.same b{font-weight:500}.p-contacts .ct-con.same>svg.i{align-self:center;margin:0}
+.p-contacts .ct-nc{font-size:13px;color:var(--ink2);padding:2px 0 6px}.p-contacts .ct-up{display:none}
+.p-contacts .ct-stop{display:flex;align-items:center;gap:8px;min-height:44px;font-size:13px;font-weight:500}.p-contacts .ct-stop svg{color:var(--bad)}
+.p-contacts .ct-more{display:flex;align-items:center;gap:4px;height:44px;font-size:14px;font-weight:600;color:var(--brand);border-top:1px solid var(--line);width:100%;text-decoration:none}.p-contacts .ct-more svg.i{width:16px;height:16px}.p-contacts .ct-more:hover{color:var(--ink)}
+
+/* below the list */
+.p-contacts .ct-after{order:7;display:grid;justify-items:start;gap:10px;padding:14px 16px 0;font-size:13px;color:var(--ink2)}.p-contacts .ct-after a{color:var(--ink2);display:inline-block;padding:8px 0}.p-contacts .ct-after a:hover{color:var(--ink)}
+.p-contacts .ct-none{order:6;padding:28px 16px;max-width:460px;width:100%}.p-contacts .ct-none h2{font-size:17px;margin-bottom:12px}
+.p-contacts .ct-none ul{border-top:1px solid var(--line)}.p-contacts .ct-none ul:empty{display:none}
+.p-contacts .ct-none li button{width:100%;min-height:44px;text-align:left;border-bottom:1px solid var(--line);font-size:14px;font-weight:500;color:var(--brand)}.p-contacts .ct-none li button:hover{color:var(--ink)}
+
+/* filter sheet (phone) and shared option rows */
+.ct-sheet{position:fixed;inset:auto 0 0;height:min(560px,82dvh);display:grid;grid-template-rows:auto minmax(0,1fr) auto;background:var(--raise);border-radius:12px 12px 0 0;animation:ct-up .22s var(--ease);outline:0}@keyframes ct-up{from{transform:translateY(100%)}}
+.ct-sheet header{display:flex;align-items:center;height:52px;padding:0 4px 0 16px;border-bottom:1px solid var(--line)}.ct-sheet h2{font-size:16px;margin-right:auto}
+.ct-sheet header button{height:44px;padding:0 12px;font-size:14px;font-weight:500;color:var(--ink2)}.ct-sheet header .ct-x{width:44px;padding:0;display:grid;place-items:center;color:var(--ink)}
+.ct-two{display:grid;grid-template:minmax(0,1fr)/124px minmax(0,1fr)}.ct-names{background:var(--sunk);overflow:auto}
+.ct-names button{display:block;width:100%;min-height:52px;padding:6px 8px 6px 16px;text-align:left;font-size:14px;color:var(--ink2)}.ct-names button[aria-selected=true]{background:var(--raise);color:var(--ink);font-weight:600}
+.ct-names small{display:block;font-size:12px;font-weight:500;color:var(--brand);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ct-names :focus-visible{outline-offset:-3px}
+.ct-pane{overflow:auto;overscroll-behavior:contain}
+.ct-find{position:sticky;top:0;z-index:1;display:flex;align-items:center;background:var(--raise);border-bottom:1px solid var(--line);color:var(--ink2)}
+.ct-find svg.i{position:absolute;left:12px;pointer-events:none}.ct-find input{width:100%;height:44px;border:0;padding:0 12px 0 38px;background:none;color:var(--ink);outline-offset:-3px}
+.ct-opt{display:flex;align-items:center;gap:10px;min-height:44px;padding:4px 16px 4px 12px;font-size:14px;cursor:pointer}
+.ct-opt input{width:18px;height:18px;margin:0;accent-color:var(--icon);flex:none}.ct-opt>span{flex:1;line-height:18px}.ct-opt b{font:500 13px var(--fc);color:var(--ink2)}.ct-opt small{font-size:12px;color:var(--ink2)}.ct-opt.zero{color:var(--ink2)}
+.ct-nof{padding:12px;font-size:13px;color:var(--ink2)}
+.ct-sheet footer{padding:8px 16px calc(8px + env(safe-area-inset-bottom));border-top:1px solid var(--line)}.ct-sheet footer .ct-main{width:100%;height:44px}
+@media(max-width:375px){.p-contacts .ct-sheetb span{display:none}}
+
+/* tablet: counts side by side, job facts on one line */
+@media(min-width:640px) and (max-width:859.98px){
+.p-contacts .ct-row{grid-template:"l n f j p g" 48px/30px minmax(0,1.3fr) minmax(0,1fr) 84px 88px 44px;height:48px}.p-contacts .ct-go,.p-contacts .ct-sk{height:48px}
+.p-contacts .ct-panel{padding-left:57px}
+.p-contacts .ct-job{grid-template:"s t c p a b" 44px/16px minmax(0,1fr) 120px 110px 32px 72px;min-height:44px}.p-contacts .ct-job>:first-child{align-self:center;margin:0}.p-contacts .ct-jp,.p-contacts .ct-ja{text-align:right}
+.p-contacts .ct-who{padding-left:24px}.ct-sheet{width:min(600px,100%);margin:auto}}
+
+/* desktop: a table that uses the width */
+@media(min-width:860px){
+.p-contacts{--ct-c:30px minmax(0,1.5fr) minmax(0,1.4fr) minmax(0,1fr) 92px 84px 40px}
+.p-contacts .ct{padding:0 24px}
+.p-contacts .ct-top{order:0;flex-wrap:nowrap;padding:8px 0 0;gap:12px}.p-contacts h1{order:0;font-size:20px;line-height:26px;font-weight:700;margin:0;min-width:150px}
+.p-contacts .ct-reg{flex-basis:auto;margin:0}.p-contacts .ct-reg button{height:34px}
+.p-contacts .ct-left{margin-left:auto;font-size:14px}
+.p-contacts .ct-bar{padding:8px 0;gap:6px}.p-contacts .ct-q{flex:1 1 220px;max-width:320px}.p-contacts .ct-q input{height:34px;font-size:14px}.p-contacts .ct-q>button{height:34px}.p-contacts #ct-sug{top:38px;right:auto;width:380px}.p-contacts #ct-sug li{min-height:34px}
+.p-contacts .ct-fs{display:flex;gap:4px}.p-contacts .ct-sheetb,.p-contacts .ct-act{display:none}.p-contacts .ct-bar .ct-sw{display:flex;margin-left:auto;height:34px}
+.p-contacts .ct-fslot{display:flex;border-radius:6px;flex:none}.p-contacts .ct-fslot.on{background:var(--brand-soft)}
+.p-contacts .ct-fb{display:flex;align-items:center;gap:3px;height:34px;padding:0 6px 0 10px;border-radius:6px;font-size:14px;white-space:nowrap}.p-contacts .ct-fb svg.i{width:15px;height:15px;color:var(--ink2)}.p-contacts .ct-fb:hover,.p-contacts .ct-fb[aria-expanded=true]{background:var(--sunk)}
+.p-contacts .on .ct-fb{font-weight:600;padding-right:2px;background:none}.p-contacts .on .ct-fb span{max-width:150px;overflow:hidden;text-overflow:ellipsis}.p-contacts .ct-fx{width:28px;height:34px;display:grid;place-items:center}.p-contacts .ct-fx svg.i{width:14px;height:14px}
+.ct-pop{width:280px}.ct-pop .ct-find input{height:38px;font-size:14px}.ct-pop .ct-opts{padding:4px 0}.ct-pop .ct-opt{min-height:34px}.ct-pop .ct-opt:hover{background:var(--sunk)}.ct-pop .ct-opt input{width:16px;height:16px}
+.p-contacts .ct-note{padding:8px 0;border-bottom:1px solid var(--line)}
+.p-contacts .ct-th,.p-contacts .ct-row{display:grid;grid-template:none;grid-template-columns:var(--ct-c);column-gap:14px;padding:0 0 0 4px}
+.p-contacts .ct-th{order:4;position:sticky;top:calc(var(--nui-top) + 50px);z-index:9;height:30px;align-items:center;background:var(--bg);border-bottom:1px solid var(--line2);font:500 13px var(--fc);color:var(--ink2)}
+.p-contacts .ct-th button{height:30px;text-align:left;display:flex;align-items:center;gap:2px;white-space:nowrap}.p-contacts .ct-th button:hover,.p-contacts .ct-th button[aria-pressed=true]{color:var(--ink)}.p-contacts .ct-th svg.i{width:14px;height:14px}.p-contacts .ct-th .ct-n{justify-content:flex-end}
+.p-contacts .ct-list{border:0}.p-contacts .ct-row{height:44px}.p-contacts .ct-row>*{grid-area:auto}.p-contacts .ct-row:hover{background:var(--sunk)}.p-contacts .open>.ct-row{background:var(--brand-soft)}
+.p-contacts .ct-for{font-size:14px;gap:7px;color:var(--ink)}.p-contacts .ct-for small{color:var(--ink2)}.p-contacts .ct-row .jb-sign{width:16px;height:16px}
+.p-contacts .ct-kind{display:block;font-size:14px;color:var(--ink2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.p-contacts .ct-row .ct-w{display:none}.p-contacts .ct-p b{font:600 15px var(--fc);color:var(--ink)}
+.p-contacts .ct-go{height:44px}.p-contacts .ct-row:hover .ct-go{color:var(--ink)}
+.p-contacts .ct-sk{height:44px;padding:0 60px 0 4px;gap:14px}
+/* the open row keeps the company name's left edge; jobs on the left, who hires on the right */
+.p-contacts .ct-panel{padding:0 14px 6px 48px}
+.p-contacts .ct-pos{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);column-gap:40px;padding:2px 0}
+.p-contacts .ct-ph{min-height:40px}
+.p-contacts .ct-job{grid-template:"s t c p a b" 40px/16px minmax(0,1fr) 110px 104px 32px 70px;column-gap:10px;min-height:40px}.p-contacts .ct-job>:first-child{align-self:center;margin:0}
+.p-contacts .ct-jp,.p-contacts .ct-ja{text-align:right}
+.p-contacts button.ct-add{height:32px;padding:0 8px;border-radius:6px;justify-self:start;margin-left:4px}.p-contacts button.ct-add:hover{background:var(--brand-soft)}
+.p-contacts .ct-ib,.p-contacts .ct-show{height:32px;padding:0 6px;font-size:13px}.p-contacts .ct-ib span{display:inline}.p-contacts .ct-ib svg.i{width:15px;height:15px}
+.p-contacts .ct-nc{align-self:center;padding:0}.p-contacts .ct-up{display:block}.p-contacts .ct-con.same{min-height:40px}.p-contacts .ct-more{height:38px;font-size:13px}
+.p-contacts .ct-none{padding:28px 0}.p-contacts .ct-after{padding:14px 0 0}}
+@media(min-width:860px) and (max-width:1139.98px){.p-contacts{--ct-c:30px minmax(0,1.3fr) minmax(0,1fr) 76px 74px 36px}.p-contacts .ct-row .ct-kind,.p-contacts .ct-th>:nth-child(4){display:none}
+.p-contacts .ct-q{flex:1 1 120px}.p-contacts .ct-fs{gap:0}.p-contacts .on .ct-fb span{max-width:90px}
+.p-contacts .ct-pos{column-gap:24px;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr)}.p-contacts .ct-job{grid-template-columns:16px minmax(0,1fr) 84px 92px 26px 66px;column-gap:8px}.p-contacts .ct-ib span{display:none}}

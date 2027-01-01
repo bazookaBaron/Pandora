@@ -7,7 +7,7 @@
  * Real routers (jobs, cart, market, contacts, onboarding, Auto Apply) over made-up rows in memory.
  * Sign in with any e-mail and password (it is not checked), or use shot.py --in.
  * States for screenshots, kept until changed: /api/__dev?welcome=1 (a new account that has not answered the first questions), ?cart_ready=0 (Auto Apply not ready), ?balance=0, ?consent=0, ?cart=0 and ?leads=0 and
- * ?market=0 and ?jobs=0 (switched off), ?slow=1500 (ms), ?fail=jobs|cart|market|leads (500), ?reset=1.
+ * ?market=0 and ?jobs=0 (switched off), ?slow=1500 (ms), ?fail=jobs|cart|market|leads (500), ?leads_used=9 (addresses opened today), ?reset=1.
  */
 import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, rmSync } from "node:fs";
@@ -49,7 +49,7 @@ const { createMarketRouter } = await import("../../routes/market.js");
 const { createMarketService } = await import("../../lib/market.js");
 const { marketFixtureTables, memoryDb } = await import("../../lib/marketFixtures.js");
 const { createLeadsRouter } = await import("../../routes/leads.js");
-const { FIELDS, createLeadsService } = await import("../../lib/leads.js");
+const { createLeadsService } = await import("../../lib/leads.js");
 const { createOnboardingRouter } = await import("../../routes/onboarding.js");
 const { createAutoApplyRouter } = await import("../../routes/autoapply.js");
 
@@ -73,36 +73,9 @@ function fill() {
   db.rpc = async (name, a) => ({ data: RPC[name] ? RPC[name](a) : null, error: RPC[name] ? null : { code: "PGRST202", message: `no ${name}` } });
 }
 
-// contacts: made-up people
-const CO = ["Northfield Foods", "Harbour Bank", "Pinecone Labs", "Alder Tools", "Meridian Infra", "Brightline", "Greenfield School", "Sahyadri Care", "Cedar Insurance", "Quantum Retail"];
-const KIND = ["recruiter", "hr", "shared", "hr_head", "campus", "recruiter"];
-const FIRST = ["Asha", "Daniel", "Priya", "Marta", "Rohan", "Elena", "Sam", "Nikhil", "Julia", "Omar"];
-const ids = Object.keys(FIELDS);
-const LEADS = Array.from({ length: 240 }, (_, i) => {
-  const type = KIND[i % KIND.length]; const company = CO[(i * 7) % CO.length]; const slug = company.toLowerCase().replace(/ /g, "-");
-  const country = ["IN", "US", "EU", "IN"][i % 4]; const name = type === "shared" ? null : `${FIRST[i % 10]} ${"RSKMTB"[i % 6]}.`;
-  return {
-    id: i + 1, type, shared: type === "shared", name, title: type === "shared" ? null : { recruiter: "Recruiter", hr: "HR Manager", hr_head: "Head of HR", campus: "Campus Hiring Lead" }[type], company: { slug, name: company, logo: null },
-    fields: [ids[i % ids.length], ids[(i * 5 + 2) % ids.length]], country, country_basis: "contact", open_jobs: (i * 13) % 60, has_email: i % 9 !== 0, email_hint: i % 9 ? (type === "shared" ? `c•••••@${slug}.example` : `${FIRST[i % 10][0].toLowerCase()}•••@${slug}.example`) : null,
-    has_linkedin: i % 3 === 0, source: "lca", seen_at: ago(i % 60).slice(0, 10), matched: null, revealed: i === 2,
-    pay: i % 2 ? { field: ids[i % ids.length], country, currency: { IN: "INR", US: "USD", EU: "EUR" }[country], level: null, low: 1_200_000 / (country === "IN" ? 1 : 15), median: 1_800_000 / (country === "IN" ? 1 : 15), high: 2_600_000 / (country === "IN" ? 1 : 15), samples: 12 + i, source: "6figr", as_of: "2026-12-01" } : null,
-  };
-});
-const shown = new Set([3]);
-const leadRows = (a) => LEADS.filter((r) => (!a.p_families || a.p_families.some((f) => r.fields.includes(f))) && (!a.p_company || r.company.name.toLowerCase().includes(a.p_company.toLowerCase())) && (!a.p_country || r.country === a.p_country)
-  && (!a.p_type || r.type === a.p_type) && (a.p_open === null || a.p_open === undefined || r.open_jobs > 0 === a.p_open) && (!a.p_role || (a.p_role_families || []).some((f) => r.fields.includes(f))));
-const tally = (rows, of) => { const m = new Map(); for (const r of rows) for (const k of [of(r)].flat()) m.set(k, (m.get(k) || 0) + 1); return [...m].map(([k, n]) => ({ k, n })).sort((x, y) => y.n - x.n); };
+const { leadRpc } = await import("./leads.mjs");
 const RPC = {
-  lead_list: (a) => { const rows = leadRows(a); return { total: rows.length, rows: rows.slice(a.p_offset, a.p_offset + a.p_limit).map((r) => ({ ...r, revealed: shown.has(r.id) })) }; },
-  lead_facets: (a) => { const rows = leadRows(a); return { total: rows.length, field: tally(rows, (r) => r.fields), type: tally(rows, (r) => r.type), country: tally(rows, (r) => r.country), open_jobs: rows.filter((r) => r.open_jobs).length, company: tally(rows, (r) => r.company.slug).map((x) => ({ ...x, name: LEADS.find((r) => r.company.slug === x.k).company.name })) }; },
-  lead_reveals_today: () => shown.size,
-  lead_reveal: ({ p_contact, p_limit }) => {
-    const r = LEADS.find((x) => x.id === Number(p_contact));
-    if (!r?.has_email) return { status: "not_found", used: shown.size };
-    if (!shown.has(r.id) && shown.size >= p_limit) return { status: "limit", used: shown.size };
-    shown.add(r.id);
-    return { status: "ok", used: shown.size, contact: { id: r.id, name: r.name, title: r.title, email: `${r.shared ? "careers" : FIRST[(r.id - 1) % 10].toLowerCase()}@${r.company.slug}.example`, linkedin_url: null, source: "lca", source_url: null, seen_at: r.seen_at } };
-  },
+  ...leadRpc(() => Number(state.leads_used) || 0),
   // the steps of sql/84 in short; the real function is tested in test/apply-cart.pg.mjs
   aa_wallet_start_batch_cart: (a) => {
     const wallet = db.rows("aa_wallets").find((w) => w.user_id === a.p_user);
