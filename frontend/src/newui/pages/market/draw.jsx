@@ -93,6 +93,8 @@ export function plan(fields, w, h) {
             tiles.push(...squarify(g.items, b.x, b.y + top, Math.max(4, b.w - GAP), Math.max(4, b.h - top - GAP)))
         }
         const bad = tiles.filter((t) => t.k !== 'rest' && !fit(short(t.k), t.w - 2, t.h - 2)).sort((a, b) => a.v - b.v)[0]
+        const rest = tiles.find((t) => t.k === 'rest')
+        if (!bad && rest && (rest.w < 62 || rest.h < 44) && live.length > 1) { fold.push(live.reduce((a, b) => (b.v < a.v ? b : a))); continue }
         if (!bad) return { tiles, heads, fold: fold.sort((a, b) => b.v - a.v) }
         fold.push(all.find((i) => i.k === bad.k))
         const least = Math.min(...fold.map((i) => i.v))
@@ -110,7 +112,9 @@ export function Mark({ k, label, children }) {
 }
 export const Svg = ({ w, h, label, className = '', children }) => <svg className={`nm-s ${className}`} width={w} height={h} viewBox={`0 0 ${w} ${h}`} role="group" aria-label={label}>{children}</svg>
 /** Round steps for an axis, at most four. */
-export const nice = (m) => { const p = 10 ** Math.floor(Math.log10(m)); return [1, 2, 2.5, 5, 10].map((x) => x * p).find((x) => m / x <= 4.2) }
+export const nice = (m) => { const p = 10 ** Math.floor(Math.log10(m / 4.2)); return [1, 2, 2.5, 5, 10].map((x) => x * p).find((x) => m / x <= 4.2) }
+/** The same for percentages: never a half percent between two labels. Takes and gives shares. */
+export const nicePct = (m) => { const s = nice(m * 100); return (s < 1 ? 1 : s === 2.5 ? 5 : s) / 100 }
 
 /** [ref, width, height] of an element; drawn again when its size or the font changes. */
 export function useBox() {

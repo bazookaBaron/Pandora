@@ -53,7 +53,7 @@ export const Search = forwardRef(function Search({ v, country, value, second, ex
     return (
         <div className="nm-q" ref={box}>
             <Icon name="search" />
-            <input ref={input} type="text" role="combobox" autoComplete="off" spellCheck="false" aria-expanded={open} aria-controls="nm-ol" aria-activedescendant={act >= 0 && open ? `nm-o${act}` : undefined} aria-label="Find a profession or role" placeholder="Profession or role" maxLength={60}
+            <input ref={input} type="text" role="combobox" autoComplete="off" spellCheck="false" aria-expanded={open} aria-controls="nm-ol" aria-activedescendant={act >= 0 && open ? `nm-o${act}` : undefined} aria-label="Find a profession or role" placeholder="Find a role" maxLength={60}
                 value={open ? text : value} onFocus={() => { if (!open) setText('') }} onClick={() => { if (!open) setText('') }} onChange={(e) => { setText(e.target.value); setAct(-1) }} onKeyDown={key} />
             {(value || text) && <button type="button" className="nm-cl" aria-label={text ? 'Clear the words' : 'Clear, show all professions'} onClick={() => { if (text) { setText(''); input.current.focus() } else { close(); onClear() } }}><Icon name="x" /></button>}
             {open && v && (

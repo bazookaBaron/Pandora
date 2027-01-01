@@ -88,7 +88,7 @@ export function facts(key, m) {
         const p = s.p[i]
         const first = s.p.find((x) => x.run === p.run)
         const wide = v.past.length > 0
-        return { t: `${s.l}, week of ${day(d)}`, b: wide ? nf(p.o) : signedPct(p.v) || '0%', u: wide ? 'open in the wider count' : `since the week of ${day(first.d)}`, l: !wide ? 'Only companies counted in both weeks are compared.' : p === first ? 'First week of this run.' : `${signedPct(Math.abs(p.v)).slice(1) || '0%'} ${p.v < 0 ? 'below' : 'above'} the week of ${day(first.d)}.`, m: wide ? <Strip of={s.p.map((x) => x.o || 0)} on={i}>{s.p.length} weeks, bars start at zero</Strip> : null }
+        return { t: `${s.l}, week of ${day(d)}`, b: wide ? nf(p.o) : signedPct(p.v) || '0%', u: wide ? 'open in the weekly count' : `since the week of ${day(first.d)}`, l: !wide ? 'Only companies counted in both weeks are compared.' : p === first ? 'First week of this run.' : `${signedPct(Math.abs(p.v)).slice(1) || '0%'} ${p.v < 0 ? 'below' : 'above'} the week of ${day(first.d)}.`, m: wide ? <Strip of={s.p.map((x) => x.o || 0)} on={i}>{s.p.length} weeks, bars start at zero</Strip> : null }
     }
     return null
 }

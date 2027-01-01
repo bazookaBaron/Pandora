@@ -68,7 +68,7 @@ export function entity(row) {
         o: row.open, n: row.new7 ?? null, c: row.companies ?? null, top5: s.top5_share ?? null, pay: s.pay?.p50 && s.pay.p25 && s.pay.p75 ? s.pay : null,
         payN: s.pay?.n ?? null, companies: s.companies || [], cities: s.cities || [], ai: s.ai?.n >= MIN_SAMPLE ? s.ai : null,
         exp: s.exp?.bands?.length ? { n: s.exp.n, bands: YEARS.map(([k]) => s.exp.bands.find((b) => b.k === k)?.n || 0) } : null,
-        skills: s.skills?.top?.length && s.skills.n >= MIN_SAMPLE ? s.skills : null,
+        skills: s.skills?.top?.length && s.skills.n >= MIN_SAMPLE ? s.skills : null, groups: s.groups?.length ? s.groups : null,
     }
 }
 /** field -> its roles added up, per week; null in a week without any of them */
@@ -94,6 +94,12 @@ export function view(d) {
         country: d.country, run: d.run, sample: !!d.sample, week: own ? null : last?.week, all: own ? entity(d.all) : entity({ open: last?.open || 0, new7: last?.new }), when: own ? newWhen(d.run?.days) : 'that week',
         fields, roles, past: d.past || [], open, sums: fieldWeeks(d.pastRoles || []), weeks: history(d.past, d.weekly),
     }
+}
+/** "45% tech, 35% corporate, 5% product and design": shares of all open jobs, or null for rows counted before these groups existed. */
+export function makeUp(e) {
+    const of = (k) => e.groups?.find((g) => g.k === k)?.n || 0
+    const list = [['tech', 'tech'], ['corporate', 'corporate'], ['product_design', 'product and design']].filter(([k]) => of(k) >= e.o * 0.005)
+    return list.length ? list.map(([k, l]) => `${pct(of(k), e.o)} ${l}`).join(', ') : null
 }
 /** A short line while a good part of the jobs has no profession yet; null once nearly all have one. */
 export function coverage(v) {

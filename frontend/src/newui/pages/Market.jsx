@@ -9,7 +9,7 @@ import { lastView, rememberView, useMarketOverview, useMarketRole } from '../../
 import { Page, Sk, State, groupOf, toast } from '../kit'
 import { Cur, useBox } from './market/draw.jsx'
 import { FIGURES, versus, whose } from './market/figures.jsx'
-import { GROUP, PLACE, TAB, are, coverage, day, entity, history, hue, listed, low, many, nf, nth, pct, short, startCountry, view } from './market/model.js'
+import { GROUP, PLACE, TAB, are, coverage, day, entity, history, hue, listed, low, makeUp, many, nf, nth, pct, short, startCountry, view } from './market/model.js'
 import Picture from './market/Picture.jsx'
 import { Search } from './market/Search.jsx'
 import Slice, { jobsLink } from './market/Slice.jsx'
@@ -17,6 +17,9 @@ import './Market.css'
 
 const zone = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone } catch { return '' } }
 const wideNow = () => window.matchMedia('(min-width: 860px)').matches
+
+// The app builds the page anew for every address (its error boundary is keyed by it), so what must be open there is handed over here.
+let hand = null
 
 export default function Market() {
     if (!MARKET_ENABLED) return <Off />
@@ -54,10 +57,11 @@ function Body() {
 
     const root = useRef(null)
     const search = useRef(null)
-    const [picking, setPicking] = useState(false)
     const where = `${key || ''}|${vs || ''}|${c}`
-    const [cur, setCur] = useState(null) // { k, at }: gone as soon as the address shows something else
+    const [picking, setPicking] = useState(hand?.pick === key && !!key)
+    const [cur, setCur] = useState(hand) // { k, at }: gone as soon as the address shows something else
     const open = cur?.at === where ? cur.k : ''
+    useEffect(() => { hand = null }, [])
     /** Go to another state; what is not named stays. */
     const go = (to) => {
         const s = { key, vs: 'key' in to ? null : vs, c, ...to }
@@ -80,7 +84,7 @@ function Body() {
         v, f, e, c, go, r: roleKey ? { k: roleKey, l: label || '', f, o: e?.o ?? inList?.o ?? 0 } : null, fe: roleKey ? field.e : f ? mine.e : null,
         seen: (x) => !key || !!mine.data?.countries?.includes(x), weekly: key ? history(mine.data?.past, mine.data?.weekly) : null,
     } : null
-    const shown = vs ? `${short(f)} and ${low(short(vs))}` : label || ''
+    const shown = vs ? `${short(f)} against ${low(short(vs))}` : label || ''
 
     const pick = (o) => {
         if (picking) return go({ vs: o.f })
@@ -95,7 +99,8 @@ function Body() {
         if (open === k) return setCur(null)
         if (key === k && !vs) return go({ key: null })
         go({ key: k })
-        setCur({ k, at: `${k}||${c}` })
+        hand = { k, at: `${k}||${c}` }
+        setCur(hand)
     }
     const onRoot = (ev) => {
         const g = ev.target.closest('g[data-k]')
@@ -128,7 +133,7 @@ function Body() {
                                 </section>
                                 {missing ? <Missing m={m} data={mine.data} label={label} /> : vs ? <Two m={m} vs={vs} other={other} /> : key && mine.error ? <State error={mine.error} onRetry={mine.refetch} /> : !e ? <StoryLoading /> : <Story m={m} />}
                                 <Note v={v} />
-                                {open && <Slice k={open} m={m} root={root} onClose={() => setCur(null)} onCompare={(id) => { if (key !== `field:${id}` || vs) go({ key: `field:${id}` }); else setCur(null); setPicking(true); window.scrollTo({ top: 0 }) }} onOpen={(k) => go({ key: k })} />}
+                                {open && <Slice k={open} m={m} root={root} onClose={() => setCur(null)} onCompare={(id) => { if (key !== `field:${id}` || vs) { go({ key: `field:${id}` }); hand = { pick: `field:${id}` } } else setCur(null); setPicking(true); window.scrollTo({ top: 0 }) }} onOpen={(k) => go({ key: k })} />}
                             </Cur.Provider>
                         )}
             </div>
@@ -154,7 +159,9 @@ function Lead({ m, vs, missing, loading }) {
     for (const x of v.fields) sums[groupOf(x.k)] = (sums[groupOf(x.k)] || 0) + x.o
     const total = v.fields.reduce((a, x) => a + x.o, 0)
     const top = Object.entries(sums).sort((a, b) => b[1] - a[1])[0]
-    return <><h1>{big(v.all.o)}jobs open in {PLACE[c]}{v.week ? `, week of ${day(v.week, true)}` : ''}.{top ? ` ${GROUP[top[0]]} jobs are ${pct(top[1], total)}${total < v.all.o * 0.9 ? ' of those sorted by profession' : ''}` : ''}</h1><p className="num">{fresh}</p></>
+    const parts = makeUp(v.all)
+    const note = parts ? ` ${parts}.` : top ? ` ${GROUP[top[0]]} jobs are ${pct(top[1], total)} of ${total < v.all.o * 0.9 ? 'those sorted by profession' : 'them'}.` : ''
+    return <><h1>{big(v.all.o)}jobs open in {PLACE[c]}{v.week ? `, week of ${day(v.week, true)}` : ''}.{note}</h1><p className="num">{fresh}</p></>
 }
 function Key({ v }) {
     const strip = v.fields.some((f) => f.n !== null)
@@ -163,7 +170,7 @@ function Key({ v }) {
 }
 function Missing({ m, data, label }) {
     const list = (data.countries || []).filter((c) => c !== m.c)
-    return <State title={`No ${label || 'such'} jobs in ${PLACE[m.c]} now`}>{list.length > 0 && <div>{list.map((c) => <button key={c} type="button" className="nui-btn is-line nm-go" onClick={() => m.go({ c })}>See {PLACE[c]}</button>)}</div>}</State>
+    return <State title={list.length ? `There are ${label || 'such'} jobs in ${listed(list.map((c) => PLACE[c]))}` : 'None in the other countries either'}>{list.length > 0 && <div>{list.map((c) => <button key={c} type="button" className="nui-btn is-line nm-go" onClick={() => m.go({ c })}>See {PLACE[c]}</button>)}</div>}</State>
 }
 function Note({ v }) {
     return <p className="nm-note">{v.week ? `Counted in the week of ${day(v.week, true)}.` : `Counted on ${day(v.run.day, true)} ${v.run.day.slice(0, 4)} from the job boards of ${nf(v.run.boards)} companies.`} Large employers that post their jobs online are over-represented, so small clinics, shops and schools are mostly missing.{v.country === 'EU' ? ' Europe includes the UK.' : ''}</p>

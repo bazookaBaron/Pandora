@@ -2,7 +2,7 @@
 // Each takes the width and m = { v, f, r, e, fe, c, go } (see Market.jsx) and gives { h, s, b, t, x } or null when there is nothing to show.
 import { MIN_SAMPLE } from '../../../../lib/marketMath.js'
 import { groupOf } from '../../nav.js'
-import { Mark, Svg, cut, nice, tw, wrap } from './draw.jsx'
+import { Mark, Svg, cut, nice, nicePct, tw, wrap } from './draw.jsx'
 import { BOX, GEO, cities } from './geo.js'
 import { PLACE, YEARS, change, day, history, hue, isOffice, listed, low, many, money, nf, pct, roleHistory, short, signedPct } from './model.js'
 
@@ -39,18 +39,20 @@ function rolesFigure(w, m) {
     const H = w < NARROW ? 300 : 360
     const [L, B, Tp, Rt] = [fresh ? 34 : 42, 34, 22, 14]
     const ys = some.map(val)
-    const top = Math.max(fresh ? 0.1 : 0.04, ...ys) * 1.12
-    const bottom = fresh ? 0 : Math.min(-0.04, ...ys) * 1.12
+    let top = Math.max(fresh ? 0.1 : 0, ...ys) * 1.12
+    const bottom = fresh ? 0 : Math.min(0, ...ys) * 1.15
+    top = Math.max(top, bottom + 0.04)
     const x0 = Math.log(Math.min(...some.map((r) => r.o)) * 0.82)
     const x1 = Math.log(Math.max(...some.map((r) => r.o)) * 1.25)
     const X = (n) => L + ((Math.log(n) - x0) / (x1 - x0)) * (w - L - Rt)
     const Y = (n) => H - B - ((n - bottom) / (top - bottom)) * (H - B - Tp)
     const most = some.reduce((a, r) => (r.o > a.o ? r : a))
     const hi = (r) => (me ? r === me : r === fast || r === most)
-    const step = nice((top - bottom) * 100) / 100
+    const step = nicePct(top - bottom)
     const rows = []
     for (let i = Math.ceil(bottom / step - 1e-9); i * step <= top; i++) rows.push(i * step)
-    const cols = [10, 20, 50, 100, 200, 500, 1e3, 2e3, 5e3, 1e4, 2e4, 5e4].filter((n) => Math.log(n) > x0 && Math.log(n) < x1)
+    const ticks = (by) => [10, 100, 1e3, 1e4, 1e5].flatMap((n) => by.map((k) => k * n)).filter((n) => Math.log(n) > x0 && Math.log(n) < x1)
+    const cols = ticks([1, 2, 5]).length > 1 ? ticks([1, 2, 5]) : ticks([1, 1.2, 1.5, 2, 3, 4, 5, 6, 8])
     const pts = some.map((r) => ({ r, x: X(r.o), y: Y(val(r)) }))
     const taken = pts.map((p) => [p.x - 8, p.y - 8, p.x + 8, p.y + 8])
     const say = (n) => (fresh ? pct(n) : signedPct(n))
@@ -268,7 +270,10 @@ function citiesFigure(w, m) {
         if (p.r > half + 3 && p.r > 19 && !pts.some((q) => q !== p && q.r <= p.r && Math.hypot(q.x - p.x, q.y - p.y) < q.r + half)) return { p, name, part, inside: true }
         const len = tw(`${name} ${part}`, 13, 600) + 6
         const d = p.r * 0.7
-        for (const [lx, ly, an] of [[p.x + p.r + 5, p.y + 4, 's'], [p.x - p.r - 5, p.y + 4, 'e'], [p.x, p.y - p.r - 6, 'm'], [p.x, p.y + p.r + 14, 'm'], [p.x + d + 4, p.y - d - 3, 's'], [p.x + d + 4, p.y + d + 11, 's'], [p.x - d - 4, p.y - d - 3, 'e'], [p.x - d - 4, p.y + d + 11, 'e']]) {
+        const spots = [[p.x + p.r + 5, p.y + 4, 's'], [p.x - p.r - 5, p.y + 4, 'e'], [p.x, p.y - p.r - 6, 'm'], [p.x, p.y + p.r + 14, 'm'], [p.x + d + 4, p.y - d - 3, 's'], [p.x + d + 4, p.y + d + 11, 's'], [p.x - d - 4, p.y - d - 3, 'e'], [p.x - d - 4, p.y + d + 11, 'e']]
+        // the two cities of the headline may have their name a little further away
+        if (j < 2) { const end = Math.min(w, p.x + len / 2); spots.push([end, p.y - p.r - 20, 'e'], [end, p.y + p.r + 28, 'e']) }
+        for (const [lx, ly, an] of spots) {
             const l = an === 's' ? lx : an === 'e' ? lx - len : lx - len / 2
             const b = [l, ly - 11, l + len, ly + 3]
             if (b[0] < 0 || b[2] > w || b[1] < 0 || b[3] > H || [...box.filter((_, i) => i !== j), ...taken].some((q) => clash(b, q))) continue
@@ -369,7 +374,7 @@ function askFigure(w, m) {
         )
     }
     return {
-        h: heads.length ? heads.join('. ') : 'Too few jobs spell out what they want', s: m.f && heads.length ? 'The thin dark mark is the figure for all professions.' : '', t: t.rows.length ? t : null,
+        h: heads.length ? heads.join('. ') : 'Too few jobs spell out what they want', s: m.f && heads.length ? 'The thin line is the figure for all professions.' : '', t: t.rows.length ? t : null,
         b: <div className="nm-two" style={two ? { gridTemplateColumns: `${fx(cw)}px ${fx(sw)}px` } : undefined}>{years}{skills}</div>,
     }
 }
@@ -394,7 +399,7 @@ function weeksFigure(w, m) {
     const at = (d) => Date.parse(`${d}T00:00:00Z`)
     const [d0, d1] = [at(dates[0]), at(dates.at(-1))]
     const vals = list.flatMap((s) => s.p.map((p) => p.v)).filter((x) => x !== null)
-    const step = Math.max(0.02, nice(Math.max(...vals.map(Math.abs), 0.01) * 100) / 100)
+    const step = Math.max(0.02, nicePct(Math.max(...vals.map(Math.abs), 0.01)))
     const hi = Math.max(step * 0.5, Math.max(...vals) * 1.15)
     const lo = Math.min(-step * 0.5, Math.min(...vals) * 1.15)
     const H = 236
@@ -419,7 +424,7 @@ function weeksFigure(w, m) {
     const runs = first.p.at(-1).run
     return {
         h: Math.abs(c.v) < 0.01 ? `${first.k === '*' ? 'Open jobs' : `${first.l} jobs`}: almost no change since ${day(c.from, true)}` : `${first.k === '*' ? 'Open jobs' : `${first.l} jobs`} ${c.v < 0 ? 'fell' : 'rose'} ${signedPct(Math.abs(c.v)).slice(1)} from ${day(c.from, true)} to ${day(c.to, true)}`,
-        s: `${main ? '' : `No weekly count for ${whose(m)}, so this is ${first.k === '*' ? 'all jobs' : low(first.l)}. `}Change since the first week of each run.${runs ? ' The line breaks where a week was not counted.' : ''}${m.v.past.length ? ' It comes from a separate, wider count, so do not set it against today’s totals.' : ''}`,
+        s: `${main ? '' : `No weekly count for ${whose(m)}, so this is ${first.k === '*' ? 'all jobs' : low(first.l)}. `}Change since the first week${runs ? ' of each run. The line breaks where a week was not counted.' : '.'}${m.v.past.length ? ' It comes from an older weekly count, so do not set it against today’s totals.' : ' Only companies counted in both weeks are compared.'}`,
         t: { head: ['Week of', ...list.map((s) => s.l)], rows: dates.map((d, i) => [day(d), ...list.map((s) => (!s.p[i] || s.p[i].v === null ? '' : m.v.past.length ? nf(s.p[i].o) : signedPct(s.p[i].v) || '0%'))]) },
         b: (
             <Svg w={w} h={H} label="Weekly change in open jobs">
@@ -479,7 +484,7 @@ export function versus(w, { a, z, A, Z, v }) {
     const [big, small, times] = A.o >= Z.o ? [a, z, A.o / Z.o] : [z, a, Z.o / A.o]
     const [fa, fz] = [A.n / A.o, Z.n / Z.o]
     return {
-        h: `${short(big)} has ${times < 1.15 ? 'about as many jobs as' : `${times.toFixed(times < 10 ? 1 : 0).replace('.0', '')} times the jobs of`} ${low(short(small))}.${!fresh ? '' : Math.abs(fa - fz) < 0.01 ? ' Both are equally fresh' : ` ${short(fa > fz ? a : z)} is fresher`}`.replace(/\.$/, ''),
+        h: `${short(big)} has ${times < 1.15 ? 'about as many jobs as' : `${times.toFixed(times < 10 ? 1 : 0).replace('.0', '')} times the jobs of`} ${low(short(small))}.${!fresh ? '' : Math.abs(fa - fz) < 0.03 ? ' Both are about as fresh' : ` ${short(fa > fz ? a : z)} is fresher`}`.replace(/\.$/, ''),
         names: [short(a), short(z)], second: own ? hue(z) : undefined, note: missing.length ? `Left out because too few of these jobs state it: ${listed(missing)}.` : '',
         b: <Svg w={w} h={y + 6} label={`${short(a)} against ${short(z)}`}>{body}</Svg>,
     }
