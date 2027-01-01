@@ -94,6 +94,7 @@ LANGUAGE sql STABLE AS $$
 $$;
 
 -- The allowed contacts with, per filter, whether they pass it. Lists use all of them; each count leaves its own out.
+-- p_company is a part of the name, or '=slug' for exactly one company.
 CREATE OR REPLACE FUNCTION public.lead_filtered(p_eu_personal boolean, p_families text[], p_role text, p_role_families text[], p_company text,
                                                 p_country text, p_type text, p_open boolean)
 RETURNS TABLE (id bigint, company_slug text, company_name text, logo_url text, shared boolean, type text, families text[], region text, region_basis text,
@@ -109,8 +110,9 @@ LANGUAGE sql STABLE AS $$
          t.by_title,
          p_families IS NULL OR a.families && p_families,
          p_role IS NULL OR t.by_title OR coalesce(a.families && p_role_families, false),
-         p_company IS NULL OR position(lower(p_company) IN lower(coalesce(co.name, a.company_slug))) > 0
-           OR (t.compact <> '' AND position(t.compact IN regexp_replace(lower(coalesce(co.name, '') || ' ' || a.company_slug), '[^a-z0-9 ]', '', 'g')) > 0),
+         CASE WHEN p_company IS NULL THEN true WHEN left(p_company, 1) = '=' THEN a.company_slug = substr(p_company, 2)
+           ELSE position(lower(p_company) IN lower(coalesce(co.name, a.company_slug))) > 0
+             OR (t.compact <> '' AND position(t.compact IN regexp_replace(lower(coalesce(co.name, '') || ' ' || a.company_slug), '[^a-z0-9 ]', '', 'g')) > 0) END,
          p_country IS NULL OR a.region IS NOT DISTINCT FROM p_country,
          p_type IS NULL OR a.type = p_type,
          p_open IS NULL OR (coalesce(j.n, 0) > 0) = p_open
@@ -152,12 +154,15 @@ RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog 
       'name', CASE WHEN p.name !~ '[@0-9]' THEN n.first || coalesce(' ' || upper(left(n.last, 1)) || '.', '') END,
       'title', CASE WHEN p.title !~ '@|[0-9][0-9 ().-]{6,}' THEN p.title END,
       'company', jsonb_build_object('slug', p.company_slug, 'name', p.company_name, 'logo', p.logo_url),
-      'fields', p.families, 'country', p.region, 'country_basis', p.region_basis, 'open_jobs', p.open_jobs,
+      'fields', p.families,
+      -- 'company': no one said what this contact hires for, the fields are those of the whole company
+      'fields_basis', CASE WHEN cc.hires_for IS NOT NULL THEN 'contact' WHEN p.families <> '{}' THEN 'company' END, 'country', p.region, 'country_basis', p.region_basis, 'open_jobs', p.open_jobs,
       'has_email', p.email IS NOT NULL, 'email_hint', public.lead_mask(p.email), 'has_linkedin', p.linkedin_url IS NOT NULL,
       'source', p.source, 'seen_at', p.seen_at, 'matched', CASE WHEN p_role IS NOT NULL THEN CASE WHEN p.by_title THEN 'title' ELSE 'field' END END,
       'revealed', EXISTS (SELECT 1 FROM public.lead_reveals r WHERE r.user_id = p_user AND r.contact_id = p.id),
       'pay', y.pay) ORDER BY p.pos)
       FROM page p
+      JOIN crawler.company_contact cc ON cc.id = p.id
       -- "Doe, Jane" and "Jane Doe" -> Jane, Doe
       LEFT JOIN LATERAL (SELECT split_part(s.v, ' ', 1) AS first, nullif(substring(s.v FROM ' ([^ ]+)$'), '') AS last
                            FROM (SELECT btrim(regexp_replace(p.name, '^([^,]+),\s*([^,]+)$', '\2 \1')) AS v) s) n ON true
@@ -169,6 +174,33 @@ RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog 
            AND c.role_family = ANY (coalesce(p_families, CASE WHEN NOT p.by_title THEN p_role_families END, p.families))
          ORDER BY (c.level = 'unknown' AND c.yoe_band = '') DESC, c.samples DESC, c.role_family, c.level, c.yoe_band, c.currency, c.source LIMIT 1) y ON true
   ), '[]'::jsonb))
+$$;
+
+-- The same contacts as lead_list, one row per company, with its open jobs per field (crawler.company_hiring). No contact details.
+CREATE OR REPLACE FUNCTION public.lead_companies(p_eu_personal boolean DEFAULT false, p_families text[] DEFAULT NULL, p_role text DEFAULT NULL,
+  p_role_families text[] DEFAULT NULL, p_company text DEFAULT NULL, p_country text DEFAULT NULL, p_type text DEFAULT NULL, p_open boolean DEFAULT NULL,
+  p_sort text DEFAULT 'jobs', p_limit int DEFAULT 30, p_offset int DEFAULT 0)
+RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog AS $$
+  WITH hit AS MATERIALIZED (
+    SELECT * FROM public.lead_filtered(p_eu_personal, p_families, p_role, p_role_families, p_company, p_country, p_type, p_open)
+     WHERE ok_field AND ok_role AND ok_company AND ok_country AND ok_type AND ok_open
+  ), firm AS (
+    SELECT h.company_slug AS slug, min(h.company_name) AS name, min(h.logo_url) AS logo, count(*) AS contacts, count(*) FILTER (WHERE h.shared) AS shared,
+           max(h.open_jobs) AS open_jobs
+      FROM hit h GROUP BY 1
+  ), page AS (
+    SELECT f.*, row_number() OVER w AS pos FROM firm f
+    WINDOW w AS (ORDER BY CASE p_sort WHEN 'name' THEN 0 WHEN 'contacts' THEN f.contacts ELSE f.open_jobs END DESC,
+                          CASE p_sort WHEN 'name' THEN 0 WHEN 'contacts' THEN f.open_jobs ELSE f.contacts END DESC, lower(coalesce(f.name, f.slug)), f.slug)
+    ORDER BY pos LIMIT greatest(least(p_limit, 50), 1) OFFSET greatest(p_offset, 0)
+  )
+  SELECT jsonb_build_object('total', (SELECT count(*) FROM firm), 'contacts', (SELECT count(*) FROM hit), 'rows', coalesce((
+    SELECT jsonb_agg(jsonb_build_object('slug', p.slug, 'name', p.name, 'logo', p.logo, 'contacts', p.contacts, 'shared', p.shared, 'open_jobs', p.open_jobs,
+      'hiring', (SELECT coalesce(jsonb_agg(jsonb_build_object('k', j.k, 'n', j.n) ORDER BY j.n DESC, j.k), '[]') FROM (
+         SELECT h.role_family AS k, sum(h.open_jobs) AS n FROM crawler.company_hiring h
+          WHERE h.company_slug = p.slug AND h.open_jobs > 0 AND (p_families IS NULL OR h.role_family = ANY (p_families)) AND (p_country IS NULL OR h.country = p_country)
+          GROUP BY 1) j)) ORDER BY p.pos)
+      FROM page p), '[]'::jsonb))
 $$;
 
 -- How many contacts each choice of a filter would give, with the other filters kept.
@@ -231,7 +263,7 @@ BEGIN
     EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON public.%I TO service_role', t);
   END LOOP;
   FOR f IN SELECT p.oid::regprocedure FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
-            WHERE n.nspname = 'public' AND p.proname IN ('lead_key', 'lead_suppress', 'lead_allowed', 'lead_filtered', 'lead_mask', 'lead_list', 'lead_facets', 'lead_reveals_today', 'lead_reveal') LOOP
+            WHERE n.nspname = 'public' AND p.proname IN ('lead_key', 'lead_suppress', 'lead_allowed', 'lead_filtered', 'lead_mask', 'lead_list', 'lead_companies', 'lead_facets', 'lead_reveals_today', 'lead_reveal') LOOP
     EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC, anon, authenticated', f);
     FOR r IN SELECT rolname FROM pg_roles WHERE rolname LIKE 'aa\_worker%' LOOP EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I', f, r); END LOOP;
     EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO service_role', f);

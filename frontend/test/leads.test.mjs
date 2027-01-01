@@ -62,6 +62,20 @@ test('the list: named keys only, even if the database sends more', async () => {
     })
 })
 
+test('companies: named keys only, exact company, sort', async () => {
+    const one = { slug: 'lowes', name: 'lowes', logo: null, contacts: 3, shared: 1, open_jobs: 12, hiring: [{ k: 'sales', n: 9 }, { k: 'not_a_field', n: 3 }], email: 'jane@lowes.example', domain: 'lowes.example' }
+    const { call, calls } = await api((n) => (n === 'lead_companies' ? { error: null, data: { total: 31, contacts: 90, rows: [one] } } : good(n)))
+    const r = await call('/companies?country=US&field=sales&sort=contacts&page=2')
+    assert.deepEqual([r.status, r.body.total, r.body.pages, r.body.contacts, r.body.reveals.remaining], [200, 31, 2, 90, 7])
+    assert.deepEqual(r.body.rows, [{ company: { slug: 'lowes', name: "Lowe's", logo: null }, contacts: 3, shared: 1, open_jobs: 12, hiring: [{ id: 'sales', label: 'Sales', n: 9 }] }])
+    const sent = (name) => calls.findLast(([n]) => n === name)[1]
+    assert.deepEqual([sent('lead_companies').p_sort, sent('lead_companies').p_offset, 'p_user' in sent('lead_companies')], ['contacts', 30, false])
+    await call('/?company_slug=lowes'); assert.equal(sent('lead_list').p_company, '=lowes')
+    await call('/?company=%3Dlowes'); assert.equal(sent('lead_list').p_company, 'lowes', 'typed text is never an exact company')
+    for (const p of ['/companies?sort=email', '/companies?limit=51', '/?company_slug=a%20b']) assert.equal((await call(p)).status, 400, p)
+    assert.equal((await call('/companies', { signed: false })).status, 401)
+})
+
 test('reveal: ok, limit, not available, and errors without details', async () => {
     let answer = { status: 'ok', used: 1, contact: { id: 7, email: 'jane@lowes.example', source: 'lca', phone: '+1 555 010 9999' } }
     const { call, calls } = await api(() => ({ data: answer, error: answer ? null : { code: 'XX000', message: 'secret detail' } }))

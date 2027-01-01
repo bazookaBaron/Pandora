@@ -100,6 +100,22 @@ describe('contacts in Postgres', { skip: DIR ? false : 'LEADS_PGTEST_DIR is not 
         for (const key of ['country', 'type']) for (const { k, n } of f[key]) if (k) assert.equal((await list({ p_country: 'IN', [`p_${key}`]: k })).total, n, `${key} ${k}`)
     })
 
+    test('companies: the same contacts as the list, counted per company', async () => {
+        const firms = async (x = {}) => (await named('lead_companies', { p_eu_personal: false, ...x }))
+        const all = await firms()
+        assert.deepEqual([all.total, all.contacts], [5, (await list()).total])
+        assert.deepEqual(all.rows.map((r) => [r.slug, r.open_jobs, r.contacts, r.shared]), [['euro', 9, 1, 1], ['acme', 7, 4, 2], ['ind', 4, 2, 1], ['beta', 1, 1, 1], ['quiet', 0, 1, 1]])
+        assert.deepEqual(all.rows[1].hiring, [{ k: 'sales', n: 5 }, { k: 'hr', n: 2 }])
+        assert.doesNotMatch(JSON.stringify(all), /@|person|Doeson|acme\.example/)
+        const sales = await firms({ p_families: ['sales'], p_country: 'US' })
+        assert.deepEqual(sales.rows, [{ slug: 'acme', name: 'Acme Works', logo: null, contacts: 1, shared: 1, open_jobs: 5, hiring: [{ k: 'sales', n: 5 }] }])
+        assert.deepEqual((await firms({ p_sort: 'name' })).rows.map((r) => r.slug), ['acme', 'beta', 'euro', 'ind', 'quiet'])
+        assert.deepEqual((await firms({ p_sort: 'contacts', p_limit: 1, p_offset: 1 })).rows.map((r) => r.slug), ['ind'])
+        assert.deepEqual([await ids({ p_company: '=ind' }), await ids({ p_company: '=in' }), await ids({ p_company: 'in' })], [[4, 11], [], [4, 11]])
+        const basis = Object.fromEntries((await list({ p_limit: 50 })).rows.map((r) => [r.id, r.fields_basis]))
+        assert.deepEqual([basis[1], basis[2], basis[3]], ['contact', null, 'company'])
+    })
+
     test('many reveals at once cannot pass the limit; opening again is free', async () => {
         const all = await ids()
         const out = await Promise.all([...all, ...all, ...all].map((id) => reveal(2, id, 4)))
@@ -138,7 +154,7 @@ describe('contacts in Postgres', { skip: DIR ? false : 'LEADS_PGTEST_DIR is not 
     test('only the server role may use any of it', async () => {
         const rows = await q(`SELECT p.proname, r.rolname FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace, pg_roles r
           WHERE n.nspname = 'public' AND (p.proname LIKE 'lead\\_%' OR p.proname = 'market_company_search') AND r.rolname IN ('anon', 'authenticated', 'aa_worker_x', 'service_role') AND has_function_privilege(r.oid, p.oid, 'EXECUTE')`)
-        assert.ok(rows.length === 10 && rows.every((r) => r.rolname === 'service_role'), JSON.stringify(rows))
+        assert.ok(rows.length === 11 && rows.every((r) => r.rolname === 'service_role'), JSON.stringify(rows))
         for (const t of ['lead_reveals', 'lead_suppressions']) for (const r of ['anon', 'authenticated', 'aa_worker_x']) assert.equal(await one('SELECT has_table_privilege($1, $2, $3)', [r, `public.${t}`, 'SELECT']), false)
     })
 

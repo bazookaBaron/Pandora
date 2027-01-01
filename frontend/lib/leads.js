@@ -15,6 +15,7 @@ export function dailyReveals(env = process.env) {
 }
 
 export const LEAD_COUNTRIES = ['US', 'IN', 'EU']
+export const COMPANY_SORTS = ['jobs', 'contacts', 'name']
 export const TYPES = { shared: 'Shared mailbox', recruiter: 'Recruiter', hr: 'HR', hr_head: 'Head of HR', campus: 'Campus hiring', other: 'Other contact' }
 export const FIELDS = {
     software: 'Software', data_ai: 'Data and AI', devops_cloud: 'DevOps and cloud', it_support: 'IT support', qa: 'QA and testing', security: 'Security', hardware: 'Hardware', product: 'Product',
@@ -51,14 +52,14 @@ export function createLeadsService({ db, env = process.env }) {
     }
     const filters = (f) => ({
         p_eu_personal: euPersonal(env), p_families: f.field ? familiesOf(f.field) : null, p_role: f.role || null, p_role_families: f.role ? familiesOfRole(f.role) : null,
-        p_company: f.company || null, p_country: f.country || null, p_type: f.type || null, p_open: f.open ?? null,
+        p_company: f.company_slug ? `=${f.company_slug}` : f.company || null, p_country: f.country || null, p_type: f.type || null, p_open: f.open ?? null,
     })
     const quota = (used) => ({ limit: dailyReveals(env), used, remaining: Math.max(0, dailyReveals(env) - used) })
     // named one by one, so a column added in the database cannot leak by itself
     const shape = (r) => ({
         id: r.id, type: r.type, type_label: TYPES[r.type] || TYPES.other, shared: r.shared, name: r.name || null, title: r.title || null,
         company: { slug: r.company.slug, name: companyName(r.company.name, r.company.slug), logo: r.company.logo || null },
-        fields: r.fields.filter((k) => FIELDS[k]).map((k) => ({ id: k, label: FIELDS[k] })), country: r.country || null, country_basis: r.country_basis || null, open_jobs: r.open_jobs,
+        fields: r.fields.filter((k) => FIELDS[k]).map((k) => ({ id: k, label: FIELDS[k] })), fields_basis: r.fields_basis || null, country: r.country || null, country_basis: r.country_basis || null, open_jobs: r.open_jobs,
         has_email: r.has_email, email_hint: r.email_hint || null, has_linkedin: r.has_linkedin, source: r.source, source_label: SOURCE[r.source] || 'Public source', seen_at: r.seen_at || null,
         matched: r.matched || null, revealed: r.revealed,
         pay: r.pay ? { field: r.pay.field, country: r.pay.country, currency: r.pay.currency, level: r.pay.level || null, low: r.pay.low, median: r.pay.median, high: r.pay.high, period: 'year', samples: r.pay.samples, source: r.pay.source, source_label: PAY_SOURCE[r.pay.source] || 'Public source', as_of: r.pay.as_of } : null,
@@ -70,6 +71,17 @@ export function createLeadsService({ db, env = process.env }) {
                 call('lead_list', { p_user: user, ...filters(f), p_limit: limit, p_offset: (page - 1) * limit }), call('lead_reveals_today', { p_user: user }),
             ])
             return { page, limit, total: out.total, pages: Math.ceil(out.total / limit), reveals: quota(used || 0), rows: out.rows.map(shape) }
+        },
+        /** One row per company; the numbers are of the contacts and jobs that fit the filters. */
+        async companies(user, f, sort, page, limit) {
+            const [out, used] = await Promise.all([call('lead_companies', { ...filters(f), p_sort: sort, p_limit: limit, p_offset: (page - 1) * limit }), call('lead_reveals_today', { p_user: user })])
+            return {
+                page, limit, total: out.total, pages: Math.ceil(out.total / limit), contacts: out.contacts, reveals: quota(used || 0),
+                rows: out.rows.map((r) => ({
+                    company: { slug: r.slug, name: companyName(r.name, r.slug), logo: r.logo || null }, contacts: r.contacts, shared: r.shared, open_jobs: r.open_jobs,
+                    hiring: r.hiring.filter(({ k }) => FIELDS[k]).map(option(FIELDS)),
+                })),
+            }
         },
         async facets(f) {
             const x = await call('lead_facets', filters(f))
