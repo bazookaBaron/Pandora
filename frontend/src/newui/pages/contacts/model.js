@@ -100,6 +100,13 @@ export function positions({ jobs = [], contacts = [], hiring = [] }) {
     }
 }
 
+/** Pay of the open professions first, then the rest by name. Each: { ...pay, text, guess }; text says "about" for an estimate. */
+export function payRows(pay = [], hiring = [], payText) {
+    const at = new Map(hiring.map((h, i) => [h.id, i]))
+    return pay.map((p) => ({ ...p, guess: p.kind === 'estimate', text: payText({ min: p.low, max: p.high, currency: p.currency }) })).filter((p) => p.text && p.label)
+        .map((p) => (p.guess ? { ...p, text: `About ${p.text}` } : p)).sort((a, b) => (at.get(a.field) ?? 99) - (at.get(b.field) ?? 99) || a.field_label.localeCompare(b.field_label))
+}
+
 export const plural = (n, one, many = `${one}s`) => `${n.toLocaleString('en-IN')} ${n === 1 ? one : many}`
 /** "Shared mailbox, 2 people" */
 export const kinds = ({ contacts, shared }) => [shared && (shared === 1 ? 'Shared mailbox' : `${shared} shared mailboxes`), contacts > shared && plural(contacts - shared, 'person', 'people')].filter(Boolean).join(', ')

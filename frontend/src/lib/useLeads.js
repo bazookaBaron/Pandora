@@ -13,7 +13,7 @@ export function leadParams(filters = {}, extra = {}) {
 const keys = { quota: (u) => ['leads', u, 'quota'], one: (u, id) => ['leads', u, 'one', id], contacts: (u) => ['leads', u, 'contacts'] }
 const nextPage = (last) => (last.page < last.pages ? last.page + 1 : undefined)
 
-/** pages[].rows: { company, contacts, shared, open_jobs, hiring: [{ id, label, n }] }; pages[0].total companies, .contacts. sort: jobs | contacts | name */
+/** pages[].rows: { company, contacts, shared, open_jobs, hiring: [{ id, label, n }], pay: [{ field, field_label, country, currency, low, high, kind, label }] }; pages[0].total companies, .contacts. sort: jobs | contacts | name */
 export function useLeadCompanies(user, filters, sort = 'jobs', { enabled = true } = {}) {
     const client = useQueryClient()
     const p = leadParams(filters, { sort })

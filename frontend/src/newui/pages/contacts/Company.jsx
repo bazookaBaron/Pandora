@@ -6,7 +6,7 @@ import { useLeadContacts, useLeadQuota, useOpenedLead, useRevealLead } from '../
 import { CoLogo, errorText, Icon, Sk, toast } from '../../kit'
 import { age, payText } from '../jobs/format'
 import { Sign } from '../jobs/Sign'
-import { apiFilters, dateText, jobFields, jobsLink, kinds, mailto, plural, positions, resetTime, signField } from './model'
+import { apiFilters, dateText, jobFields, jobsLink, kinds, mailto, payRows, plural, positions, REGIONS, resetTime, signField } from './model'
 
 const FIRST = 4
 
@@ -74,6 +74,20 @@ function Job({ job, label, sign, company, country, cart }) {
     )
 }
 
+/** Each figure stands next to the words that say where it comes from, so an estimate never looks like a stated one. */
+function Pay({ rows, where }) {
+    const [all, setAll] = useState(false)
+    if (!rows.length) return null
+    const see = all || rows.length <= FIRST + 1 ? rows : rows.slice(0, FIRST)
+    return (
+        <section className="ct-pay">
+            <div className="ct-ph"><h3>Pay a year</h3></div>
+            <ul>{see.map((p) => <li key={`${p.field}:${p.country}`} className={p.guess ? 'guess' : ''}><Sign field={signField(p.field)} /><span>{p.field_label}{where && `, ${REGIONS.find(([v]) => v === p.country)?.[1] || p.country}`}</span><b className="num">{p.text}</b><small className="num">{p.label}</small></li>)}</ul>
+            {see.length < rows.length && <button type="button" className="ct-more" onClick={() => setAll(true)}>Show pay for all {rows.length}<Icon name="down" /></button>}
+        </section>
+    )
+}
+
 function Panel({ id, user, row, s, cart, me }) {
     const { company } = row
     const [all, setAll] = useState(false)
@@ -100,6 +114,7 @@ function Panel({ id, user, row, s, cart, me }) {
                 <div className="ct-ph"><h3>All positions</h3>{!row.open_jobs && <span>No open jobs now</span>}</div>
                 {everyone.length ? <ul className="ct-who" aria-label="Contacts for all positions">{everyone.map((c) => once(c, jobs[0]?.title))}</ul> : <p className="ct-nc">No shared mailbox found yet</p>}
             </section>
+            <Pay rows={payRows(row.pay, row.hiring, payText)} where={s.country === 'ALL'} />
             {see.map((p) => (
                 <section key={p.key} className={`ct-pos ${p.who.length ? '' : 'alone'}`}>
                     {p.jobs.length === 1 ? <ul><Job job={p.jobs[0]} label={p.jobs[0].title} sign company={company} country={s.country} cart={cart} /></ul> : (

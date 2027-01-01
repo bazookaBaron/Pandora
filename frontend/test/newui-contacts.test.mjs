@@ -2,8 +2,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { FIELDS as SERVER, TYPES as SERVER_TYPES, familiesOf } from '../lib/leads.js'
+import { payText } from '../src/newui/pages/jobs/format.js'
 import { groupOf } from '../src/newui/nav.js'
-import { apiFilters, choose, contactFields, FIELDS, jobFields, jobsLink, kinds, mailto, positions, readState, signField, suggestions, TYPES, writeState } from '../src/newui/pages/contacts/model.js'
+import { apiFilters, choose, contactFields, FIELDS, jobFields, jobsLink, kinds, mailto, payRows, positions, readState, signField, suggestions, TYPES, writeState } from '../src/newui/pages/contacts/model.js'
 import catalog from '../config/roleCatalog.json' with { type: 'json' }
 
 const P = (q) => new URLSearchParams(q)
@@ -45,6 +46,12 @@ test('jobs with one role are one position; without a job list the professions ar
     const role = { value: 'nurse', label: 'Nurse' }
     assert.deepEqual(positions({ jobs: [job('Night nurse', 'healthcare', { role }), job('Ward nurse', null, { role })] }).positions.map((p) => [p.title, p.jobs.length, p.field]), [['Nurse', 2, 'healthcare']])
     assert.deepEqual(positions({ hiring: [{ id: 'sales', label: 'Sales', n: 9 }], contacts: [person(2, ['sales'])] }).positions.map((p) => [p.title, p.n, p.who.length]), [['Sales', 9, 1]])
+})
+
+test('pay keeps its source, and an estimate says so', () => {
+    const p = (field, kind, x) => ({ field, field_label: FIELDS[field], country: 'IN', currency: 'INR', low: 1e6, high: 2e6, kind, label: `${kind} words`, ...x })
+    const rows = payRows([p('hr', 'estimate'), p('sales', 'advert'), p('legal', 'advert', { label: null })], [{ id: 'sales' }], payText)
+    assert.deepEqual(rows.map((r) => [r.field, r.text, r.guess, r.label]), [['sales', '₹10–20 L', false, 'advert words'], ['hr', 'About ₹10–20 L', true, 'estimate words']])
 })
 
 test('words and links', () => {

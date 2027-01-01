@@ -32,6 +32,15 @@ const PEOPLE = [];
   }
 });
 
+// every kind of crawler.company_pay_shown, and professions without a figure
+const payOf = (c, a) => Object.keys(c.hiring).filter((f) => !a.p_families || a.p_families.includes(f)).flatMap((f, i) => {
+  const s = (c.slug.length + i * 3) % 5; if (s === 4) return [];
+  const [currency, base] = { IN: ["INR", 900000], US: ["USD", 78000], EU: ["EUR", 46000] }[c.region]; const low = base + (c.slug.length * 7 + i * 5) % 9 * base / 10; const samples = 3 + (c.slug.length + i) % 12;
+  const kind = s === 1 && c.region !== "US" ? "reported" : ["advert", "filing", "estimate", "estimate"][s]; const high = kind === "advert" && samples < 6 ? low : low * 1.5;
+  return [{ field: f, country: c.region, currency, low, typical: (low + high) / 2, high, kind, is_range: high > low, samples, as_of: day(20),
+    label: { advert: `Stated in ${samples} job adverts`, filing: `From ${samples} US visa filings`, reported: `Average reported by ${samples} people`, estimate: `Estimate from ${samples} similar companies` }[kind] }];
+});
+
 const shown = new Set([2]);
 const jobsOf = (p, a) => Object.entries(p.c.hiring).filter(([f]) => !a.p_families || a.p_families.includes(f)).reduce((n, [, x]) => n + x, 0);
 const rowsOf = (a) => PEOPLE.filter((p) => (!a.p_families || a.p_families.some((f) => p.fields.includes(f)))
@@ -57,7 +66,7 @@ export const leadRpc = (extra = () => 0) => ({
       const h = {};
       for (const x of c) for (const [k, n] of Object.entries(x.hiring)) if (!a.p_families || a.p_families.includes(k)) h[k] = (h[k] || 0) + n;
       const hiring = Object.entries(h).map(([k, n]) => ({ k, n })).sort((x, y) => y.n - x.n);
-      return { slug, name: c[0].name, logo: null, contacts: people.length, shared: people.filter((p) => p.type === "shared").length, open_jobs: hiring.reduce((n, x) => n + x.n, 0), hiring };
+      return { slug, name: c[0].name, logo: null, contacts: people.length, shared: people.filter((p) => p.type === "shared").length, open_jobs: hiring.reduce((n, x) => n + x.n, 0), hiring, pay: c.filter((x) => !a.p_country || x.region === a.p_country).flatMap((x) => payOf(x, a)) };
     }).sort((x, y) => (a.p_sort === "name" ? 0 : a.p_sort === "contacts" ? y.contacts - x.contacts : y.open_jobs - x.open_jobs) || x.name.localeCompare(y.name));
     return { total: rows.length, contacts: rowsOf(a).length, rows: rows.slice(a.p_offset, a.p_offset + a.p_limit) };
   },

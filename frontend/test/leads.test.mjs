@@ -11,7 +11,7 @@ const auth = (req, res, next) => { if (req.headers.authorization !== 'Bearer ok'
 const row = (x) => ({
     id: 7, type: 'recruiter', shared: false, name: 'Jane D.', title: 'Recruiter', company: { slug: 'lowes', name: 'lowes', logo: null }, fields: ['sales', 'not_a_field'], country: 'US', country_basis: 'contact',
     open_jobs: 12, has_email: true, email_hint: 'j•••@l•••.com', has_linkedin: true, source: 'lca', seen_at: '2026-12-20', matched: null, revealed: false,
-    pay: { field: 'sales', country: 'US', currency: 'INR', level: null, low: 1, median: 2, high: 3, samples: 4, source: '6figr', as_of: '2026-12-01' }, ...x,
+    pay: { field: 'sales', country: 'US', currency: 'INR', low: 1, typical: 2, high: 3, kind: 'estimate', is_range: true, samples: 12, label: 'Estimate from 12 similar companies', as_of: '2026-12-01', company_count: 9 }, ...x,
 })
 async function api(rpc, env = { LEADS_ENABLED: '1' }) {
     const calls = []
@@ -56,18 +56,19 @@ test('the list: named keys only, even if the database sends more', async () => {
     assert.doesNotMatch(JSON.stringify(r.body), /jane@|555|https:|"email"|phone|source_url|linkedin_url/)
     assert.deepEqual([r.body.total, r.body.pages, r.body.reveals], [41, 5, { limit: 10, used: 3, remaining: 7 }])
     const [x] = r.body.rows
-    assert.deepEqual([x.company.name, x.source_label, x.fields, x.pay.source_label, x.email_hint], ["Lowe's", 'US visa filings (public)', [{ id: 'sales', label: 'Sales' }], '6figr', 'j•••@l•••.com'])
+    assert.deepEqual([x.company.name, x.source_label, x.fields, x.pay.label, x.email_hint], ["Lowe's", 'US visa filings (public)', [{ id: 'sales', label: 'Sales' }], 'Estimate from 12 similar companies', 'j•••@l•••.com'])
     assert.deepEqual(calls.find(([n]) => n === 'lead_list')[1], {
         p_user: 'u1', p_eu_personal: false, p_families: ['sales'], p_role: 'Data Analyst', p_role_families: ['data_ai'], p_company: 'Lowe', p_country: 'US', p_type: 'recruiter', p_open: true, p_limit: 10, p_offset: 10,
     })
 })
 
 test('companies: named keys only, exact company, sort', async () => {
-    const one = { slug: 'lowes', name: 'lowes', logo: null, contacts: 3, shared: 1, open_jobs: 12, hiring: [{ k: 'sales', n: 9 }, { k: 'not_a_field', n: 3 }], email: 'jane@lowes.example', domain: 'lowes.example' }
+    const one = { slug: 'lowes', name: 'lowes', logo: null, contacts: 3, shared: 1, open_jobs: 12, hiring: [{ k: 'sales', n: 9 }, { k: 'not_a_field', n: 3 }], pay: [row().pay, { ...row().pay, field: 'not_a_field' }, { ...row().pay, label: null }], email: 'jane@lowes.example', domain: 'lowes.example' }
     const { call, calls } = await api((n) => (n === 'lead_companies' ? { error: null, data: { total: 31, contacts: 90, rows: [one] } } : good(n)))
     const r = await call('/companies?country=US&field=sales&sort=contacts&page=2')
     assert.deepEqual([r.status, r.body.total, r.body.pages, r.body.contacts, r.body.reveals.remaining], [200, 31, 2, 90, 7])
-    assert.deepEqual(r.body.rows, [{ company: { slug: 'lowes', name: "Lowe's", logo: null }, contacts: 3, shared: 1, open_jobs: 12, hiring: [{ id: 'sales', label: 'Sales', n: 9 }] }])
+    assert.deepEqual(r.body.rows, [{ company: { slug: 'lowes', name: "Lowe's", logo: null }, contacts: 3, shared: 1, open_jobs: 12, hiring: [{ id: 'sales', label: 'Sales', n: 9 }],
+        pay: [{ field: 'sales', field_label: 'Sales', country: 'US', currency: 'INR', low: 1, typical: 2, high: 3, period: 'year', kind: 'estimate', is_range: true, samples: 12, label: 'Estimate from 12 similar companies', as_of: '2026-12-01' }] }], 'a figure without its label is not sent')
     const sent = (name) => calls.findLast(([n]) => n === name)[1]
     assert.deepEqual([sent('lead_companies').p_sort, sent('lead_companies').p_offset, 'p_user' in sent('lead_companies')], ['contacts', 30, false])
     await call('/?company_slug=lowes'); assert.equal(sent('lead_list').p_company, '=lowes')
