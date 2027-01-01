@@ -11,7 +11,6 @@ import { apiFetch } from './apiClient'
 //
 //   const { plan, limits, usage, can, isLoading } = useEntitlements()
 //   can('resume_optimizer')   // metered: used < limit (Infinity-safe)
-//   can('hld_catalog')        // catalog: limits.hld_catalog_access === 'full'
 
 const FREE_LIMITS = planLimits('free')
 
@@ -74,7 +73,6 @@ export function useEntitlements() {
     const showLocks = resolved && plan === 'free'
 
     function can(feature) {
-        if (feature === 'hld_catalog') return limits.hld_catalog_access === 'full'
         const u = usage[feature]
         if (!u) return false
         return (u.used ?? 0) < toNumericLimit(u.limit)

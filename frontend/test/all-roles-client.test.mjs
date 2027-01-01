@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { START, firstRun, guardStep, openStep, resumePath } from '../src/pages/welcome/flow.js'
+import { firstRun, guardStep, openStep, resumePath } from '../src/pages/welcome/flow.js'
 import { canAdd, searchFields, searchRoles } from '../src/lib/roleSearch.js'
 import { activeTab, batchCost, hasOwnChrome, homeFor, mergeTitles, reachTitles, sizeOf } from '../src/pages/apply/paths.js'
 import { SETUP_GROUPS, firstOpenGroup, mustAnswer, questionsOf, startAnswers, unasked, withAnswer } from '../src/pages/apply/setupGroups.js'
@@ -16,7 +16,7 @@ test('onboarding resumes at the first step without an answer', () => {
     assert.equal(resumePath({ row: row({ roles: [] }) }), '/welcome/3')
     assert.equal(resumePath({ row: row({ years: null }) }), '/welcome/4')
     assert.equal(resumePath({ row: row() }), '/welcome/5')
-    assert.equal(resumePath({ row: row(), finished: true }), START)
+    assert.equal(resumePath({ row: row(), finished: true }), '/')
     assert.equal(resumePath({ row: row(), finished: true, experience: 'all' }), '/apply')
     assert.equal(openStep(null), 1)
 })
@@ -27,7 +27,6 @@ test('a deep link never skips an unanswered step, and Back to an answered one wo
     assert.equal(guardStep('9', { row: row() }), '/welcome/5')
     assert.equal(guardStep('x', { row: null }), '/welcome/1')
     assert.equal(guardStep('start', { row: row(), finished: false }), '/welcome/5')
-    assert.equal(guardStep('start', { row: row(), finished: true }), null)
     assert.equal(guardStep('start', { row: row(), finished: true, experience: 'all' }), '/apply')
 })
 

@@ -38,7 +38,7 @@ const FAQ = [
     ['Does my plan renew automatically?', 'Yes. Pro and Max renew every month or year until you cancel. You can cancel anytime from this page and keep access until the end of the period you paid for.'],
     ['What if a payment fails?', 'You keep access for 3 days while we retry. If it still fails, you return to Free. Nothing else is charged.'],
     ['Can I switch between Pro and Max?', 'Yes. The switch takes effect at your next renewal, on the same billing period.'],
-    ['Does Auto Apply come with a plan?', `No. Auto Apply is separate: ${rupees(applicationPricePaise())} per application, from your wallet. You pay only when we submit.`],
+    ['Does Auto Apply come with a plan?', `No. Auto Apply is separate: ${rupees(applicationPricePaise())} per application, from your wallet. You pay only when we submit.`, ' You need Pro or Max to start it.'],
     ['Is there a free plan?', 'Yes, and it does not end. Resume optimizations need Pro or Max.'],
 ]
 const PAYMENT_FAQ = {
@@ -67,7 +67,7 @@ function planRows(id, needsPlan) {
     // the same for every plan, so only listed where there is little else to say
     if (id === 'free') {
         if (NEW_UI) rows.push(['Job search', 'Included'])
-        if (MARKET_ENABLED) rows.push(['Job market numbers', 'Included'])
+        if (MARKET_ENABLED || NEW_UI) rows.push(['Job market numbers', 'Included'])
     }
     return rows
 }
@@ -395,10 +395,10 @@ export default function PricingPage() {
 
                 <section className="pt-faq prose" aria-labelledby="pt-faq-h">
                     <h2 id="pt-faq-h" className="pt-h2">Questions</h2>
-                    {[...FAQ, PAYMENT_FAQ[currency] || PAYMENT_FAQ.INR].map(([q, a]) => (
+                    {[...FAQ, PAYMENT_FAQ[currency] || PAYMENT_FAQ.INR].map(([q, a, withPlan]) => (
                         <details key={q}>
                             <summary>{q}</summary>
-                            <p>{a}</p>
+                            <p>{a}{publicQ.data?.requires_plan ? withPlan : null}</p>
                         </details>
                     ))}
                 </section>
