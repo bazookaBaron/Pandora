@@ -98,6 +98,7 @@ import {
 import { createOnboardingRouter } from "./routes/onboarding.js";
 import { createTitlesRouter } from "./routes/titles.js";
 import { createMarketRouter } from "./routes/market.js";
+import { jobsEnabled } from "./lib/jobsIndex.js";
 import { createJobsSection } from "./routes/jobs.js";
 import { createCartRouter } from "./routes/cart.js";
 import { createMarketService, fixturesAllowed, marketEnabled } from "./lib/market.js";
@@ -3681,6 +3682,7 @@ app.get("/api/blog/:slug", catalogLimiter, async (req, res) => {
 // before any JS runs. Private app routes get an explicit noindex. Registered
 // AFTER all /api routes. Only active on this Express-served path (production /
 // `npm run serve`); the Vite dev server on :5173 serves the plain template.
+const NEW_UI = process.env.VITE_NEW_UI === "1";
 const INDEX_HTML = path.join(__dirname, "dist", "index.html");
 const INDEX_TEMPLATE = existsSync(INDEX_HTML)
   ? readFileSync(INDEX_HTML, "utf8")
@@ -3766,6 +3768,7 @@ app.get("/sitemap.xml", async (req, res) => {
   const urls = [
     { loc: `${base}/`, priority: "1.0", changefreq: "weekly" },
     { loc: `${base}/optimizer`, priority: "1.0", changefreq: "weekly" },
+    ...(NEW_UI && jobsEnabled() ? [{ loc: `${base}/jobs`, priority: "1.0", changefreq: "daily" }] : []),
     { loc: `${base}/prepare`, priority: "0.9", changefreq: "weekly" },
     { loc: `${base}/dsa`, priority: "0.9", changefreq: "weekly" },
     { loc: `${base}/lld`, priority: "0.9", changefreq: "weekly" },
@@ -3881,8 +3884,9 @@ function stampNonce(html, nonce) {
   return html.replace(/<script(?![^>]*\bsrc=)(?![^>]*type="application\/(?:ld\+)?json")([^>]*)>/g, `<script nonce="${nonce}"$1>`);
 }
 
-// The Jobs section is gone: 410 makes search engines drop its company pages; /jobs goes home.
-app.get(/^\/jobs(\/.*)?$/, (req, res) => {
+// The old company pages are gone: 410 makes search engines drop them. /jobs is the redesign's job search (VITE_NEW_UI=1); without it, it goes home.
+app.get(/^\/jobs(\/.*)?$/, (req, res, next) => {
+  if (NEW_UI && /^\/jobs\/?$/.test(req.path)) return next();
   if (!/^\/jobs\/company\//.test(req.path)) return res.redirect(301, "/");
   res.set("Cache-Control", "public, max-age=3600");
   res.status(410).type("html").send('<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta name="robots" content="noindex"><title>Page removed | Vloombox</title><body style="font-family:system-ui;max-width:32rem;margin:15vh auto;padding:0 20px;line-height:1.5"><h1>This page was removed</h1><p>Vloombox no longer lists jobs by company. We apply to matching jobs for you instead.</p><p><a href="/">Go to Vloombox</a></p>');

@@ -137,7 +137,7 @@ const FAQ_ITEMS = [
 // "/hld/:id" is an interactive practice workspace (session/diagram state,
 // not stable evergreen content) — list page is indexed, detail is not,
 // same pattern as an app's /profile vs its public marketing pages.
-const NOINDEX_EXACT = new Set(["/auth", "/profile", "/dashboard", "/welcome", "/apply"]);
+const NOINDEX_EXACT = new Set(["/auth", "/profile", "/dashboard", "/welcome", "/apply", "/contacts"]);
 const NOINDEX_PREFIXES = ["/referrals", "/hld/", "/welcome/", "/apply/", "/preview/"];
 const SLUG_RE = /^[a-z0-9][a-z0-9-]{0,199}$/;
 
@@ -151,6 +151,8 @@ export function classifyRoute(pathname) {
   // "/" is the public landing page (signed-in users are sent on by the client).
   if (p === "/") return { kind: "public", key: "landing" };
   if (p === "/optimizer") return { kind: "public", key: "home" };
+  // only reached with VITE_NEW_UI=1; without it server.js sends /jobs to "/"
+  if (p === "/jobs") return { kind: "public", key: "jobs" };
   if (p === "/market") return { kind: "public", key: "market" };
   if (p.startsWith("/market/")) {
     let slug = p.slice("/market/".length);
@@ -293,6 +295,7 @@ function routeMeta({ key, base, path, post, market }) {
     };
   }
   const staticMeta = {
+    jobs: ["Job Search: Open Jobs in India, the US and Europe | Vloombox", "Search open jobs from company career sites by role, company, city and pay, and add the ones you like to Auto Apply.", "/jobs"],
     about: ["About Us | Vloombox", "About Vloombox.", "/about"],
     faq: ["FAQ | Vloombox", "Answers to common questions about Vloombox referrals and your data.", "/faq"],
     questions: ["Question Bank | Vloombox", "Curated interview questions across topics.", "/questions"],

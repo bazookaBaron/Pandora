@@ -182,8 +182,11 @@ export async function apiFetch(path, opts = {}) {
     }
 
     if (!res.ok) {
-        const code = (parsed && parsed.error) || null
-        throw new ApiError(code || `Request failed (${res.status})`, {
+        // newer routes answer { error: { code, message } }, older ones { error: 'code' }
+        const e = (parsed && parsed.error) || null
+        const own = e && typeof e === 'object' ? e : null
+        const code = own ? own.code || null : e
+        throw new ApiError((own && own.message) || code || `Request failed (${res.status})`, {
             status: res.status,
             code,
             feature: parsed ? parsed.feature ?? null : null,

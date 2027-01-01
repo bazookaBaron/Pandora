@@ -22,7 +22,12 @@ import { marketPages, warmMarket } from './lib/useMarket'
 import { recovery } from './lib/recovery'
 import { forgetReturnTo, peekReturnTo } from './lib/returnTo'
 import { hasOwnChrome, homeFor } from './pages/apply/paths'
+import { NEW_UI } from './lib/newUiFlag'
+import { newRoutes } from './newui/routes'
 import { firstRun } from './pages/welcome/flow'
+
+// the redesign's bars, menu and cart (VITE_NEW_UI=1, docs/NEW-UI.md)
+const NewShell = NEW_UI ? lazy(() => import('./newui/Shell')) : null
 
 // Phase 1.5: every page component is code-split behind React.lazy so the
 // production entry chunk no longer ships reactflow / monaco / jszip /
@@ -192,13 +197,13 @@ function StartPage({ children }) {
     if (uid && pathname === '/' && !waiting && back.current === undefined) back.current = ask ? null : peekReturnTo()
     useEffect(() => { if (uid && pathname === '/' && !waiting) forgetReturnTo() }, [uid, pathname, waiting])
     if (pathname === '/' && back.current) return <Navigate to={back.current} replace />
-    const to = uid && homeFor(pathname, q.data)
+    const to = !NEW_UI && uid && homeFor(pathname, q.data)
     if (to) return <Navigate to={to} replace />
     if (pathname === '/') {
         // the landing page is for visitors: a signed-in user goes to their own start page
         if (loading || waiting) return <RouteFallback />
         if (uid) {
-            return <Navigate to={ask ? '/welcome' : SIGNED_IN_HOME} replace />
+            return <Navigate to={ask ? '/welcome' : NEW_UI ? '/jobs' : SIGNED_IN_HOME} replace />
         }
     } else if (waiting && rememberedExperience(uid) === 'all') return <RouteFallback />
     return children
@@ -222,9 +227,11 @@ export default function App() {
                     <CommandPalette />
                     <SessionExpiredBanner />
                     <FirstRunHost />
+                    {NEW_UI && <Suspense fallback={null}><NewShell /></Suspense>}
                     <RouteErrorBoundary>
                     <Suspense fallback={<RouteFallback />}>
                     <Routes>
+                        {NEW_UI && newRoutes}
                         <Route path="/auth" element={<AuthPage />} />
                         {/* Content is browsable logged-out (free-tier view); the
                             server applies free caps for anonymous requests. Only
@@ -282,9 +289,9 @@ export default function App() {
                     </Suspense>
                     </RouteErrorBoundary>
                     {/* Global footer — appears under every route. */}
-                    <SiteChrome><Footer /></SiteChrome>
+                    <SiteChrome>{NEW_UI ? <div className="sys-footer-slot"><Footer /></div> : <Footer />}</SiteChrome>
                     {/* Phone tab bar (< 768px, CSS-hidden above). Body padding keeps content clear of it. */}
-                    <SiteChrome><AppBottomNav /></SiteChrome>
+                    {!NEW_UI && <SiteChrome><AppBottomNav /></SiteChrome>}
                 </AuthProvider>
             </BrowserRouter>
         </QueryClientProvider>

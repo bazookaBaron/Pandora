@@ -7,6 +7,7 @@ import { useAvatarUrl } from '../lib/useAvatar'
 import { useMediaQuery } from '../lib/useMediaQuery'
 import { getInitials, stringToColor } from '../lib/avatar'
 import { NAV_SECTIONS, isWorkspacePath, meTarget, sectionFor } from '../lib/sections'
+import { NEW_UI } from '../lib/newUiFlag'
 import { track, TRACK } from '../lib/track'
 import { sectionIcon } from './ui/sectionIcons'
 
@@ -71,7 +72,12 @@ function SectionLinks({ user, active }) {
     )
 }
 
+// the redesign draws its own bars once, above every route (newui/Shell.jsx)
 export default function Navbar() {
+    return NEW_UI ? null : <TopNav />
+}
+
+function TopNav() {
     const { user } = useAuth() || {}
     const location = useLocation()
     const isMobile = useMediaQuery('(max-width: 767px)')
