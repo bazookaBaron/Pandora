@@ -4,7 +4,7 @@ import { groupOf, OFFICE_FIELDS } from '../../nav.js'
 
 export const PLACE = { IN: 'India', US: 'the US', EU: 'Europe' }
 export const TAB = { IN: 'India', US: 'US', EU: 'Europe' }
-export const GROUP = { tech: 'Tech', biz: 'Business and office', sale: 'Sales and creative', care: 'Health and science', eng: 'Engineering and building', ops: 'Logistics and driving', serv: 'People and service' }
+export const GROUP = { tech: 'Tech', biz: 'Business and office', sale: 'Sales and creative', care: 'Health and science', eng: 'Engineering and building', ops: 'Operations and logistics', serv: 'People and service' }
 export const YEARS = [['0-2', '0 to 2'], ['3-5', '3 to 5'], ['6-9', '6 to 9'], ['10+', '10 or more']]
 /** field -> short name, other words people search with */
 const FIELD = {
