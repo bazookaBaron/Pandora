@@ -86,7 +86,7 @@ export function Layer({ label, className = '', scrim = true, onClose, children, 
         const me = {}
         stack.push(me)
         if (scrim) lockScroll()
-        if (!el.contains(document.activeElement)) (el.querySelector('[data-focus]') || el).focus({ preventScroll: true })
+        if (!el.contains(document.activeElement)) (el.querySelector('[data-focus]') || (!scrim && el.querySelector(FOCUS)) || el).focus({ preventScroll: true })
         const key = (e) => {
             if (stack.at(-1) !== me) return
             if (e.key === 'Escape') { e.stopPropagation(); close.current?.() }
@@ -128,6 +128,7 @@ export function Sheet({ title, onClose, footer, className = '', children }) {
 export function Popover({ anchor, label, onClose, align = 'left', className = '', children }) {
     const [at, setAt] = useState(null)
     const id = useId()
+    // placed before the first paint. Never hide it until then: something hidden cannot take the keyboard focus
     useLayoutEffect(() => {
         const place = () => {
             const r = anchor.current?.getBoundingClientRect()
@@ -142,7 +143,7 @@ export function Popover({ anchor, label, onClose, align = 'left', className = ''
         document.addEventListener('pointerdown', out)
         return () => document.removeEventListener('pointerdown', out)
     }, [anchor, id, onClose])
-    return <Layer label={label} scrim={false} onClose={onClose} className={`nui-pop ${className}`} style={{ ...at, visibility: at ? undefined : 'hidden' }}><div id={id}>{children}</div></Layer>
+    return <Layer label={label} scrim={false} onClose={onClose} className={`nui-pop ${className}`} style={at || undefined}><div id={id}>{children}</div></Layer>
 }
 
 // ── small controls ──

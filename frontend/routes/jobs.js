@@ -15,6 +15,7 @@
  */
 import express from 'express'
 import { fetchAll, missingTable } from '../lib/market.js'
+import { companyNames } from '../lib/companyName.js'
 import { cached } from '../lib/microCache.js'
 import { jobsEnabled, jobsIndexFromEnv } from '../lib/jobsIndex.js'
 import { KEY_RE, MULTI, PAGES_GUEST, PAGES_MEMBER, cleanText, decodeCursor, encodeCursor, parseFilters, parseFirst, parseSort } from '../lib/jobsQuery.js'
@@ -86,7 +87,7 @@ export function createJobsRouter({ index, enabled = () => jobsEnabled(), db = su
         if (!enabled() || !index) return fail(res, 404, 'not_enabled', 'Job search is not available.')
         next()
     })
-    router.use(limit(limits.all, ipKey))
+    router.use(limit(limits.all, ipKey), companyNames)
 
     /** The live file, or a 503 answer. */
     const live = (res) => {

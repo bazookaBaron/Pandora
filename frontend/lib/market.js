@@ -12,7 +12,7 @@ import { COUNTRIES, ENOUGH_JOBS, OWN_WEEKS, SCOPES, TECH_FIELDS, fieldsOf, isRol
 const TTL_MS = 10 * 60_000
 // numbers change once a day: an old answer goes out at once and is refreshed behind it
 const STALE = { staleMs: 24 * 60 * 60_000 }
-const LIGHT = 'role,label,field,kind,open,change30,remote_share,pay_cur,pay_p50'
+const LIGHT = 'role,label,field,kind,open,new7,companies,change30,remote_share,pay_cur,pay_p50'
 const DAY_COLS = 'day,open,new,closed,companies,remote,lfl_now,lfl_prev'
 const WEEK_COLS = 'week,days,open,new,closed,companies,remote,lfl'
 const PAST_COLS = 'role,week,open,new,remote_share,pay_usd_p50,part'

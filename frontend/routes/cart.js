@@ -21,6 +21,7 @@ import { autoApplyRequiresPlan } from "../lib/autoapply/limits.js";
 import { requiresActivePlan as realRequiresActivePlan } from "../lib/entitlements.js";
 import { KEY_RE } from "../lib/jobsQuery.js";
 import { missingTable } from "../lib/market.js";
+import { companyNames } from "../lib/companyName.js";
 import { ipKey, makeLimiter } from "../lib/rateKeys.js";
 import { requireAuth as realRequireAuth } from "../lib/requireAuth.js";
 import { supabaseAdmin } from "../lib/supabaseAdmin.js";
@@ -44,7 +45,7 @@ export function createCartRouter({ index, db = supabaseAdmin, env = process.env,
     if (!cartEnabled(env) || !index) return fail(res, 404, "not_enabled", "The cart is not available yet.");
     next();
   });
-  router.use(limit(limits.all, ipKey), requireAuth);
+  router.use(limit(limits.all, ipKey), requireAuth, companyNames);
 
   /** Rows of the live file for these keys (null = closed). Tried once more when the file changes at this very moment. */
   const ask = async (keys) => {

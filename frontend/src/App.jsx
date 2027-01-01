@@ -23,7 +23,7 @@ import { recovery } from './lib/recovery'
 import { forgetReturnTo, peekReturnTo } from './lib/returnTo'
 import { hasOwnChrome, homeFor } from './pages/apply/paths'
 import { NEW_UI } from './lib/newUiFlag'
-import { newRoutes } from './newui/routes'
+import { marketPage, newRoutes } from './newui/routes'
 import { firstPage, needsOnboarding } from './newui/welcome'
 import { firstRun } from './pages/welcome/flow'
 
@@ -105,8 +105,9 @@ const queryClient = new QueryClient({
 // A market address: fetch its code and numbers now, next to the sign-in check instead of after it.
 if (MARKET_ENABLED && typeof window !== 'undefined') {
     const { pathname, search } = window.location
-    if (/^\/market(\/|$)/.test(pathname)) marketPages.site().catch(() => {})
-    if (/^\/(apply\/)?market\/?$/.test(pathname)) warmMarket(queryClient, new URLSearchParams(search).get('c'))
+    const page = NEW_UI ? marketPage : marketPages.site
+    if (/^\/market(\/|$)/.test(pathname)) page().catch(() => {})
+    if (/^\/(apply\/)?market\/?$/.test(pathname)) warmMarket(queryClient, new URLSearchParams(search).get('c'), NEW_UI)
 }
 
 // Don't let the browser restore the previous scroll position on reload/back —

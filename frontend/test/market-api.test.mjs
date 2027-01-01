@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { after, test } from 'node:test'
 import express from 'express'
-import { companyName } from '../lib/companyName.js'
+import { companyName, showCompanies } from '../lib/companyName.js'
 import { compact, createMarketService, fetchAll } from '../lib/market.js'
 import { marketFixtureTables, memoryDb } from '../lib/marketFixtures.js'
 import { addDays, monthOfDays } from '../lib/marketMath.js'
@@ -92,17 +92,32 @@ test('company names: known ones, safe rules, and no change to a name someone wro
     for (const [k, v] of Object.entries(cases)) assert.equal(companyName(k), v, k)
     assert.equal(companyName(null, 'shake-shack'), 'Shake Shack')
     assert.equal(companyName('', ''), '')
+    const body = { jobs: [{ key: 'a', company: 'lowes', company_slug: 'lowes' }], items: [{ company: 'tjx' }], item: null, facets: { company: [{ value: 'lowes', label: 'lowes', count: 2 }], role: [] }, suggestions: [{ kind: 'company', label: 'hyvee' }, { kind: 'role', label: 'nurse' }] }
+    const before = JSON.stringify(body)
+    const out = showCompanies(body)
+    assert.deepEqual([out.jobs[0].company, out.items[0].company, out.facets.company[0].label, out.facets.company[0].value, ...out.suggestions.map((s) => s.label)], ["Lowe's", 'TJX', "Lowe's", 'lowes', 'Hy-Vee', 'nurse'])
+    assert.equal(JSON.stringify(body), before, 'the kept answer is not changed')
 })
 
-/** Counts the waits: every call takes 200 ms and says how many rows there are, like the real API. */
-function slow(tables, ms = 200) {
+/**
+ * Counts the waits without a clock: calls asked for at the same time are answered together, and that is one wait. A call that is
+ * only asked for after an answer is a second one. Every answer says how many rows there are, like the real API.
+ */
+function slow(tables) {
     const real = memoryDb(tables)
-    const seen = { calls: 0 }
+    const seen = { calls: 0, waits: 0 }
+    let open = null
+    // answers go out when the code has nothing left to do but wait: a few empty turns of the event loop
+    const answer = () => (open ||= (async () => {
+        for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r))
+        open = null
+        seen.waits++
+    })())
     return {
         seen,
         from(name) {
             const wrap = (q, all) => new Proxy(q, { get: (t, k) => {
-                if (k === 'then') return (ok, no) => { seen.calls++; return new Promise((r) => setTimeout(r, ms)).then(async () => { const out = await t; return { ...out, ...(out.data ? { count: (await all).data.length } : {}) } }).then(ok, no) }
+                if (k === 'then') return (ok, no) => { seen.calls++; return answer().then(async () => { const out = await t; return { ...out, ...(out.data ? { count: (await all).data.length } : {}) } }).then(ok, no) }
                 return (...a) => { t[k](...a); if (['eq', 'in', 'gte'].includes(k)) all[k](...a); return wrap(t, all) }
             } })
             return wrap(real.from(name), memoryDb(tables, 1e6).from(name))
@@ -112,13 +127,11 @@ function slow(tables, ms = 200) {
 test('a role or a field waits for the database once, not four times', async () => {
     const db = slow(marketFixtureTables())
     const svc = createMarketService({ db })
-    const time = async (fn) => { const t = performance.now(); await fn(); return performance.now() - t }
-    const role = await time(() => svc.role('data-analyst', 'US'))
-    assert.ok(role < 390, `role: ${Math.round(role)} ms`)
-    const field = await time(() => svc.overview('US', 'all', 'qa'))
-    assert.ok(field < 390, `field: ${Math.round(field)} ms`)
-    db.seen.calls = 0
-    const many = slow({ t: Array.from({ length: 1500 }, (_, i) => ({ id: i })) }, 1)
+    const waits = async (fn) => { const before = db.seen.waits; await fn(); return db.seen.waits - before }
+    assert.equal(await waits(() => svc.role('data-analyst', 'US')), 1, 'role')
+    assert.ok(db.seen.calls >= 4, 'several reads, all in that one wait')
+    assert.equal(await waits(() => svc.overview('US', 'all', 'qa')), 1, 'field')
+    const many = slow({ t: Array.from({ length: 1500 }, (_, i) => ({ id: i })) })
     assert.equal((await fetchAll(() => many.from('t').select('*').order('id'))).length, 1500)
-    assert.equal(many.seen.calls, 2)
+    assert.deepEqual(many.seen, { calls: 2, waits: 2 })
 })

@@ -49,3 +49,21 @@ export function companyName(name, slug = '') {
     if (!/^[a-z0-9-]+$/.test(raw)) return raw
     return KNOWN.get(raw.replace(/-/g, '')) || raw.split('-').filter(Boolean).flatMap(split).map(word).join(' ') || raw
 }
+
+const show = (r) => (typeof r?.company === 'string' ? { ...r, company: companyName(r.company, r.company_slug || '') } : r)
+/** An answer of the jobs or cart routes with the names to show. The stored names stay as they are: Auto Apply and the cart compare those. */
+export function showCompanies(body) {
+    if (!body || typeof body !== 'object') return body
+    const out = { ...body }
+    for (const k of ['jobs', 'close_matches', 'items']) if (Array.isArray(out[k])) out[k] = out[k].map(show)
+    for (const k of ['job', 'item']) if (out[k]) out[k] = show(out[k])
+    if (Array.isArray(out.facets?.company)) out.facets = { ...out.facets, company: out.facets.company.map((o) => (o.label ? { ...o, label: companyName(o.label) } : o)) }
+    if (Array.isArray(out.suggestions)) out.suggestions = out.suggestions.map((s) => (s.kind === 'company' ? { ...s, label: companyName(s.label) } : s))
+    return out
+}
+/** Express: every JSON answer behind this goes out with the names to show. */
+export function companyNames(_req, res, next) {
+    const json = res.json.bind(res)
+    res.json = (body) => json(showCompanies(body))
+    next()
+}

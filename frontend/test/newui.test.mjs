@@ -73,3 +73,9 @@ test('after signing in, the page asked for comes first, for a new account too', 
     assert.equal(firstPage(true, null), '/welcome')
     assert.equal(firstPage(false, null), '/jobs')
 })
+
+test('a pop-up is never hidden when it opens: something hidden cannot take the keyboard focus', () => {
+    const kit = readFileSync(new URL('../src/newui/kit.jsx', import.meta.url), 'utf8')
+    const pop = kit.slice(kit.indexOf('export function Popover'), kit.indexOf('// ── small controls'))
+    assert.ok(pop.includes('<Layer') && !/visibility|display:\s*'none'|hidden/.test(pop.replace(/\/\/.*$/gm, '')))
+})

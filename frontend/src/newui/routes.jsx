@@ -6,7 +6,8 @@ import ProtectedRoute from '../components/ProtectedRoute'
 import { movedTo } from './nav'
 
 const Jobs = lazy(() => import('./pages/Jobs'))
-const Market = lazy(() => import('./pages/Market'))
+export const marketPage = () => import('./pages/Market')
+const Market = lazy(marketPage)
 const Contacts = lazy(() => import('./pages/Contacts'))
 const AutoApply = lazy(() => import('./pages/AutoApply'))
 const Profile = lazy(() => import('./pages/Profile'))
