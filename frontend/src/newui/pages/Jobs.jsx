@@ -2,6 +2,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { useJobFacets, useJobSearch } from '../../lib/useJobs'
+import { useOnboarding } from '../../lib/allRoles'
+import { useAuth } from '../../contexts/AuthContext'
 import { authPathFor } from '../../lib/returnTo'
 import { useMediaQuery } from '../../lib/useMediaQuery'
 import { openCart, useCartOpen } from '../cart'
@@ -11,35 +13,25 @@ import { age, count, MODE, payAt, payBar, payText, PAY_SCALE } from './jobs/form
 import { JobBox } from './jobs/JobBox'
 import { SearchBox } from './jobs/SearchBox'
 import { Sign } from './jobs/Sign'
-import { apiFilters, clearAll, clearOne, FILTERS, filterOf, guessRegion, listsFor, onFilters, readState, REGIONS, sortsFor, writeState } from './jobs/state'
+import { apiFilters, clearAll, clearOne, FILTERS, filterOf, guessRegion, onFilters, readState, REGIONS, sortOf, sortsFor, writeState } from './jobs/state'
 import { useCartActions } from './jobs/useCartActions'
 import './jobs/Cart.css'
 import './Jobs.css'
 
 const EMPTY = []
-const OFF = [{}, 'newest']
 
-/** One or two lists read one after the other, as one. */
-function useJobList(s) {
-    const lists = listsFor(s)
-    const a = useJobSearch(...lists[0], { enabled: !s.saved })
-    const aLast = a.data?.pages.at(-1)
-    const two = !!lists[1]
-    const aDone = two && !a.isPlaceholderData && !!aLast && !aLast.next && !aLast.more_needs
-    const b = useJobSearch(...(lists[1] || OFF), { enabled: aDone && !s.saved })
+function useJobList(s, ready) {
+    const a = useJobSearch(apiFilters(s), sortOf(s), { enabled: ready && !s.saved, first: s.mine })
     const facets = useJobFacets(apiFilters(s), { enabled: !s.saved })
-    const now = aDone && b.data ? b : a
     const jobs = useMemo(() => {
         const seen = new Set()
         // a page can come twice when a new file goes live while someone is reading
-        return [...(a.data?.pages || EMPTY), ...((aDone && b.data?.pages) || EMPTY)].flatMap((p) => p.jobs).filter((j) => !seen.has(j.key) && seen.add(j.key))
-    }, [a.data, b.data, aDone])
+        return (a.data?.pages || EMPTY).flatMap((p) => p.jobs).filter((j) => !seen.has(j.key) && seen.add(j.key))
+    }, [a.data])
     return {
-        jobs, facets: facets.data?.facets, first: a.data?.pages[0],
-        total: two ? (facets.isPlaceholderData ? undefined : facets.data?.total) : a.data?.pages[0].total,
-        pending: a.isPending || (aDone && b.isPending && !jobs.length), stale: a.isPlaceholderData, error: a.error || (aDone && b.error) || null,
-        more: now.hasNextPage, loadMore: now.fetchNextPage, loading: now.isFetchingNextPage || (aDone && b.isFetching && !b.data),
-        needs: now.data?.pages.at(-1)?.more_needs, retry: () => { a.refetch(); if (aDone) b.refetch() },
+        jobs, facets: facets.data?.facets, first: a.data?.pages[0], total: a.data?.pages[0].total,
+        pending: a.isPending, stale: a.isPlaceholderData, error: a.error || null,
+        more: a.hasNextPage, loadMore: a.fetchNextPage, loading: a.isFetchingNextPage, needs: a.data?.pages.at(-1)?.more_needs, retry: a.refetch,
     }
 }
 
@@ -62,7 +54,7 @@ function Row({ job, region, wide, open, seen, c, onOpen }) {
             <span className="jb-mo">{MODE[job.mode]}</span>
             <span className="jb-pay num">{pay || <span className="jb-nopay">{job.closed ? 'Closed' : wide ? 'Not shown' : ''}</span>}</span>
             <Range pay={job.pay} region={region} />
-            <span className="jb-age num" title={job.date_is_exact ? undefined : 'First seen by us'}>{age(job.posted_at)}</span>
+            <span className="jb-age num" title={job.date_is_exact ? undefined : 'The advert gives no date'}>{job.date_is_exact ? age(job.posted_at) : ''}</span>
             <span className="jb-m">
                 {wide ? (can && <button type="button" className={`jb-add ${inCart ? 'in' : ''}`} aria-label={`${inCart ? 'Remove from' : 'Add to'} cart: ${job.title}`} onClick={(e) => { e.stopPropagation(); c.toggleCart(job) }}><Icon name={inCart ? 'check' : 'plus'} />{inCart ? 'In cart' : 'Add'}</button>)
                     : inCart ? <span className="in"><Icon name="check" /><span className="vh">In cart</span></span> : can && <><Icon name="auto" /><span className="vh">Auto Apply works</span></>}
@@ -101,8 +93,11 @@ export default function Jobs() {
     const here = useLocation()
     const wide = useMediaQuery('(min-width: 860px)')
     const region = useMemo(() => getStored('jobs.region') || guessRegion(Intl.DateTimeFormat().resolvedOptions().timeZone), [])
-    const s = useMemo(() => readState(params, region), [params, region])
-    const list = useJobList(s)
+    const { user, loading: signingIn } = useAuth()
+    const answers = useOnboarding()
+    const mine = (user && answers.data?.row?.field_id) || undefined
+    const s = useMemo(() => ({ ...readState(params, region), mine }), [params, region, mine])
+    const list = useJobList(s, !signingIn && !(user && answers.isPending))
     const c = useCartActions()
     const [seen, setSeen] = useStored('jobs.seen', EMPTY)
     const seenSet = useMemo(() => new Set(seen), [seen])
@@ -113,7 +108,7 @@ export default function Jobs() {
     const cartOpen = useCartOpen()
     learnFacets(list.facets)
 
-    const savedJobs = useMemo(() => (c.savedList.data?.jobs || EMPTY).map((j) => ({ ...j, posted_at: j.posted_at || j.saved_at, date_is_exact: true, closed: !!j.closed_at })), [c.savedList.data])
+    const savedJobs = useMemo(() => (c.savedList.data?.jobs || EMPTY).map((j) => ({ ...j, date_is_exact: false, closed: !!j.closed_at })), [c.savedList.data])
     const jobs = s.saved ? savedJobs : list.jobs
     for (const j of jobs) { if (j.field) learnFacets({ field: [j.field] }); if (j.city) learnFacets({ city: [j.city] }); if (j.company_value) learnFacets({ company: [{ value: j.company_value, label: j.company }] }) }
 

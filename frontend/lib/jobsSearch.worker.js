@@ -1,14 +1,14 @@
 /**
  * Reads one jobs search file (format: search_index.py in the JobCrawler repo). Runs in a worker thread, because SQLite calls block.
  *
- * The filter columns (12 small numbers per job, about 4 MB) are held in memory as typed arrays. The text index only says which
+ * The filter columns (13 small numbers per job, about 4 MB) are held in memory as typed arrays. The text index only says which
  * jobs match the words; every combination of filters, the exact total and the filter counts are then one pass over those arrays.
  * Job ids run newest first, so "newest" needs no sorting. better-sqlite3 is loaded here only: without it the site still starts.
  *
  * Messages: { id, op, args } -> { id, value } or { id, error }. First message: { ready: info } or { failed: reason }.
  */
 import { parentPort, workerData } from 'node:worker_threads'
-import { MULTI, NOT_STATED, PAGE_SIZE, POSTED, FACETS, correct, matchQuery, wordsOf } from './jobsQuery.js'
+import { FACETS, FIELD_GROUP, GROUPS, MULTI, NOT_STATED, OFFICE_GROUPS, PAGE_SIZE, POSTED, correct, matchQuery, wordsOf } from './jobsQuery.js'
 
 const FORMAT = '1'
 const RANK_NEWEST = 5000 // best match looks at the newest matches only
@@ -65,6 +65,18 @@ export function createEngine(db, { autoApply = [], check = false } = {}) {
     const named = db.prepare('SELECT label, slug FROM suggest WHERE kind = ? AND id = ? AND main = 1 LIMIT 1')
     const numbered = db.prepare('SELECT id FROM suggest WHERE kind = ? AND slug = ? AND main = 1 LIMIT 1').pluck()
     const autoSource = new Uint8Array(65536)
+    // kind of work: the file says it, or it follows from the field (files made before the column)
+    if (!enums.job_group) enums.job_group = Object.entries(GROUPS).map(([slug, label], i) => ({ id: i + 1, slug, label }))
+    byId.group = new Map(enums.job_group.map((e) => [e.id, e]))
+    bySlug.group = new Map(enums.job_group.map((e) => [e.slug, e.id]))
+    col.group = new Uint8Array(top + 1)
+    if (db.pragma('table_info(facet)').some((c) => c.name === 'job_group')) for (const [id, g] of db.prepare('SELECT id, job_group FROM facet').raw().iterate()) col.group[id] = g
+    else for (let i = 1; i <= top; i++) col.group[i] = bySlug.group.get(FIELD_GROUP[byId.field.get(col.field[i])?.slug]) || 0
+    const inOffice = new Uint8Array(256)
+    for (const g of OFFICE_GROUPS) if (bySlug.group.has(g)) inOffice[bySlug.group.get(g)] = 1
+    // jobs without a posting date: kept in order by the day we first saw them, but never counted as posted in the last days
+    const undated = new Uint8Array(top + 1)
+    for (const id of db.prepare('SELECT id FROM jobs WHERE posted IS NULL').pluck().iterate()) undated[id] = 1
     for (const s of autoApply) if (bySlug.source.has(s)) autoSource[bySlug.source.get(s)] = 1
     const canApply = Uint8Array.from(col.source, (s) => autoSource[s])
     if (autoApply.includes('successfactors') && bySlug.source.has('rss')) {
@@ -100,7 +112,7 @@ export function createEngine(db, { autoApply = [], check = false } = {}) {
             }
             out.push({ name, fits })
         }
-        if (f.posted) { const from = builtAt - POSTED[f.posted]; out.push({ name: 'posted', fits: (i) => col.posted[i] >= from }) }
+        if (f.posted) { const from = builtAt - POSTED[f.posted]; out.push({ name: 'posted', fits: (i) => col.posted[i] >= from && !undated[i] }) }
         if (f.pay) out.push({ name: 'pay', fits: (i) => col.has_pay[i] === 1 })
         if (f.auto_apply) out.push({ name: 'auto_apply', fits: (i) => canApply[i] === 1 })
         return out
@@ -127,14 +139,23 @@ export function createEngine(db, { autoApply = [], check = false } = {}) {
         return newest.sort((a, b) => points.get(a) - points.get(b) || a - b)
     }
 
+    /** Newest first inside each: the wanted field, then office jobs, then the others. */
+    function officeFirst(hits, first) {
+        const want = first ? bySlug.field.get(first) : 0
+        const parts = [[], [], []]
+        for (const i of hits) parts[want && col.field[i] === want ? 0 : inOffice[col.group[i]] ? 1 : 2].push(i)
+        return parts.flat()
+    }
+
     const kept = new Map()
-    function found(f, sort) {
-        const key = JSON.stringify([f, sort])
+    function found(f, sort, first) {
+        const key = JSON.stringify([f, sort, first])
         const old = kept.get(key)
         if (old) { kept.delete(key); kept.set(key, old); return old }
         const q = f.q ? matchQuery(f.q) : null
         const hits = pass(q, tests(f))
-        const ids = Int32Array.from((q && sort === 'best' && hits.length > 1 ? rank(q, hits) : hits).slice(0, KEEP_IDS))
+        const order = sort === 'office' ? officeFirst(hits, first) : q && sort === 'best' && hits.length > 1 ? rank(q, hits) : hits
+        const ids = Int32Array.from(order.slice(0, KEEP_IDS))
         const out = { total: hits.length, ids }
         kept.set(key, out)
         if (kept.size > KEEP_LISTS) kept.delete(kept.keys().next().value)
@@ -179,7 +200,7 @@ export function createEngine(db, { autoApply = [], check = false } = {}) {
         return {
             key: r.key, title: r.title, company: r.company, company_value: col.company[i] ? named.get('company', col.company[i])?.slug ?? null : null, company_slug: r.company_slug,
             location: r.location, country: r.country, city: cityOf(col.city[i]),
-            field: choice('field', col.field[i]), role: choice('role', col.role[i]),
+            group: slugOf('group', col.group[i]), field: choice('field', col.field[i]), role: choice('role', col.role[i]),
             mode: slugOf('mode', col.mode[i]), level: slugOf('level', col.level[i]), type: slugOf('type', col.type[i]),
             pay: Array.isArray(pay) ? { min: pay[0] ?? null, max: pay[1] ?? null, currency: pay[2] ?? null, per: 'year' } : null,
             skills: r.skills ? r.skills.split(', ').slice(0, skills) : [],
@@ -200,8 +221,8 @@ export function createEngine(db, { autoApply = [], check = false } = {}) {
     }
 
     const ops = {
-        search({ page = 1, sort = 'newest', ...f }) {
-            const { total, ids } = found(f, sort)
+        search({ page = 1, sort = 'newest', first, ...f }) {
+            const { total, ids } = found(f, sort, first)
             const part = pageOf(ids, page, !f.company)
             const out = { version: meta.version, updated_at: meta.built_at, total, did_you_mean: null, jobs: cards(part.ids), close_matches: [], more: part.more }
             if (f.q && page === 1 && total < FEW) {
@@ -227,7 +248,7 @@ export function createEngine(db, { autoApply = [], check = false } = {}) {
             const since = Object.entries(POSTED).map(([k, s]) => [k, builtAt - s])
             let total = 0
             const add = (n, i) => {
-                if (n === 'posted') { more.any++; for (const [k, from] of since) if (col.posted[i] >= from) more.posted[k]++ } else if (n === 'pay') more.pay += col.has_pay[i]
+                if (n === 'posted') { more.any++; if (!undated[i]) for (const [k, from] of since) if (col.posted[i] >= from) more.posted[k]++ } else if (n === 'pay') more.pay += col.has_pay[i]
                 else if (n === 'auto_apply') more.auto_apply += canApply[i]
                 else { tally[n][col[n][i]]++; if (n === 'country' && col.region[i] === EUROPE) more.europe++ }
             }
