@@ -15,6 +15,8 @@ const STALE = { staleMs: 24 * 60 * 60_000 }
 const LIGHT = 'role,label,field,kind,open,new7,companies,change30,remote_share,pay_cur,pay_p50'
 const DAY_COLS = 'day,open,new,closed,companies,remote,lfl_now,lfl_prev'
 const WEEK_COLS = 'week,days,open,new,closed,companies,remote,lfl'
+// From 1 January 2027 India's jobs are kept for 60 days, not 15: the weeks before count five times fewer and would draw a jump
+const WEEKS_FROM = { IN: '2027-01-04' }
 const PAST_COLS = 'role,week,open,new,remote_share,pay_usd_p50,part'
 
 export const marketEnabled = (env = process.env) => env.MARKET_ENABLED === '1'
@@ -129,7 +131,7 @@ export function createMarketService({ db, sample = false }) {
     const seriesOf = (country, roles) => guard(async () => {
         const read = (name, cols, key) => fetchAll(() => table(name, cols)().eq('country', country).in('role', roles).order(key).order('role'))
         const [daily, weekly] = await Promise.all([read('market_day', DAY_COLS, 'day'), read('market_week', WEEK_COLS, 'week')])
-        return { daily, weekly }
+        return { daily, weekly: weekly.filter((w) => w.week >= (WEEKS_FROM[country] || '')) }
     }, { daily: [], weekly: [] })
     const runs = () => keep('runs', () => guard(() => fetchAll(() => table('market_run', '*')().order('day')), []))
     const nowRows = (country, roles) => guard(() => fetchAll(() => table('market_now', '*')().eq('country', country).in('role', roles).order('role')), [])
