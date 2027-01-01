@@ -280,3 +280,13 @@ BEGIN
     EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO service_role', f);
   END LOOP;
 END $$;
+
+-- Applied 2027-01-01. Without this the planner guesses a handful of companies and loops over all 10,000 for each contact (4 s instead of 0.5 s).
+DO $$
+DECLARE f regprocedure;
+BEGIN
+  FOR f IN SELECT p.oid::regprocedure FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+            WHERE n.nspname = 'public' AND p.proname IN ('lead_list', 'lead_companies', 'lead_facets') LOOP
+    EXECUTE format('ALTER FUNCTION %s SET enable_nestloop = off', f);
+  END LOOP;
+END $$;
