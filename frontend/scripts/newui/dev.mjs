@@ -7,7 +7,7 @@
  * Real routers (jobs, cart, market, contacts, onboarding, Auto Apply) over made-up rows in memory.
  * Sign in with any e-mail and password (it is not checked), or use shot.py --in.
  * States for screenshots, kept until changed: /api/__dev?welcome=1 (a new account that has not answered the first questions), ?cart_ready=0 (Auto Apply not ready), ?balance=0, ?consent=0, ?cart=0 and ?leads=0 and
- * ?market=0 and ?jobs=0 (switched off), ?slow=1500 (ms), ?fail=jobs|cart|market|leads (500), ?leads_used=9 (addresses opened today), ?reset=1.
+ * ?market=0 and ?jobs=0 (switched off), ?runs=running|paused|finished|failed|broke|asks|old (Auto Apply batches), ?setup=0 (not set up), ?slow=1500 (ms), ?fail=jobs|cart|market|leads (500), ?leads_used=9 (addresses opened today), ?reset=1.
  */
 import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, rmSync } from "node:fs";
@@ -18,6 +18,7 @@ import express from "express";
 import { createServer } from "vite";
 import { REQUIRED_QUESTIONS } from "../../lib/autoapply/profileGate.js";
 import { createFakeDb } from "../../test/fixtures/fakeSupabase.mjs";
+import { autoApplyRows } from "./autoapply-sample.mjs";
 import { manyJobs, writeJobsFile } from "../../test/fixtures/jobsFile.mjs";
 
 const at = process.argv.indexOf("--port");
@@ -58,14 +59,16 @@ const USER = { id: ME, aud: "authenticated", role: "authenticated", email: "asha
 const PROFILE = { id: ME, email: USER.email, full_name: "Asha Example", position: "Business Analyst", company: "Northfield Foods", years_of_experience: 4, country: "IN", avatar_url: null, receive_referral_notifications: true };
 const ago = (days) => new Date(Date.now() - days * 86400000).toISOString();
 
-const start = () => ({ cart_ready: "1", balance: "150000", consent: "1", cart: "1", leads: "1", market: "1", jobs: "1", welcome: "0", slow: "0", fail: "" });
+const start = () => ({ cart_ready: "1", balance: "150000", consent: "1", cart: "1", leads: "1", market: "1", jobs: "1", welcome: "0", slow: "0", runs: "", setup: "1", fail: "" });
 let state = start();
 let db;
 function fill() {
+  const runs = autoApplyRows(state.runs, ME);
   db = createFakeDb({
-    aa_profiles: [{ user_id: ME, consent_at: state.consent === "1" ? ago(20) : null, onboarding_done: true, resume_path: "sample.pdf", apply_alias: "asha.e@mail.example.test", prefs: { apply_country: "IN" }, profile: { name: "Asha Example", phone: "+91 98765 43210", location: "Pune", education: [{ school: "Sample University" }] } }],
-    aa_answers: Object.keys(REQUIRED_QUESTIONS).map((question_key) => ({ user_id: ME, question_key, answer: question_key === "facts.currently_employed" ? "No" : "1" })),
-    aa_wallets: [{ user_id: ME, balance_paise: Number(state.balance), held_paise: 0 }],
+    ...runs,
+    aa_profiles: state.setup === "0" ? [] : [{ user_id: ME, consent_at: state.consent === "1" ? ago(20) : null, onboarding_done: true, resume_path: "sample.pdf", apply_alias: "asha.e@mail.example.test", prefs: { apply_country: "IN" }, profile: { name: "Asha Example", phone: "+91 98765 43210", location: "Pune", education: [{ school: "Sample University" }] } }],
+    aa_answers: state.setup === "0" ? [] : Object.keys(REQUIRED_QUESTIONS).map((question_key) => ({ user_id: ME, question_key, answer: question_key === "facts.currently_employed" ? "No" : "1" })),
+    aa_wallets: [{ user_id: ME, balance_paise: Number(state.balance), held_paise: (runs.aa_tasks || []).filter((t) => t.lease_until).length * 3000 }],
     user_onboarding: state.welcome === "1" ? [] : [{ user_id: ME, goal: "apply", field_id: "finance", roles: ["Business Analyst"], years: "3-5", country: "IN", cities: ["Pune"], remote: true, step: 5, experience: "all", completed_at: ago(20), skipped_at: null }],
     aa_role_counts: ["Business Analyst", "Accountant", "Product Manager", "Software Engineer", "Data Analyst", "Recruiter"].flatMap((role, i) => ["IN", "US", "EU"].map((country, j) => ({ role, country, n: 900 - i * 120 + j * 300, updated_at: ago(0) }))),
     aa_health: [{ component: "scheduler", status: "ok", last_seen: new Date(Date.now() + 3600_000).toISOString(), stats: { ...(state.cart_ready === "1" ? { cart_ready: 1 } : {}), interval_s: 300 } }],
@@ -101,7 +104,7 @@ const optionalAuth = (req, _res, next) => { req.user = signed(req) ? USER : null
 const app = express();
 app.use((req, res, next) => { res.set({ "Access-Control-Allow-Origin": req.headers.origin || "*", "Access-Control-Allow-Headers": "*, authorization, apikey, content-type, x-client-info, x-supabase-api-version, prefer, accept-profile, content-profile", "Access-Control-Allow-Methods": "*" }); return req.method === "OPTIONS" ? res.sendStatus(204) : next(); });
 app.use(express.json({ limit: "5mb" }));
-app.get("/api/__dev", (req, res) => { if (req.query.reset) state = start(); Object.assign(state, req.query); if (req.query.reset || req.query.welcome || req.query.balance || req.query.cart_ready || req.query.consent) { const cart = db.tables.apply_cart; fill(); if (cart && !req.query.reset) db.tables.apply_cart = cart; } res.json(state); });
+app.get("/api/__dev", (req, res) => { if (req.query.reset) state = start(); Object.assign(state, req.query); if (req.query.reset || req.query.welcome || req.query.balance || req.query.cart_ready || req.query.consent || req.query.runs !== undefined || req.query.setup) { const cart = db.tables.apply_cart; fill(); if (cart && !req.query.reset) db.tables.apply_cart = cart; } res.json(state); });
 app.use("/api", (req, res, next) => {
   const part = req.path.split("/")[1];
   const go = () => (state[part] === "0" ? res.status(404).json({ error: { code: "not_enabled", message: "This is not available yet." } }) : state.fail === part ? res.status(500).json({ error: { code: "failed", message: "This did not load. Try again." } }) : next());
@@ -115,7 +118,7 @@ app.use("/api/cart", createCartRouter({ index, db: live, env, requireAuth, requi
 app.use("/api/market", createMarketRouter({ service: createMarketService({ db: memoryDb(marketFixtureTables()), sample: true }), env }));
 app.use("/api/leads", createLeadsRouter({ service: createLeadsService({ db: live, env }), auth: requireAuth, env }));
 app.use("/api/onboarding", createOnboardingRouter({ db: live, env, authenticate: requireAuth, maybeAuth: optionalAuth, limiter: (_q, _s, n) => n() }));
-app.use("/api/autoapply", createAutoApplyRouter({ db: live, mailDb: createFakeDb(), env, authenticate: requireAuth, requiresActivePlan: async () => ({ ok: true }), getUserPlan: async () => "pro", getUserCountry: async () => "IN" }));
+app.use("/api/autoapply", createAutoApplyRouter({ db: live, mailDb: live, env, authenticate: requireAuth, requiresActivePlan: async () => ({ ok: true }), getUserPlan: async () => "pro", getUserCountry: async () => "IN" }));
 
 // short samples for the rest
 app.get("/api/entitlements/me", requireAuth, (_q, res) => res.json({ plan: "free", limits: null, usage: {}, currency: "INR", currency_known: true, subscription: null }));
