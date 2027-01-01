@@ -126,7 +126,7 @@
 .p-contacts .ct-fslot{display:flex;border-radius:6px;flex:none}.p-contacts .ct-fslot.on{background:var(--brand-soft)}
 .p-contacts .ct-fb{display:flex;align-items:center;gap:3px;height:34px;padding:0 6px 0 10px;border-radius:6px;font-size:14px;white-space:nowrap}.p-contacts .ct-fb svg.i{width:15px;height:15px;color:var(--ink2)}.p-contacts .ct-fb:hover,.p-contacts .ct-fb[aria-expanded=true]{background:var(--sunk)}
 .p-contacts .on .ct-fb{font-weight:600;padding-right:2px;background:none}.p-contacts .on .ct-fb span{max-width:150px;overflow:hidden;text-overflow:ellipsis}.p-contacts .ct-fx{width:28px;height:34px;display:grid;place-items:center}.p-contacts .ct-fx svg.i{width:14px;height:14px}
-.ct-pop{width:280px}.ct-pop .ct-find input{height:38px;font-size:14px}.ct-pop .ct-opts{padding:4px 0}.ct-pop .ct-opt{min-height:34px}.ct-pop .ct-opt:hover{background:var(--sunk)}.ct-pop .ct-opt input{width:16px;height:16px}
+.ct-pop,.ct-pop *{transition-property:none}.ct-pop{width:280px}.ct-pop .ct-find input{height:38px;font-size:14px}.ct-pop .ct-opts{padding:4px 0}.ct-pop .ct-opt{min-height:34px}.ct-pop .ct-opt:hover{background:var(--sunk)}.ct-pop .ct-opt input{width:16px;height:16px}
 .p-contacts .ct-note{padding:8px 0;border-bottom:1px solid var(--line)}
 .p-contacts .ct-th,.p-contacts .ct-row{display:grid;grid-template:none;grid-template-columns:var(--ct-c);column-gap:14px;padding:0 0 0 4px}
 .p-contacts .ct-th{order:4;position:sticky;top:calc(var(--nui-top) + 50px);z-index:9;height:30px;align-items:center;background:var(--bg);border-bottom:1px solid var(--line2);font:500 13px var(--fc);color:var(--ink2)}
@@ -140,7 +140,7 @@
 /* the open row keeps the company name's left edge; jobs on the left, who hires on the right */
 .p-contacts .ct-panel{padding:0 14px 6px 48px}
 .p-contacts .ct-pos{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);column-gap:40px;padding:2px 0}
-.p-contacts .ct-ph{min-height:40px}.p-contacts .ct-pay{padding:2px 0 8px}.p-contacts .ct-pay li{grid-template-columns:16px minmax(0,1fr) 150px minmax(0,1.5fr);gap:0 10px;padding:0;min-height:28px;max-width:900px}.p-contacts .ct-pay small{grid-column:auto;padding-left:14px}
+.p-contacts .ct-ph{min-height:40px;align-self:start}.p-contacts .ct-pay{padding:2px 0 8px}.p-contacts .ct-pay li{grid-template-columns:16px minmax(0,1fr) 150px minmax(0,1.5fr);gap:0 10px;padding:0;min-height:28px;max-width:900px}.p-contacts .ct-pay small{grid-column:auto;padding-left:14px}
 .p-contacts .ct-job{grid-template:"s t c p a b" 40px/16px minmax(0,1fr) 110px 104px 32px 70px;column-gap:10px;min-height:40px}.p-contacts .ct-job>:first-child{align-self:center;margin:0}
 .p-contacts .ct-jp,.p-contacts .ct-ja{text-align:right}
 .p-contacts button.ct-add{height:32px;padding:0 8px;border-radius:6px;justify-self:start;margin-left:4px}.p-contacts button.ct-add:hover{background:var(--brand-soft)}

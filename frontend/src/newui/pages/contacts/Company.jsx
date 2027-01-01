@@ -126,7 +126,7 @@ function Panel({ id, user, row, s, cart, me }) {
                     {p.who.length ? <ul className="ct-who" aria-label={`Hires for ${p.title}`}>{p.who.map((c) => once(c, p.jobs[0]?.title))}</ul> : box ? <p className="ct-nc ct-up">No named person yet. Use the shared mailbox.</p> : null}
                 </section>
             ))}
-            {see.length < pos.length && <button type="button" className="ct-more" onClick={() => setAll(true)}>Show all {pos.length} positions<Icon name="down" /></button>}
+            {see.length < pos.length && <button type="button" className="ct-more" onClick={() => setAll(true)}>Show all positions<Icon name="down" /></button>}
             {list.hasNextPage && <button type="button" className="ct-more" disabled={list.isFetchingNextPage} onClick={() => list.fetchNextPage()}>Show more contacts<Icon name="down" /></button>}
             {more && <Link className="ct-more" to={jobsLink(company.slug, s.country)}>See all jobs at this company<Icon name="right" /></Link>}
         </div>

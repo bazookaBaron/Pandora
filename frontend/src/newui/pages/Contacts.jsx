@@ -73,7 +73,7 @@ function List({ user, me }) {
             <div className="ct-top">
                 <h1 className="num" role="status">{total === undefined ? 'Companies' : companies(total)}</h1>
                 <div className="ct-reg" role="group" aria-label="Country">{REGIONS.map(([v, l]) => <button key={v} type="button" aria-pressed={s.country === v} onClick={() => go({ ...s, country: v })}>{l}</button>)}</div>
-                <p className="ct-left num">{quota && <><b>{quota.remaining}</b> of {quota.limit} addresses left today{quota.remaining === 0 && `, more at ${resetTime()}`}</>}</p>
+                <p className="ct-left num">{quota && <><b>{quota.remaining}</b> of {quota.limit} addresses left today</>}</p>
             </div>
             <div className="ct-bar">
                 <SearchBox user={user} s={s} onChange={go} />

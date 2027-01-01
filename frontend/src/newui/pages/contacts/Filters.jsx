@@ -1,5 +1,5 @@
 // The choices of one filter, the desktop button with its pop-up, and the sheet for phones.
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useLeadCompanies, useLeadFacets } from '../../../lib/useLeads'
 import { Icon, Layer, Popover, Sk } from '../../kit'
 import { Sign } from '../jobs/Sign'
@@ -40,6 +40,8 @@ export function FilterButton({ id, name, s, facets, onChange }) {
     const ref = useRef(null)
     const [open, setOpen] = useState(false)
     const close = useCallback(() => setOpen(false), [])
+    // the pop-up is still hidden when it asks for focus itself
+    useEffect(() => { if (open) { const f = requestAnimationFrame(() => document.querySelector('.ct-pop [data-focus], .ct-pop input')?.focus()); return () => cancelAnimationFrame(f) } }, [open])
     const on = labelOf(s, id)
     return (
         <span className={`ct-fslot ${on ? 'on' : ''}`}>
