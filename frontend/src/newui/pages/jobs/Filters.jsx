@@ -7,7 +7,8 @@ import { Sign } from './Sign'
 import { apiFilters, clearOne, FILTERS, filterOf, isOn, sortOf, sortsFor, toggleValue } from './state'
 
 const names = new Map() // 'city:pune-in' -> 'Pune', from every answer that named it
-const nice = (id, v, label) => (v === 'none' ? 'Not stated' : id === 'mode' ? MODE[v] || label : id === 'level' ? LEVEL[v] || label : id === 'group' ? GROUP[v] || label : label)
+const ORDER = [...Object.keys(GROUP), 'none']
+const nice = (id, v, label) => (v === 'none' ? (id === 'group' ? 'Not known' : 'Not stated') : id === 'mode' ? MODE[v] || label : id === 'level' ? LEVEL[v] || label : id === 'group' ? GROUP[v] || label : label)
 export const learn = (id, v, label) => { if (v && label) names.set(`${id}:${v}`, label) }
 export function learnFacets(facets) { for (const [id, list] of Object.entries(facets || {})) for (const o of list) learn(id, o.value, nice(id, o.value, o.label)) }
 /** "Pune", "Pune +2", "Last 3 days" */
@@ -35,6 +36,7 @@ export function Options({ id, s, facets, onChange, name }) {
     const typed = find.trim().toLowerCase()
     let list = typed && id !== 'field' ? found.data?.facets?.[id] : base
     if (id === 'field') list = list?.filter((o) => !typed || ` ${o.label}`.toLowerCase().includes(` ${typed}`))
+    if (id === 'group') list = list && ORDER.map((v) => list.find((o) => o.value === v)).filter(Boolean)
     if (id === 'pay') list = base && [{ value: '', label: 'Any' }, { value: '1', label: 'Only jobs that show pay', count: base[0]?.count || 0 }]
     if (id === 'posted') list = list?.map((o) => (o.value === 'any' ? { ...o, value: '' } : o))
     const chosen = (v) => (f.multi ? s[id].includes(v) : id === 'pay' ? s.pay === (v === '1') : s[id] === v)

@@ -221,7 +221,7 @@ export default function Jobs() {
                         {s.saved ? (c.user ? <><h2>No saved jobs</h2><p>Open a job and press the bookmark.</p></> : <><h2>Sign in to see saved jobs</h2><p><Link to={authPathFor(here)}>Sign in</Link></p></>) : (
                             <>
                                 <h2>{on.length + !!s.q + s.auto_apply > 1 ? 'No job fits all of this' : 'No jobs found'}</h2>
-                                {on.length + !!s.q + s.auto_apply > 0 && <><p>Take one off to see jobs:</p><TakeOff s={s} onDrop={drop} /><button type="button" className="jb-line-btn" onClick={() => show(clearAll(s))}>Clear all filters</button></>}
+                                {on.length + !!s.q + s.auto_apply > 0 && <><p className="jb-take">Take one off to see jobs:</p><TakeOff s={s} onDrop={drop} /><button type="button" className="jb-line-btn" onClick={() => show(clearAll(s))}>Clear all filters</button></>}
                             </>
                         )}
                     </div>

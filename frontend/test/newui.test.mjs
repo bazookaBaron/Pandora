@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import { NEW_UI } from '../src/lib/newUiFlag.js'
 import { groupOf, isBare, movedTo, NAV, OFFICE_FIELDS, sectionOf } from '../src/newui/nav.js'
-import { needsOnboarding } from '../src/newui/welcome.js'
+import { firstPage, needsOnboarding } from '../src/newui/welcome.js'
 import { buildHeadTags, classifyRoute } from '../lib/seoHead.js'
 
 const dir = new URL('../src/newui/', import.meta.url)
@@ -65,4 +65,11 @@ test('/jobs is a public page with its own title, /contacts is not indexed, old c
     assert.match(head, /canonical" href="https:\/\/www\.vloombox\.in\/jobs"/)
     assert.equal(classifyRoute('/contacts').kind, 'noindex')
     assert.equal(classifyRoute('/jobs/company/google').kind, 'passthrough')
+})
+
+test('after signing in, the page asked for comes first, for a new account too', () => {
+    assert.equal(firstPage(true, '/contacts'), '/contacts')
+    assert.equal(firstPage(false, '/contacts'), '/contacts')
+    assert.equal(firstPage(true, null), '/welcome')
+    assert.equal(firstPage(false, null), '/jobs')
 })
