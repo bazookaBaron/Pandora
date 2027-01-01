@@ -177,6 +177,8 @@ export function FillForm({ keys, d, set, errors }) {
     const put = (k, v) => set({ ...d, a: withAnswer(d.a, k, v) })
     // a "yes" here can need one more answer
     const all = Object.values(PANELS).map((p) => [p.title, p.keys.filter((k) => applies(k, d.a) && (keys.includes(k) || errors[k] || (keys.includes('facts.currently_employed') && ['fields.current_title', 'fields.current_company'].includes(k))))])
-    return all.filter(([, l]) => l.length).map(([t, l]) => <fieldset key={t}><legend>{t}</legend><div className="pf-grid">{l.map((k) => <Answer key={k} k={k} a={d.a} set={put} error={errors[k]} />)}</div></fieldset>)
+    const draw = (l) => l.map((k) => <Answer key={k} k={k} a={d.a} set={put} error={errors[k]} />)
+    if (all.flatMap(([, l]) => l).length <= 8) return <div className="pf-grid is-flat">{draw(all.flatMap(([, l]) => l))}</div>
+    return all.filter(([, l]) => l.length).map(([t, l]) => <fieldset key={t}><legend>{t}</legend><div className="pf-grid">{draw(l)}</div></fieldset>)
 }
 export const fillKeys = (keys, d) => [...new Set([...keys, ...(keys.includes('facts.currently_employed') && d.a['facts.currently_employed'] === 'yes' ? ['fields.current_title', 'fields.current_company'] : [])])]

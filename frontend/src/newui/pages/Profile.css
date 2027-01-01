@@ -45,6 +45,7 @@
 .pf-av:has(:focus-visible),.pf-pick:has(:focus-visible){outline:2px solid var(--brand);outline-offset:2px}
 .pf-need{display:flex;align-items:center;justify-content:space-between;gap:10px 16px;border-top:1px solid var(--line);padding:9px 14px}
 .pf-need p{display:flex;gap:8px;text-wrap:pretty;min-width:0}.pf-need svg{width:18px;height:21px;flex:none;color:var(--warn)}.pf-need.is-ok svg{color:var(--brand)}.pf-need b{font-weight:600}
+.pf-nb{white-space:nowrap}
 .pf-need p button{display:inline;color:var(--warn);font-weight:500;text-decoration:underline;text-decoration-color:color-mix(in srgb,currentColor 45%,transparent);text-underline-offset:3px}.pf-need p button:hover{text-decoration-color:currentColor}
 
 /* editing, inside the same panel */
@@ -74,6 +75,7 @@
 .pf-sug{position:absolute;z-index:6;top:calc(100% + 4px);left:0;right:0;max-height:264px;overflow-y:auto;background:var(--raise);border:1px solid var(--line2);border-radius:6px;box-shadow:0 8px 20px rgb(0 0 0/.16);padding:4px}
 .pf-sug li{padding:8px 9px;border-radius:4px;cursor:pointer;line-height:1.35;overflow-wrap:anywhere}.pf-sug li:hover,.pf-sug [aria-selected=true]{background:var(--brand-soft)}
 .pf-tok{display:flex;flex-wrap:wrap;gap:4px;padding:4px;align-items:center;cursor:text}.pf-tok>input{flex:1 1 90px;min-width:0;border:0;background:none;color:inherit;min-height:30px;padding:0 5px;outline:0;font:inherit;font-size:16px}
+.p-profile .pf-tok>input:focus{outline:0}
 .pf-tk{display:inline-flex;align-items:center;border-radius:4px;background:var(--brand-soft);padding-left:8px;font-size:14px;min-height:34px;max-width:100%;overflow-wrap:anywhere}.pf-tk button{width:34px;height:34px;display:grid;place-items:center;color:var(--ink2);flex:none}.pf-tk button:hover{color:var(--ink)}.pf-tk svg{width:13px;height:13px}
 .pf-h{font-size:12.5px;line-height:1.4;color:var(--ink2);margin-top:3px}.pf-h.is-bad{color:var(--bad);font-weight:500}.pf-h:empty{display:none}
 .pf-bar{display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px;position:sticky;bottom:var(--bnav-h);background:var(--raise);border-top:1px solid var(--line);margin:14px -14px -12px;padding:9px 14px;border-radius:0 0 8px 8px;z-index:3}
@@ -85,7 +87,7 @@
 .pf-rm{font-size:13.5px;font-weight:500;color:var(--bad);min-height:44px;text-decoration:underline;text-decoration-color:color-mix(in srgb,currentColor 40%,transparent);text-underline-offset:3px;flex:none}
 .pf-add{display:inline-flex;align-items:center;gap:6px;min-height:44px;font-weight:500;font-size:14px;color:var(--brand)}.pf-add svg{width:15px;height:15px}.pf-add:hover{text-decoration:underline;text-underline-offset:3px}
 .pf-fill{border-top:1px solid var(--line);padding:12px 14px}.pf-fill>.pf-h{margin:2px 0 0;font-size:13.5px}
-.p-profile .pf-fill fieldset{margin-top:14px;border-top:1px solid var(--line);padding-top:10px}.pf-fill legend{float:left;padding:0;width:100%;font-weight:600;margin-bottom:8px}.pf-fill legend+*{clear:both}
+.p-profile .pf-fill fieldset{margin-top:14px;border-top:1px solid var(--line);padding-top:10px}.pf-grid.is-flat{margin-top:12px}.pf-fill legend{float:left;padding:0;width:100%;font-weight:600;margin-bottom:8px}.pf-fill legend+*{clear:both}
 
 /* resume */
 .pf-file{display:flex;gap:8px;align-items:center;font-weight:600;padding:4px 0;overflow-wrap:anywhere}.pf-file svg{width:17px;height:17px;flex:none;color:var(--ink2)}
@@ -97,6 +99,7 @@
 .pf-acc .pf-dl>div:not(.is-open){grid-template-columns:118px minmax(0,1fr) auto;align-items:center;min-height:44px;padding:3px 0}
 .pf-acc .a:empty{display:none}.pf-acc small{display:block}.pf-acc .pf-lk{min-height:32px;display:inline-flex;align-items:center}
 .pf-acc .is-open{align-items:start;min-height:44px}.pf-acc .is-open>dt{padding-top:10px}.pf-acc .is-open .pf-chk{margin-right:16px}
+.pf-open .pf-in .pf-lk{flex:none;white-space:nowrap}
 .pf-open{display:grid;gap:4px;padding:2px 0 8px;animation:pf-in .16s}.pf-open .pf-in{flex-wrap:nowrap}.pf-acts{display:flex;gap:14px;align-items:center;margin-top:4px}
 .pf-ico{width:36px;height:36px;display:grid;place-items:center;color:var(--ink2);border-radius:6px;margin-right:-9px}.pf-ico:hover{color:var(--ink);background:var(--brand-soft)}.pf-ico svg{width:17px;height:17px}
 .pf-links{display:flex;flex-wrap:wrap;gap:4px 20px;align-items:center;border-top:1px solid var(--line);margin-top:8px;padding-top:10px}.pf-links .pf-lk{color:var(--ink2);font-weight:400;min-height:44px;display:inline-flex;align-items:center}.pf-links .pf-lk:hover{color:var(--ink)}

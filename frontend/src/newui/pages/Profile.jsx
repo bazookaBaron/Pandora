@@ -1,5 +1,5 @@
 // One profile for everyone: what Auto Apply fills in, in separate panels that each edit in place, and the account below them.
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { Icon, Page, Sk, State, errorText, toast } from '../kit'
 import { useAuth } from '../../contexts/AuthContext'
@@ -24,6 +24,10 @@ const QUIET = { meta: { inlineError: true, success: false, successMessage: false
 // An edit that was not saved stays here while the page is away. Memory only: these are private details.
 let kept = null
 let pages = 0
+
+/** One message at a time: a stack of them would cover the Save button. */
+let last
+const say = (kind, ...args) => { if (last) toast.dismiss(last); last = (kind ? toast[kind] : toast)(...args) }
 
 const changed = (e) => !!e && JSON.stringify(tidy(e.d)) !== JSON.stringify(e.from)
 const scopeOf = (e) => (e.id === 'fill' ? { keys: fillKeys(e.keys, e.d), parts: e.prefs && (e.d.titles.length || e.d.locations.length) ? ['prefs'] : [] }
@@ -51,7 +55,7 @@ export default function Profile() {
     )
 }
 
-const Head = ({ user, name }) => <section className="pf-p" aria-label="Summary"><div className="pf-id"><Avatar user={user} /><div><h1>{name}</h1></div></div></section>
+const Head = ({ user, name }) => <section className="pf-p" aria-label="Summary"><div className="pf-id"><Avatar user={user} name={name} /><div><h1>{name}</h1></div></div></section>
 
 function Loading() {
     const cols = COLS[colsNow()]
@@ -110,7 +114,7 @@ function Body({ user, me, saved, onboarding, field, guard, name }) {
             const { edit: e, dirty: d } = live.current
             if (!d) return
             kept = { uid: user.id, edit: e }
-            setTimeout(() => { if (!pages && kept) toast('Your profile change is not saved', { action: { label: 'Go back', onClick: () => nav('/profile') }, duration: 9000 }) }, 0)
+            setTimeout(() => { if (!pages && kept) say(null, 'Your profile change is not saved', { action: { label: 'Go back', onClick: () => nav('/profile') }, duration: 9000 }) }, 0)
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [user.id])
@@ -144,7 +148,7 @@ function Body({ user, me, saved, onboarding, field, guard, name }) {
         } finally { setBusy(false) }
         shut()
         const back = undoOf(s, { ...ctx, from: e.from })
-        toast.success(e.id === 'fill' ? 'Answers saved' : e.id === 'start' ? 'Profile started' : `${PANELS[e.id].title} saved`, back ? { action: { label: 'Undo', onClick: () => send(back).then(() => toast('Put back'), (x) => toast.error(errorText(x))) } } : undefined)
+        say('success', e.id === 'fill' ? 'Answers saved' : e.id === 'start' ? 'Profile started' : `${PANELS[e.id].title} saved`, back ? { action: { label: 'Undo', onClick: () => send(back).then(() => say(null, 'Put back'), (x) => say('error', errorText(x))) }, duration: 8000 } : undefined)
         return true
     }
     /** Saves what is open first; false when that could not be done. */
@@ -152,7 +156,7 @@ function Body({ user, me, saved, onboarding, field, guard, name }) {
         if (busy) return false
         if (!edit || !dirty) return true
         const ok = await commit(edit)
-        if (!ok) toast.error(`${edit.id === 'fill' ? 'Your answers are' : `${PANELS[edit.id]?.title || 'Your profile'} is`} not saved. Fix it first, or cancel.`)
+        if (!ok) say('error', `${edit.id === 'fill' ? 'Your answers are' : `${PANELS[edit.id]?.title || 'Your profile'} is`} not saved. Fix it first, or cancel.`)
         return ok
     }
     async function start(id, key) {
@@ -166,7 +170,7 @@ function Body({ user, me, saved, onboarding, field, guard, name }) {
     const cancel = () => {
         const was = edit
         shut()
-        if (changed(was)) toast('Changes dropped', { action: { label: 'Bring back', onClick: () => { setOpen((o) => new Set(o).add(was.id)); setEdit(was) } } })
+        if (changed(was)) say(null, 'Changes dropped', { action: { label: 'Bring back', onClick: () => { setOpen((o) => new Set(o).add(was.id)); setEdit(was) } }, duration: 8000 })
     }
     const go = (k) => {
         if (k !== 'resume') return start(panelOf(k), k)
@@ -175,7 +179,7 @@ function Body({ user, me, saved, onboarding, field, guard, name }) {
     }
     guard.current = () => {
         if (!dirty || empty) return true
-        toast.error('Save or cancel your change first.')
+        say('error', 'Save or cancel your change first.')
         focusLater('.pf-bar button'); setEdit({ ...edit })
         return false
     }
@@ -212,8 +216,9 @@ function Body({ user, me, saved, onboarding, field, guard, name }) {
         try {
             if (hasWork(s)) await send(s)
             const n = items.length - not.length
-            if (not.length) toast.error(`Not added, because they need a check: ${not.join(', ')}. Type them in yourself.`)
-            if (n) toast.success(`${n} ${n === 1 ? 'fact' : 'facts'} added`)
+            const done = `${n} ${n === 1 ? 'fact' : 'facts'} added`
+            if (not.length) say('error', `${n ? `${done}. ` : ''}Type these in yourself, they did not fit: ${not.join(', ')}.`)
+            else say('success', done)
             setReview(null)
         } catch (x) { setReview({ ...review, busy: false, error: Object.values(serverErrors(x))[0] || errorText(x) }) }
     }
@@ -300,16 +305,16 @@ function Body({ user, me, saved, onboarding, field, guard, name }) {
         const bad = Object.keys(s.errors)[0]
         if (bad) { await start(panelOf(bad), bad); setErrors(s.errors); return }
         setBusy(true)
-        try { if (hasWork(s)) await send(s) } catch (x) { toast.error(Object.values(serverErrors(x))[0] || errorText(x)); return } finally { setBusy(false) }
+        try { if (hasWork(s)) await send(s) } catch (x) { say('error', Object.values(serverErrors(x))[0] || errorText(x)); return } finally { setBusy(false) }
         if (turnOn) await consent.agree()
-        else toast.success('Answers saved')
+        else say('success', 'Answers saved')
     }
     const full = [all.a['fields.first_name'], all.a['fields.last_name']].filter(Boolean).join(' ') || p.name || name
     return (
         <div className="pf-body" ref={root}>
             <section className="pf-p" aria-label="Summary">
                 <div className="pf-id">
-                    <Avatar user={user} />
+                    <Avatar user={user} name={full} />
                     <div><h1 tabIndex={-1}>{full}</h1><p>{all.titles.join(', ') || 'No role chosen yet'}</p></div>
                 </div>
                 {edit?.id === 'fill' ? (
@@ -322,7 +327,7 @@ function Body({ user, me, saved, onboarding, field, guard, name }) {
                     </form>
                 ) : need.length > 0 ? (
                     <div className="pf-need">
-                        <p><Icon name="alert" /><span><b>Auto Apply needs {need.length} more {need.length === 1 ? 'answer' : 'answers'}:</b> {few.map((k, i) => <span key={k}><button type="button" onClick={() => go(k)}>{labelOf(k)}</button>{i < few.length - 1 ? ', ' : ''}</span>)}{few.length < need.length ? ` and ${need.length - few.length} more` : ''}</span></p>
+                        <p><Icon name="alert" /><span><b>Auto Apply needs {need.length} more {need.length === 1 ? 'answer' : 'answers'}:</b> {few.map((k, i) => <Fragment key={k}><span className="pf-nb"><button type="button" onClick={() => go(k)}>{labelOf(k)}</button>{i < few.length - 1 ? ',' : ''}</span>{' '}</Fragment>)}{few.length < need.length ? `and ${need.length - few.length} more` : ''}</span></p>
                         {fills > 0 && <button type="button" data-edit="fill" className={`nui-btn${edit ? ' is-line' : ''}`} onClick={() => start('fill')}>{fills === 1 ? 'Fill it in' : `Fill in ${needB.includes('resume') ? fills : `all ${fills}`}`}</button>}
                     </div>
                 ) : turnOn || guesses.length > 0 ? (

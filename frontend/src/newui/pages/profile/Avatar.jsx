@@ -5,7 +5,7 @@ import { getInitials } from '../../../lib/avatar'
 import { supabase } from '../../../lib/supabase'
 
 /** The photo; a click picks a new one. */
-export default function Avatar({ user }) {
+export default function Avatar({ user, name }) {
     const qc = useQueryClient()
     const uid = user.id
     const [busy, setBusy] = useState(false)
@@ -44,7 +44,7 @@ export default function Avatar({ user }) {
     }
     return (
         <label className={`pf-av${busy ? ' is-busy' : ''}`} title="Change photo">
-            {src && broken !== src ? <img src={src} alt="" referrerPolicy="no-referrer" onError={() => setBroken(src)} /> : <span aria-hidden="true">{getInitials(user)}</span>}
+            {src && broken !== src ? <img src={src} alt="" referrerPolicy="no-referrer" onError={() => setBroken(src)} /> : <span aria-hidden="true">{getInitials(name || user)}</span>}
             <input className="vh" type="file" accept="image/png,image/jpeg,image/webp,image/gif" aria-label="Change your photo" disabled={busy} onChange={pick} />
         </label>
     )
