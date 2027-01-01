@@ -52,7 +52,7 @@
 .p-login .lg-to { margin-top: 8px; line-height: 1.55; }
 .p-login .lg-to b { font-weight: 600; overflow-wrap: anywhere; }
 .p-login .lg-help { margin-top: 22px; border-top: 1px solid var(--line); font-size: 14px; }
-.p-login .lg-help div { display: flex; align-items: center; gap: 16px; min-height: 48px; border-bottom: 1px solid var(--line); }
+.p-login .lg-help div { display: flex; align-items: baseline; gap: 16px; padding: 6px 0; border-bottom: 1px solid var(--line); }
 .p-login .lg-help dt { width: 116px; flex: none; color: var(--ink2); }
 .p-login .lg-help button, .p-login .lg-help a { display: inline-flex; align-items: center; min-height: 36px; color: var(--brand); font-weight: 500; text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }
 .p-login .lg-help button:disabled { color: var(--ink2); font-weight: 400; text-decoration: none; cursor: default; }

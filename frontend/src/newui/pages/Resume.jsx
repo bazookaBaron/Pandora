@@ -163,7 +163,7 @@ function Result({ out, onBack }) {
         <div className="rs rs-res">
             <header className="rs-head"><h1 ref={head} tabIndex={-1}>{out.company ? `Your resume for ${out.company}` : 'Your new resume'}</h1><p className="rs-q">Made from {out.from}. <button type="button" className="rs-tx" onClick={onBack}>Check another job</button></p></header>
             <section className="rs-mid" aria-label="Result">
-                <div className="rs-get"><Icon name="file" /><p><b>{out.filename}</b><small>Downloaded</small></p><button type="button" className="nui-btn" onClick={() => { download(out.pdfBase64, out.filename); toast('Downloaded') }}>Download again</button></div>
+                <div className="rs-get"><Icon name="file" /><p><b>{out.filename}</b><small>Downloaded</small></p><button type="button" className="nui-btn" onClick={() => { download(out.pdfBase64, out.filename); toast('Your new resume is downloaded') }}>Download again</button></div>
                 <div className="rs-scores">
                     {rows.map((r) => (
                         <div key={r.label} className="rs-score">
