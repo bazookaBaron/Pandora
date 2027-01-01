@@ -1,0 +1,34 @@
+/* The cart sheet, and the one filled button (.jb-main) it shares with the Jobs page. */
+.jb-main{display:inline-flex;align-items:center;justify-content:center;gap:7px;height:40px;padding:0 16px;border-radius:6px;background:var(--icon);color:var(--on-icon);font-size:14px;font-weight:600;white-space:nowrap}
+.jb-main:disabled{background:var(--line);color:var(--ink2);cursor:default}
+/* cart: a packing list. condensed, ruled by dashes, total at the foot */
+.jb-cart{position:fixed;inset:auto 8px 0;max-height:82vh;display:flex;flex-direction:column;background:var(--raise);border:1px solid var(--line2);border-bottom:0;border-radius:4px 4px 0 0;padding:0 16px calc(12px + env(safe-area-inset-bottom));transform-origin:bottom;animation:jb-grow .2s var(--ease);outline:0}
+@keyframes jb-grow{from{clip-path:inset(100% 0 0);transform:translateY(24px)}to{clip-path:inset(0)}}
+.jb-cart header{display:flex;align-items:center;gap:10px;height:52px;flex:none}.jb-cart h2{font-size:16px}.jb-cart header p{margin-right:auto;font-size:13px;color:var(--ink2)}
+.jb-x{width:44px;height:44px;display:grid;place-items:center;margin-right:-12px}
+.jb-items{list-style:none;margin:0;padding:0;overflow:auto;border-top:1px dashed var(--line2)}
+.jb-items li{display:grid;grid-template-columns:24px minmax(0,1fr) auto 44px;gap:10px;align-items:center;min-height:52px;margin-right:-12px}
+.jb-items li+li{border-top:1px solid var(--line)}
+.jb-items b,.jb-items div span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.jb-items b{font-size:14px;font-weight:600;line-height:19px}.jb-items div span{font-size:13px;line-height:18px;color:var(--ink2)}
+.jb-items>li>.num{font:500 14px var(--fc)}
+.jb-items button{height:44px;display:grid;place-items:center;color:var(--ink2)}.jb-items button:hover{color:var(--ink)}
+.jb-undo{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:44px;font-size:14px;color:var(--ink2);border-top:1px solid var(--line)}
+.jb-undo button{height:44px;font-weight:600;color:var(--ink);text-decoration:underline;text-underline-offset:3px}
+.jb-sum{display:flex;justify-content:space-between;align-items:baseline;padding:12px 0;border-top:1px dashed var(--line2);font-size:14px}.jb-sum b{font:600 20px var(--fc)}
+.jb-cart footer{display:flex;gap:8px}.jb-cart footer button{height:44px}.jb-cart footer button:first-child{padding:0 16px 0 0;font-size:14px;font-weight:500;color:var(--ink2)}.jb-cart footer .jb-main{flex:1}
+.jb-empty{padding:4px 0 20px;color:var(--ink2);font-size:14px;max-width:44ch}.jb-empty svg.i{width:15px;height:15px;vertical-align:-2px;color:var(--ink)}
+
+.jb-cart svg.i{width:18px;height:18px}
+.jb-items li.off b{color:var(--ink2)}.jb-items li.off div span{white-space:normal;color:var(--bad)}
+.jb-items button:disabled{color:var(--line2)}
+.jb-sum small{display:block;font-size:13px;color:var(--ink2)}
+.jb-needs{list-style:none;margin:0;padding:4px 0;border-top:1px solid var(--line);font-size:14px}
+.jb-needs li{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:36px}
+.jb-needs a{padding:8px 0;font-weight:600;color:var(--brand);white-space:nowrap}
+.jb-bad{padding:8px 0;font-size:14px;color:var(--bad)}.jb-bad button{font-weight:600;color:var(--ink);text-decoration:underline}
+.jb-wait{display:grid;gap:22px;padding:16px 0 28px}
+@media(min-width:640px) and (max-width:859px){.jb-cart{width:440px;margin-inline:auto}}
+@media(min-width:860px){
+.jb-cart{width:400px;inset:auto max(24px,50vw - 656px) 0 auto;max-height:min(640px,80vh)}
+.jb-cart footer button{height:40px}}
+@media(prefers-reduced-motion:reduce){.jb-cart{animation:none}}

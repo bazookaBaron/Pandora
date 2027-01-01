@@ -129,7 +129,7 @@ export function createJobsRouter({ index, enabled = () => jobsEnabled(), db = su
         const { more, ...out } = await search(now.sha, f, sort, page)
         const end = more && page >= pages
         mayCache(req, res, 60)
-        res.json({ ...out, total_is_exact: true, sort, page, restarted, next: more && !end ? encodeCursor(out.version, page + 1) : null, more_needs: end ? (req.user ? 'filters' : 'sign_in') : null })
+        res.json({ ...out, total_is_exact: true, sort, page, restarted, next: more && !end ? encodeCursor(now.version, page + 1) : null, more_needs: end ? (req.user ? 'filters' : 'sign_in') : null })
     }))
 
     router.get('/facets', optionalAuth, limit(limits.facets), handle(async (req, res) => {
