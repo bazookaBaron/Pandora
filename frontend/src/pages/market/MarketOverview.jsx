@@ -126,7 +126,7 @@ function OwnView({ data, range, base, search }) {
                         <dl className="mk-facts">{facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
                     </Block>
                 )}
-                <Block title="Find a role" wide><RoleList roles={roles} fields={fields} base={base} search={search} country={c} note="Change is over 30 days." /></Block>
+                <Block title="Find a role" wide><RoleList roles={roles} fields={fields} base={base} search={search} country={c} note={moved ? 'Change is over 30 days.' : undefined} /></Block>
                 <Tops stats={stats} country={c} />
                 <AboutData run={run} />
             </div>

@@ -154,8 +154,9 @@ export function createFakeDb(seed = {}) {
       if (op === "select") {
         let out = rows.filter(match);
         if (orders.length) out = [...out].sort((a, z) => { for (const o of orders) { const d = (a[o.c] > z[o.c] ? 1 : a[o.c] < z[o.c] ? -1 : 0) * (o.asc ? 1 : -1); if (d) return d; } return 0; });
+        const total = out.length; // like the real API: all matching rows, not only this page
         if (lim != null) out = out.slice(off, off + lim);
-        if (countMode) return { data: head ? null : finish(out).data, count: out.length, error: null };
+        if (countMode) return { data: head ? null : finish(out).data, count: total, error: null };
         return finish(out);
       }
       if (op === "insert") {
