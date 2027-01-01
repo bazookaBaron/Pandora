@@ -188,5 +188,5 @@
     .p-onboarding .ob-match li b, .p-onboarding .ob-match li i { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .p-onboarding .ob-match li b { font-size: 14px; line-height: 19px; font-weight: 500; }
     .p-onboarding .ob-match li i { font-size: 13px; line-height: 18px; font-style: normal; color: var(--ink2); }
-    .p-onboarding .ob-match time { font-size: 13px; color: var(--ink2); }
+    .p-onboarding .ob-match time { font-size: 13px; line-height: 16px; max-width: 64px; text-align: right; color: var(--ink2); }
 }

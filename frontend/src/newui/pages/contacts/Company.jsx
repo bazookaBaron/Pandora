@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom'
 import { useJobSearch } from '../../../lib/useJobs'
 import { useLeadContacts, useLeadQuota, useOpenedLead, useRevealLead } from '../../../lib/useLeads'
 import { CoLogo, errorText, Icon, Sk, toast } from '../../kit'
-import { age, payText } from '../jobs/format'
+import { payText, posted } from '../jobs/format'
 import { Sign } from '../jobs/Sign'
 import { apiFilters, dateText, jobFields, jobsLink, kinds, mailto, payRows, plural, positions, REGIONS, resetTime, signField } from './model'
 
@@ -59,6 +59,7 @@ function Again({ user, c }) {
 
 function Job({ job, label, sign, company, country, cart }) {
     const pay = payText(job.pay)
+    const when = posted(job)
     const inCart = cart.inCart.has(job.key)
     return (
         <li className="ct-job">
@@ -66,7 +67,7 @@ function Job({ job, label, sign, company, country, cart }) {
             <Link to={jobsLink(company.slug, country, job)} title={job.title}>{label}</Link>
             <span className="ct-jc">{job.city?.label || job.location || ''}</span>
             <span className={`ct-jp num ${pay ? '' : 'ct-nopay'}`}>{pay || 'Pay not shown'}</span>
-            <span className="ct-ja num">{age(job.posted_at)}</span>
+            <span className={`ct-ja num ${when.words ? 'words' : ''}`}>{when.short}</span>
             {job.auto_apply && cart.cartOn
                 ? <button type="button" className={`ct-add ${inCart ? 'in' : ''}`} aria-pressed={inCart} aria-label={inCart ? `${job.title} is in the cart. Remove` : `Add ${job.title} to the Auto Apply cart`} onClick={() => cart.toggleCart(job)}><Icon name={inCart ? 'check' : 'plus'} />{inCart ? 'Added' : 'Add'}</button>
                 : <span className="ct-add" />}

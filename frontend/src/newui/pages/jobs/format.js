@@ -47,6 +47,14 @@ export function ageLong(iso, now = Date.now()) {
     return h < 1 ? 'Less than an hour ago' : h < 24 ? `${count(Math.floor(h), 'hour')} ago` : h < 24 * 60 ? `${count(Math.floor(h / 24), 'day')} ago` : `${count(Math.floor(h / 24 / 30), 'month')} ago`
 }
 
+const OLD_MS = 30 * 86_400_000
+/** What to say about the date of a job -> { short, long }: its age, "30+ days ago" when it was already open then, or that there is no date. */
+export function posted(job, now = Date.now()) {
+    if (job.date_is_exact && job.posted_at) return { short: age(job.posted_at, now), long: ageLong(job.posted_at, now) }
+    const say = job.posted_before && now - Date.parse(job.posted_before) >= OLD_MS ? '30+ days ago' : 'Date not stated'
+    return { short: say, long: say, words: true }
+}
+
 export const MODE = { remote: 'Remote', hybrid: 'Hybrid', onsite: 'On site' }
 export const GROUP = { tech: 'Tech', product_design: 'Product and design', corporate: 'Corporate', other: 'Other work' }
 export const LEVEL = { entry: 'Entry level', mid: 'Mid level', senior: 'Senior', lead: 'Lead', manager: 'Manager', director: 'Director or above' }

@@ -187,6 +187,61 @@ test('pages: 25 jobs, at most 3 per company, no job twice, 4 pages signed out an
     assert.equal(one.total, 60)
 })
 
+test('one employer with thousands of jobs does not fill the list; the count stays true and pages stay the same', async () => {
+    const many = (n, company, title, h, word = 'Ombudsman') => Array.from({ length: n }, (_, i) => ({ title: `${title} ${word} ${i}`, company, city: 'Pune', country: 'IN', field: 'finance', posted: hours(h) }))
+    const jobs = [...many(4700, 'Big Bank', 'Branch', 1), ...many(1600, 'Big IT', 'Support', 2), ...manyJobs(2000)]
+    const { index } = await indexOf(release(jobs, V1))
+    await index.refresh()
+    const get = await serve(index)
+    const walk = async (query, pages = 20) => {
+        const keys = []
+        let cursor = ''
+        for (let p = 1; p <= pages; p++) {
+            const { body } = await get(`/search?${query}&cursor=${cursor}`, { user: 'u1' })
+            assert.equal(body.jobs.length, 25, `${query} page ${p}`)
+            const per = {}
+            for (const j of body.jobs) per[j.company] = (per[j.company] || 0) + 1
+            assert.ok(Math.max(...Object.values(per)) <= 3, `${query} page ${p}: ${JSON.stringify(per)}`)
+            keys.push(...body.jobs.map((j) => j.key))
+            cursor = body.next
+        }
+        assert.equal(new Set(keys).size, keys.length, 'no job twice')
+        return keys
+    }
+    const first = await walk('sort=newest')
+    assert.deepEqual(await walk('sort=newest'), first)
+    await walk('sort=office&first=finance')
+    await walk('country=IN', 3)
+    const all = (await get('/search?sort=newest')).body
+    assert.equal(all.total, 8300)
+    assert.equal(all.jobs.filter((j) => j.company === 'Big Bank').length, 3)
+    // best match: the bank has more matches than best match looks at, the others are still there
+    const q = (await get('/search?q=ombudsman&sort=best')).body
+    assert.equal(q.total, 6300)
+    assert.deepEqual(new Set(q.jobs.slice(0, 6).map((j) => j.company)), new Set(['Big Bank', 'Big IT']))
+    // the rest is reached through the company
+    const bank = (await get('/search?company=big-bank&sort=newest')).body
+    assert.deepEqual([bank.total, bank.jobs.length, new Set(bank.jobs.map((j) => j.company)).size], [4700, 25, 1])
+})
+
+test('posted_before: read from files that have it, empty for the others', async () => {
+    const jobs = [
+        { title: 'With date', company: 'A', city: 'Pune', country: 'IN', posted: hours(5), posted_before: hours(5) },
+        { title: 'Old', company: 'B', city: 'Pune', country: 'IN', posted: null, first_seen: hours(1), posted_before: hours(24 * 31) },
+        { title: 'Unknown', company: 'C', city: 'Pune', country: 'IN', posted: null, first_seen: hours(1) },
+    ]
+    for (const before of [true, false]) {
+        const { index } = await indexOf(release(jobs, V1, { file: { before } }))
+        await index.refresh()
+        const get = await serve(index)
+        const got = Object.fromEntries((await get('/search?sort=newest')).body.jobs.map((j) => [j.title, j]))
+        assert.deepEqual(['With date', 'Old', 'Unknown'].map((t) => got[t].posted_before), [null, before ? new Date(hours(24 * 31) * 1000).toISOString().replace('.000Z', 'Z') : null, null])
+        assert.deepEqual(['With date', 'Old', 'Unknown'].map((t) => got[t].date_is_exact), [true, false, false])
+        assert.equal((await get(`/${got.Old.key}`)).body.job.posted_before, got.Old.posted_before)
+        assert.equal((await get('/search?posted=24h')).body.total, 1, 'jobs without a date are never counted as new')
+    }
+})
+
 test('a new file: switched without errors, the old one is removed, an old cursor starts again', async () => {
     const { gh, index, dir } = await indexOf(release(manyJobs(3000), V1))
     const get = await serve(index)

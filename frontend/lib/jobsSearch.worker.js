@@ -15,7 +15,8 @@ const RANK_NEWEST = 5000 // best match looks at the newest matches only
 const KEEP_IDS = 3000 // of one result list: 20 pages and room for the company rule
 const KEEP_LISTS = 60
 const PER_COMPANY = 3
-const LOOK_AHEAD = 400
+const PER_LIST = 60 // jobs of one company kept in a list before those of all others: 3 on each of 20 pages
+const PER_RANK = 500 // of one company among the newest matches that best match looks at
 const FEW = 5
 const TOP = { role: 30, city: 30, company: 30 }
 const LISTED = 30
@@ -128,11 +129,26 @@ export function createEngine(db, { autoApply = [], check = false } = {}) {
         if (q) { for (const i of matching.all(q)) if (ok(i)) hits.push(i) } else for (let i = 1; i <= top; i++) if (present[i] && ok(i)) hits.push(i)
         return hits
     }
+    /** The first `max` jobs in the same order, at most `most` per company (not known = no limit). Only when that is too few, the skipped ones follow. */
+    function mixed(hits, most, max) {
+        if (hits.length <= most) return hits.slice(0, max)
+        const n = new Map()
+        const out = []
+        const skipped = []
+        for (const i of hits) {
+            if (out.length >= max) break
+            const c = col.company[i]
+            const k = n.get(c) || 0
+            if (c && k >= most) { if (skipped.length < max) skipped.push(i) } else { n.set(c, k + 1); out.push(i) }
+        }
+        for (let k = 0; out.length < max && k < skipped.length; k++) out.push(skipped[k])
+        return out
+    }
     function rank(q, hits) {
-        const newest = hits.slice(0, RANK_NEWEST)
+        const newest = mixed(hits, PER_RANK, RANK_NEWEST)
         const wanted = new Set(newest)
         const points = new Map()
-        for (const [id, s] of scored.iterate(q, newest[newest.length - 1])) {
+        for (const [id, s] of scored.iterate(q, newest.reduce((a, b) => Math.max(a, b), 0))) {
             // bm25 is negative, lower = better; a job of today gets up to a quarter more than one of last week
             if (wanted.has(id)) points.set(id, s * (1 + 0.25 * Math.exp(-Math.max(0, builtAt - col.posted[id]) / 259_200)))
         }
@@ -155,7 +171,7 @@ export function createEngine(db, { autoApply = [], check = false } = {}) {
         const q = f.q ? matchQuery(f.q) : null
         const hits = pass(q, tests(f))
         const order = sort === 'office' ? officeFirst(hits, first) : q && sort === 'best' && hits.length > 1 ? rank(q, hits) : hits
-        const ids = Int32Array.from(order.slice(0, KEEP_IDS))
+        const ids = Int32Array.from(f.company ? order.slice(0, KEEP_IDS) : mixed(order, PER_LIST, KEEP_IDS))
         const out = { total: hits.length, ids }
         kept.set(key, out)
         if (kept.size > KEEP_LISTS) kept.delete(kept.keys().next().value)
@@ -181,14 +197,16 @@ export function createEngine(db, { autoApply = [], check = false } = {}) {
             }
             const later = []
             for (const id of waiting) if (out.length >= PAGE_SIZE || !take(id)) later.push(id)
-            for (const end = at + LOOK_AHEAD; out.length < PAGE_SIZE && at < ids.length && at < end; at++) if (!take(ids[at])) later.push(ids[at])
+            for (; out.length < PAGE_SIZE && at < ids.length; at++) if (!take(ids[at])) later.push(ids[at])
             while (out.length < PAGE_SIZE && later.length) out.push(later.shift()) // only a few companies are left
             waiting = later
         }
         return { ids: out, more: waiting.length > 0 || at < ids.length }
     }
 
-    const cardRow = db.prepare('SELECT id, key, title, company, company_slug, location, country, source, pay, skills, posted, first_seen, also_n FROM jobs WHERE id = ?')
+    // a job without a date that was already open on this day (files from January 2027 on)
+    const before = db.pragma('table_info(jobs)').some((c) => c.name === 'posted_before') ? 'posted_before' : 'NULL AS posted_before'
+    const cardRow = db.prepare(`SELECT id, key, title, company, company_slug, location, country, source, pay, skills, posted, first_seen, also_n, ${before} FROM jobs WHERE id = ?`)
     const fullRow = db.prepare('SELECT * FROM jobs WHERE id = ?')
     const slugOf = (kind, id) => (id ? byId[kind].get(id)?.slug ?? null : null)
     const choice = (kind, id) => { const e = id ? byId[kind].get(id) : null; return e ? { value: e.slug, label: e.label } : null }
@@ -204,7 +222,7 @@ export function createEngine(db, { autoApply = [], check = false } = {}) {
             mode: slugOf('mode', col.mode[i]), level: slugOf('level', col.level[i]), type: slugOf('type', col.type[i]),
             pay: Array.isArray(pay) ? { min: pay[0] ?? null, max: pay[1] ?? null, currency: pay[2] ?? null, per: 'year' } : null,
             skills: r.skills ? r.skills.split(', ').slice(0, skills) : [],
-            posted_at: iso(r.posted || r.first_seen), date_is_exact: !!r.posted,
+            posted_at: iso(r.posted || r.first_seen), date_is_exact: !!r.posted, posted_before: r.posted ? null : iso(r.posted_before),
             source: r.source, auto_apply: canApply[i] === 1, similar: r.also_n,
         }
     }

@@ -30,8 +30,8 @@ export const slugify = (s) => s.normalize('NFKD').replace(/\p{M}/gu, '').toLower
 export const keyOf = (url) => createHash('sha256').update(url).digest('hex').slice(0, 16)
 const catalog = JSON.parse(readFileSync(new URL('../../config/roleCatalog.json', import.meta.url), 'utf8'))
 
-/** jobs: [{ title, company, city, country, field?, role?, mode?, level?, type?, source?, pay?, skills?, posted (unix) | null, url?, dup?, group? }], newest first. groups: false = a file from before the job_group column */
-export function writeJobsFile(file, jobs, { version = '20261230T1709Z', schema = '1', rows, groups = true } = {}) {
+/** jobs: [{ title, company, city, country, field?, role?, mode?, level?, type?, source?, pay?, skills?, posted (unix) | null, url?, dup?, group? }], newest first. groups: false = a file from before the job_group column, before: true = one with posted_before */
+export function writeJobsFile(file, jobs, { version = '20261230T1709Z', schema = '1', rows, groups = true, before = false } = {}) {
     const m = /^(\d{4})(\d\d)(\d\d)T(\d\d)(\d\d)Z$/.exec(version)
     const builtAt = `${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:00Z`
     const now = Date.parse(builtAt) / 1000
@@ -43,7 +43,8 @@ export function writeJobsFile(file, jobs, { version = '20261230T1709Z', schema =
     db.pragma('journal_mode = OFF')
     db.pragma('synchronous = OFF')
     db.exec(groups ? DDL.replace('source INTEGER NOT NULL)', 'source INTEGER NOT NULL, job_group INTEGER NOT NULL)') : DDL)
-    const J = db.prepare(`INSERT INTO jobs VALUES(${'?,'.repeat(17)}?)`)
+    if (before) db.exec('ALTER TABLE jobs ADD COLUMN posted_before INTEGER')
+    const J = db.prepare(`INSERT INTO jobs VALUES(${'?,'.repeat(before ? 18 : 17)}?)`)
     const F = db.prepare(`INSERT INTO facet VALUES(${'?,'.repeat(groups ? 13 : 12)}?)`)
     const T = db.prepare('INSERT INTO fts(rowid, title, company, location, skills) VALUES(?,?,?,?,?)')
     const names = { city: new Map(), company: new Map(), role: new Map(), field: new Map(), country: new Map() }
@@ -62,7 +63,7 @@ export function writeJobsFile(file, jobs, { version = '20261230T1709Z', schema =
             const field = role ? role.field : id(FIELD, j.field)
             const location = j.city ? `${j.city}, ${c.label}` : null
             const seen = now - 3600
-            J.run(n, keyOf(url), url, j.title, j.company, slugify(j.company), location, null, j.city || null, j.country, j.source || 'greenhouse', j.pay ? JSON.stringify(j.pay) : null, null, j.skills || null, j.posted ?? null, j.first_seen ?? seen, now, j.dup ? 1 : 0)
+            J.run(n, keyOf(url), url, j.title, j.company, slugify(j.company), location, null, j.city || null, j.country, j.source || 'greenhouse', j.pay ? JSON.stringify(j.pay) : null, null, j.skills || null, j.posted ?? null, j.first_seen ?? seen, now, j.dup ? 1 : 0, ...(before ? [j.posted_before ?? null] : []))
             if (j.dup) db.prepare('INSERT INTO alias VALUES(?,?)').run(keyOf(j.dup), n)
             F.run(n, c.id, c.region, field, role?.id ?? 0, id(MODE, j.mode), id(TYPE, j.type), id(LEVEL, j.level), j.city ? count('city', slugify(`${j.city} ${j.country}`), j.city) : 0, count('company', slugify(j.company), j.company), j.posted ?? j.first_seen ?? seen, j.pay ? 1 : 0, id(SOURCE, j.source || 'greenhouse'), ...(groups ? [id(GROUP, j.group || FIELD_GROUP[FIELD[field - 1]?.slug])] : []))
             if (role) count('role', role.slug, role.label, role.id)

@@ -69,7 +69,7 @@
 .p-contacts .ct-job>:first-child{grid-area:s;align-self:start;margin-top:3px}
 .p-contacts .ct-job a{grid-area:t;justify-self:start;max-width:100%;font-size:14px;font-weight:600;color:var(--ink);text-decoration:underline;text-decoration-color:var(--line2);text-underline-offset:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:22px;padding:8px 0;margin:-8px 0}
 .p-contacts .ct-job a:hover{text-decoration-color:currentColor}.p-contacts .ct-ph~.ct-job a{font-weight:500}
-.p-contacts .ct-jc{grid-area:c;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.p-contacts .ct-jp{grid-area:p;font:600 14px/20px var(--fc);white-space:nowrap}.p-contacts .ct-jp.ct-nopay{font-weight:500;color:var(--ink2)}.p-contacts .ct-ja{grid-area:a;font:500 13px/20px var(--fc);color:var(--ink2)}
+.p-contacts .ct-jc{grid-area:c;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.p-contacts .ct-jp{grid-area:p;font:600 14px/20px var(--fc);white-space:nowrap}.p-contacts .ct-jp.ct-nopay{font-weight:500;color:var(--ink2)}.p-contacts .ct-ja{grid-area:a;font:500 13px/20px var(--fc);color:var(--ink2)}.p-contacts .ct-ja.words{font-size:12px;line-height:14px;max-width:62px;text-align:right;text-wrap:balance}
 .p-contacts .ct-add{grid-area:b;display:flex;align-items:center;justify-content:flex-end;gap:5px;font-size:13px;white-space:nowrap}
 .p-contacts button.ct-add{height:44px;padding:0 0 0 12px;color:var(--ink2);font-weight:500}.p-contacts button.ct-add svg{width:15px;height:15px}.p-contacts .ct-add.in{color:var(--ink);font-weight:600}.p-contacts .ct-add.in svg{color:var(--brand);stroke-width:3}
 .p-contacts .ct-con{display:grid;grid-template-columns:16px minmax(0,1fr) auto;column-gap:8px;align-items:center;min-height:46px;padding:5px 0;font-size:13px;line-height:19px}
@@ -111,7 +111,7 @@
 @media(min-width:640px) and (max-width:859.98px){
 .p-contacts .ct-row{grid-template:"l n f j p g" 48px/30px minmax(0,1.3fr) minmax(0,1fr) 84px 88px 44px;height:48px}.p-contacts .ct-go,.p-contacts .ct-sk{height:48px}
 .p-contacts .ct-panel{padding-left:57px}
-.p-contacts .ct-job{grid-template:"s t c p a b" 44px/16px minmax(0,1fr) 120px 110px 32px 72px;min-height:44px}.p-contacts .ct-job>:first-child{align-self:center;margin:0}.p-contacts .ct-jp,.p-contacts .ct-ja{text-align:right}
+.p-contacts .ct-job{grid-template:"s t c p a b" 44px/16px minmax(0,1fr) 120px 110px 62px 72px;min-height:44px}.p-contacts .ct-job>:first-child{align-self:center;margin:0}.p-contacts .ct-jp,.p-contacts .ct-ja{text-align:right}
 .p-contacts .ct-who{padding-left:24px}.p-contacts .ct-pay li{grid-template-columns:16px minmax(0,1fr) 150px 250px}.p-contacts .ct-pay small{grid-column:auto}.ct-sheet{width:min(600px,100%);margin:auto}}
 
 /* desktop: a table that uses the width */
@@ -141,7 +141,7 @@
 .p-contacts .ct-panel{padding:0 14px 6px 48px}
 .p-contacts .ct-pos{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);column-gap:40px;padding:2px 0}
 .p-contacts .ct-ph{min-height:40px;align-self:start}.p-contacts .ct-pay{padding:2px 0 8px}.p-contacts .ct-pay li{grid-template-columns:16px minmax(0,1fr) 150px minmax(0,1.5fr);gap:0 10px;padding:0;min-height:28px;max-width:900px}.p-contacts .ct-pay small{grid-column:auto;padding-left:14px}
-.p-contacts .ct-job{grid-template:"s t c p a b" 40px/16px minmax(0,1fr) 110px 104px 32px 70px;column-gap:10px;min-height:40px}.p-contacts .ct-job>:first-child{align-self:center;margin:0}
+.p-contacts .ct-job{grid-template:"s t c p a b" 40px/16px minmax(0,1fr) 110px 104px 62px 70px;column-gap:10px;min-height:40px}.p-contacts .ct-job>:first-child{align-self:center;margin:0}
 .p-contacts .ct-jp,.p-contacts .ct-ja{text-align:right}
 .p-contacts button.ct-add{height:32px;padding:0 8px;border-radius:6px;justify-self:start;margin-left:4px}.p-contacts button.ct-add:hover{background:var(--brand-soft)}
 .p-contacts .ct-ib,.p-contacts .ct-show{height:32px;padding:0 6px;font-size:13px}.p-contacts .ct-ib span{display:inline}.p-contacts .ct-ib svg.i{width:15px;height:15px}
@@ -149,4 +149,4 @@
 .p-contacts .ct-none{padding:28px 0}.p-contacts .ct-after{padding:14px 0 0}}
 @media(min-width:860px) and (max-width:1139.98px){.p-contacts{--ct-c:30px minmax(0,1.3fr) minmax(0,1fr) 76px 74px 36px}.p-contacts .ct-row .ct-kind,.p-contacts .ct-th>:nth-child(4){display:none}
 .p-contacts .ct-q{flex:1 1 120px}.p-contacts .ct-fs{gap:0}.p-contacts .on .ct-fb span{max-width:90px}
-.p-contacts .ct-pos{column-gap:24px;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr)}.p-contacts .ct-job{grid-template-columns:16px minmax(0,1fr) 84px 92px 26px 66px;column-gap:8px}.p-contacts .ct-ib span{display:none}}
+.p-contacts .ct-pos{column-gap:24px;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr)}.p-contacts .ct-job{grid-template-columns:16px minmax(0,1fr) 84px 92px 62px 66px;column-gap:8px}.p-contacts .ct-ib span{display:none}}

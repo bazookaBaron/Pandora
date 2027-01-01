@@ -40,7 +40,8 @@ const pad = (n) => String(n).padStart(2, "0");
 const d = new Date();
 if (!existsSync(FILE)) {
   const jobs = manyJobs(6000, { end: Math.floor(d / 1000) });
-  writeJobsFile(FILE, jobs, { version: `${d.getUTCFullYear()}${pad(d.getUTCMonth() + 1)}${pad(d.getUTCDate())}T${pad(d.getUTCHours())}${pad(d.getUTCMinutes())}Z` });
+  jobs.forEach((j, i) => { if (!j.posted && i % 2) j.posted_before = j.first_seen - 35 * 86_400; }); // "30+ days ago"; the others: "Date not stated"
+  writeJobsFile(FILE, jobs, { version: `${d.getUTCFullYear()}${pad(d.getUTCMonth() + 1)}${pad(d.getUTCDate())}T${pad(d.getUTCHours())}${pad(d.getUTCMinutes())}Z`, before: true });
 }
 
 // after the environment is set

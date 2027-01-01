@@ -9,7 +9,7 @@ import { useMediaQuery } from '../../lib/useMediaQuery'
 import { openCart, useCartOpen } from '../cart'
 import { CoLogo, getStored, Icon, Page, setStored, Sk, State, toast, useStored } from '../kit'
 import { AutoSwitch, FilterButton, FilterSheet, labelOf, learnFacets } from './jobs/Filters'
-import { age, count, MODE, payAt, payBar, payText, PAY_SCALE } from './jobs/format'
+import { count, MODE, payAt, payBar, payText, PAY_SCALE, posted } from './jobs/format'
 import { JobBox } from './jobs/JobBox'
 import { SearchBox } from './jobs/SearchBox'
 import { Sign } from './jobs/Sign'
@@ -45,6 +45,7 @@ function Row({ job, region, wide, open, seen, c, onOpen }) {
     const saved = c.saved.has(job.key)
     const can = job.auto_apply && c.cartOn
     const pay = payText(job.pay)
+    const when = job.saved_at ? null : posted(job) // the saved list does not keep dates
     return (
         <li className={`jb-row ${open ? 'open' : ''} ${seen ? 'seen' : ''} ${saved ? 'saved' : ''}`} data-key={job.key} onClick={(e) => { if (e.target.closest('button') || !String(window.getSelection())) onOpen(job) }}>
             <Sign field={job.field?.value} />
@@ -54,7 +55,7 @@ function Row({ job, region, wide, open, seen, c, onOpen }) {
             <span className="jb-mo">{MODE[job.mode]}</span>
             <span className="jb-pay num">{pay || <span className="jb-nopay">{job.closed ? 'Closed' : wide ? 'Not shown' : ''}</span>}</span>
             <Range pay={job.pay} region={region} />
-            <span className="jb-age num" title={job.date_is_exact ? undefined : 'The advert gives no date'}>{job.date_is_exact ? age(job.posted_at) : ''}</span>
+            <span className={`jb-age num ${when?.words ? 'words' : ''}`}>{when?.short}</span>
             <span className="jb-m">
                 {wide ? (can && <button type="button" className={`jb-add ${inCart ? 'in' : ''}`} aria-label={`${inCart ? 'Remove from' : 'Add to'} cart: ${job.title}`} onClick={(e) => { e.stopPropagation(); c.toggleCart(job) }}><Icon name={inCart ? 'check' : 'plus'} />{inCart ? 'In cart' : 'Add'}</button>)
                     : inCart ? <span className="in"><Icon name="check" /><span className="vh">In cart</span></span> : can && <><Icon name="auto" /><span className="vh">Auto Apply works</span></>}

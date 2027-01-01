@@ -2,7 +2,7 @@
 import { useJobSearch } from '../../../lib/useJobs'
 import { useMediaQuery } from '../../../lib/useMediaQuery'
 import { CoLogo, Sk } from '../../kit'
-import { age } from '../jobs/format'
+import { posted } from '../jobs/format'
 import { levelWords } from './answers'
 
 export const matchWords = (m) => (m.what ? `${m.what}, ${m.where}` : m.where)
@@ -24,7 +24,7 @@ export default function Match({ match, a }) {
                     {widened(m) && <p className="ob-why">{widened(m)}</p>}
                     <ul>
                         {jobs.slice(0, 9).map((j) => (
-                            <li key={j.key}><CoLogo company={j.company} slug={j.company_slug} size={28} /><span><b>{j.title}</b><i>{[j.company, j.city?.label || j.location].filter(Boolean).join(', ')}</i></span><time className="num">{age(j.posted_at)}</time></li>
+                            <li key={j.key}><CoLogo company={j.company} slug={j.company_slug} size={28} /><span><b>{j.title}</b><i>{[j.company, j.city?.label || j.location].filter(Boolean).join(', ')}</i></span><time className="num">{posted(j).short}</time></li>
                         ))}
                         {q.isPending && m.total > 0 && [0, 1, 2, 3, 4, 5].map((i) => <li key={i} aria-hidden="true"><Sk w={28} h={28} /><span><Sk w="70%" /></span></li>)}
                     </ul>

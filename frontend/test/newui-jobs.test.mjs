@@ -2,7 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { age, ageLong, board, count, experience, payBar, payText, webUrl } from '../src/newui/pages/jobs/format.js'
+import { age, ageLong, board, count, experience, payBar, payText, posted, webUrl } from '../src/newui/pages/jobs/format.js'
 import { apiFilters, clearAll, clearOne, guessRegion, onFilters, readState, sortOf, sortsFor, toggleValue, writeState } from '../src/newui/pages/jobs/state.js'
 import { FIELD_GROUP, parseFilters, parseFirst, parseSort } from '../lib/jobsQuery.js'
 
@@ -68,6 +68,11 @@ test('dates, counts, links', () => {
     const now = Date.parse('2026-12-30T12:00:00Z')
     assert.deepEqual(['2026-12-30T11:40:00Z', '2026-12-30T07:00:00Z', '2026-12-25T12:00:00Z', '2026-08-30T12:00:00Z'].map((d) => age(d, now)), ['now', '5h', '5d', '4mo'])
     assert.equal(ageLong('2026-12-29T12:00:00Z', now), '1 day ago')
+    const says = (j) => posted(j, now).long
+    assert.equal(says({ date_is_exact: true, posted_at: '2026-12-29T12:00:00Z', posted_before: null }), '1 day ago')
+    const seen = { date_is_exact: false, posted_at: '2026-12-29T12:00:00Z' } // the day we first saw it is not a posting date
+    assert.deepEqual([{}, { posted_before: null }, { posted_before: '2026-12-02T12:00:00Z' }, { posted_before: '2026-11-30T12:00:00Z' }, { posted_before: '2026-10-01T00:00:00Z' }].map((j) => says({ ...seen, ...j })),
+        ['Date not stated', 'Date not stated', 'Date not stated', '30+ days ago', '30+ days ago'])
     assert.equal(count(123456), '1,23,456 jobs')
     assert.equal(count(1), '1 job')
     assert.equal(webUrl('javascript:alert(1)'), null)

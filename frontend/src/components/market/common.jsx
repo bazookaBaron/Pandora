@@ -182,7 +182,7 @@ export function AboutData({ run }) {
     return (
         <Block title="About this data" wide>
             <ul className="mk-about">
-                <li>We count jobs on the company job boards we check, posted in the last 15 days. This is not the whole job market.</li>
+                <li>We count jobs on the company job boards we check: posted in the last 15 days, in India in the last 60 days. This is not the whole job market.</li>
                 {run && <li>Last update: {dateLabel(run.day, true)}. {count(run.boards, 'US')} company boards answered. {run.days} {run.days === 1 ? 'day' : 'days'} collected.</li>}
                 {run?.unmappedShare != null && <li>{percent(run.unmappedShare)} of jobs fit no role in our list. They count only in the totals for all jobs.</li>}
                 {run?.levelUnknownShare != null && <li>{percent(run.levelUnknownShare)} of jobs do not state a level.</li>}
