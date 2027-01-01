@@ -168,7 +168,7 @@ function Result({ out, onBack }) {
                     {rows.map((r) => (
                         <div key={r.label} className="rs-score">
                             <span>{r.label}</span>
-                            <p className="num">{r.was !== null && <small><span className="vh">before </span>{r.was}%<span aria-hidden="true"> → </span></small>}<b><span className="vh">now </span>{r.now}%</b></p>
+                            <p className="num">{r.was !== null && <small><span className="vh">before </span>{r.was}%</small>}<b><span className="vh">now </span>{r.now}%</b></p>
                             <div className="rs-track" aria-hidden="true"><i style={{ width: `${r.now}%` }} />{r.was !== null && <em style={{ left: `${r.was}%` }} />}</div>
                         </div>
                     ))}
@@ -180,8 +180,8 @@ function Result({ out, onBack }) {
                 {all > 0 && <p className="rs-sum"><b className="num">{w.have.length} of {all}</b> <span>things this job asks for are in your new resume.</span></p>}
                 <Words title="Needed, and you may not have it" icon="alert" cls="is-gap" items={w.gaps} />
                 <Words title="Not in your resume" icon="x" cls="is-no" items={w.miss} />
-                <Words title="In your resume" icon="check" cls="is-in" items={w.have} />
                 {w.miss.length > 0 && <p className="rs-est">If you have one of these, add it to your resume and check again.</p>}
+                <Words title="In your resume" icon="check" cls="is-in" items={w.have} />
             </section>
         </div>
     )

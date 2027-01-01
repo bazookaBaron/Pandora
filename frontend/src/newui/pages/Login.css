@@ -38,6 +38,7 @@
 .p-login .lg-err { margin-top: 12px; font-size: 14px; line-height: 20px; }
 .p-login .lg-go { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 20px; margin-top: 14px; font-size: 14px; }
 .p-login .lg-go > a:not(.nui-btn) { padding: 11px 0; font-weight: 500; }
+.p-login .lg-go .is-text { padding-inline: 0; }
 .p-login .lg-pri { min-height: 42px; padding: 0 20px; font-size: 15px; }
 .p-login .lg-pri:hover { background: color-mix(in oklab, var(--icon) 88%, var(--on-brand)); }
 .p-login .lg-pri[aria-disabled] { background: var(--brand-soft); color: var(--ink); cursor: progress; }

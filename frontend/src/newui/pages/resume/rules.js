@@ -11,7 +11,7 @@ const part = (v) => v.trim().normalize('NFKD').replace(/[^\w\s-]/g, '').trim().r
 export const fileName = (name, company) => `${part(name) || 'Your_Name'}_Resume_${part(company) || 'Company'}.pdf`
 
 const pct = (v) => (Number.isFinite(Number(v)) && v !== null && v !== undefined ? Math.max(0, Math.min(100, Math.round(Number(v)))) : null)
-const LINES = [['keywordMatchPercent', 'Words from the ad'], ['atsPassChancePercent', 'Passes the screening software'], ['humanScreenChancePercent', 'Passes a first look by a recruiter']]
+const LINES = [['keywordMatchPercent', 'Words from the ad'], ['atsPassChancePercent', 'Chance to pass the screening software'], ['humanScreenChancePercent', 'Chance to pass a first look by a recruiter']]
 /** [{ label, now, was }], was is null without a "before". */
 export const scores = (now, was) => LINES.map(([k, label]) => ({ label, now: pct(now?.[k]) ?? 0, was: was ? pct(was[k]) : null }))
 
