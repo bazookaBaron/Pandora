@@ -20,7 +20,7 @@ export const SITE = {
   twitter: "", // "@handle" if you have one, else "" (tag omitted when empty)
   defaultOgImage: "/og-default.png", // 1200x630, user adds to frontend/public/
   defaultDescription:
-    "Vloombox — AI resume optimizer plus DSA, LLD, HLD and interview prep. Paste a job description and get a tailored, ATS-optimized PDF.",
+    "Vloombox AI resume optimizer: paste a job description and get a tailored, ATS-optimized PDF.",
 };
 
 // process.env.APP_BASE_URL (trailing slashes stripped). In production a missing
@@ -59,45 +59,6 @@ export function jsonLdScript(obj) {
   return `<script type="application/ld+json">${json}</script>`;
 }
 
-// window.__INITIAL_DATA__ hydration script (SSR-lite: seed react-query's
-// cache before the client bundle boots, so a crawler — or a slow first
-// paint on a real visit — gets real content in the raw HTML instead of a
-// blank shell waiting on a client-side fetch). Same "<" -> "<"
-// neutralization as jsonLdScript, for the same reason: a string value in
-// the payload (a job title, a search term) must never be able to close the
-// script tag early. A plain (non-module) script here runs during parsing,
-// before the deferred `type="module"` entry script below it executes —
-// the global is guaranteed to exist by the time the app boots regardless
-// of where in <body> this is spliced.
-export function initialDataScript(data) {
-  const json = JSON.stringify(data).replace(/</g, "\\u003c");
-  return `<script>window.__INITIAL_DATA__ = ${json};</script>`;
-}
-
-// "google-cloud" -> "Google Cloud". Cosmetic only (meta text, not on-page
-// UI) — a curated company/problem display-name map can replace this later
-// for brands with irregular casing (NVIDIA, IBM, etc).
-function humanizeSlug(slug) {
-  return String(slug || "")
-    .split("-")
-    .filter(Boolean)
-    .map((w) => w[0].toUpperCase() + w.slice(1))
-    .join(" ");
-}
-
-// Evidence-gated per-slug metadata overrides for dsaCompany/lldProblem pages.
-// Both start empty — routeMeta() falls back to the humanizeSlug()-derived
-// copy below until an entry exists. The autonomous DSA/LLD proposal
-// generators (frontend/growth/workflows/proposals/{dsa,lld}.ts) insert one
-// new keyed entry per PR, always immediately after the anchor comment so the
-// anchor stays a stable, unique insertion point across repeated runs.
-const DSA_COMPANY_TITLE_OVERRIDES = {
-  // GROWTH_DSA_OVERRIDE_ANCHOR
-};
-const LLD_PROBLEM_TITLE_OVERRIDES = {
-  // GROWTH_LLD_OVERRIDE_ANCHOR
-};
-
 // Kept in sync by hand with FAQ_ITEMS in frontend/src/pages/StaticPages.jsx —
 // that file is JSX (can't be imported into this plain-JS/Node module), so the
 // same Q&A pairs are duplicated here verbatim for the FAQPage JSON-LD.
@@ -105,19 +66,11 @@ const LLD_PROBLEM_TITLE_OVERRIDES = {
 const FAQ_ITEMS = [
   {
     q: "What is Vloombox?",
-    a: "Vloombox is an all-in-one interview-prep platform: practise data structures & algorithms, low-level and high-level system design, and curated interview questions; tailor your résumé to a specific job with AI; let Auto Apply fill in and submit applications for you; and request referrals from people already working at your target company.",
-  },
-  {
-    q: "How do referrals work?",
-    a: "Post a request with the target company and, optionally, attach your résumé. Members who have set that company as their current employer in their profile can see the request and choose to refer you. Vloombox doesn’t independently verify employment, so treat referrals as peer-to-peer help.",
+    a: "Vloombox helps you find and apply to jobs: search open jobs from company career sites, see job market numbers by role, tailor your résumé to a specific job with AI, and let Auto Apply fill in and submit applications for you.",
   },
   {
     q: "Who can see my résumé?",
-    a: "Only the member who accepts your referral request can open the résumé you attached to it, and only through a private, expiring link — it is never listed publicly. A résumé you upload to the optimiser is used to generate your suggestions and is not shared with other users.",
-  },
-  {
-    q: "Can I withdraw a referral request?",
-    a: "Yes. You can cancel an open request from the referral board at any time, and every request also expires automatically on the date shown on its card.",
+    a: "A résumé you upload to the optimiser is used to generate your suggestions and is not shared with other users. The résumé you save for Auto Apply is sent to the employers we apply to for you.",
   },
   {
     q: "Does my subscription auto-renew?",
@@ -134,11 +87,8 @@ const FAQ_ITEMS = [
 ];
 
 // ── Route classification ─────────────────────────────────────────
-// "/hld/:id" is an interactive practice workspace (session/diagram state,
-// not stable evergreen content) — list page is indexed, detail is not,
-// same pattern as an app's /profile vs its public marketing pages.
 const NOINDEX_EXACT = new Set(["/auth", "/profile", "/dashboard", "/welcome", "/apply", "/contacts"]);
-const NOINDEX_PREFIXES = ["/referrals", "/hld/", "/welcome/", "/apply/", "/preview/"];
+const NOINDEX_PREFIXES = ["/welcome/", "/apply/", "/preview/"];
 const SLUG_RE = /^[a-z0-9][a-z0-9-]{0,199}$/;
 
 // classifyRoute(pathname) -> { kind, key?, slug? }
@@ -163,31 +113,6 @@ export function classifyRoute(pathname) {
     }
     return isRoleKey(slug) ? { kind: "public", key: "marketRole", slug } : { kind: "noindex" };
   }
-  if (p === "/dsa") return { kind: "public", key: "dsaList" };
-  if (p.startsWith("/dsa/company/")) {
-    let slug = p.slice("/dsa/company/".length);
-    try {
-      slug = decodeURIComponent(slug);
-    } catch {
-      return { kind: "passthrough" };
-    }
-    if (SLUG_RE.test(slug)) return { kind: "public", key: "dsaCompany", slug };
-    return { kind: "passthrough" };
-  }
-  if (p === "/lld") return { kind: "public", key: "lldList" };
-  if (p.startsWith("/lld/")) {
-    let slug = p.slice("/lld/".length);
-    try {
-      slug = decodeURIComponent(slug);
-    } catch {
-      return { kind: "passthrough" };
-    }
-    if (SLUG_RE.test(slug)) return { kind: "public", key: "lldProblem", slug };
-    return { kind: "passthrough" };
-  }
-  if (p === "/hld") return { kind: "public", key: "hldList" };
-  if (p === "/interview") return { kind: "public", key: "interview" };
-  if (p === "/prepare") return { kind: "public", key: "prepare" };
   if (p === "/pricing") return { kind: "public", key: "pricing" };
   if (p === "/terms") return { kind: "public", key: "terms" };
   if (p === "/privacy") return { kind: "public", key: "privacy" };
@@ -195,10 +120,8 @@ export function classifyRoute(pathname) {
   if (p === "/contact") return { kind: "public", key: "contact" };
   if (p === "/about") return { kind: "public", key: "about" };
   if (p === "/faq") return { kind: "public", key: "faq" };
-  if (p === "/questions") return { kind: "public", key: "questions" };
   if (p === "/legal/privacy") return { kind: "public", key: "legalPrivacy" };
   if (p === "/legal/terms") return { kind: "public", key: "legalTerms" };
-  if (p === "/legal/guidelines") return { kind: "public", key: "guidelines" };
   if (p === "/blog" || p === "/blog/") return { kind: "public", key: "blog" };
 
   if (p.startsWith("/blog/")) {
@@ -252,7 +175,7 @@ function routeMeta({ key, base, path, post, market }) {
     return {
       title: "Pricing — Free, Pro & Max Plans | Vloombox",
       description:
-        "Auto Apply: ₹30 per application, you pay only when we submit. Interview prep: start free, or get Pro from ₹199 a month. Cancel anytime.",
+        "Auto Apply: ₹30 per application, you pay only when we submit. Resume optimizer: 5 a month with Pro from ₹199 a month, unlimited with Max. Cancel anytime.",
       canonical: `${base}/pricing`,
       ogType: "website",
       ogImage: base + SITE.defaultOgImage,
@@ -297,11 +220,9 @@ function routeMeta({ key, base, path, post, market }) {
   const staticMeta = {
     jobs: ["Job Search: Open Jobs in India, the US and Europe | Vloombox", "Search open jobs from company career sites by role, company, city and pay, and add the ones you like to Auto Apply.", "/jobs"],
     about: ["About Us | Vloombox", "About Vloombox.", "/about"],
-    faq: ["FAQ | Vloombox", "Answers to common questions about Vloombox referrals and your data.", "/faq"],
-    questions: ["Question Bank | Vloombox", "Curated interview questions across topics.", "/questions"],
+    faq: ["FAQ | Vloombox", "Answers to common questions about Vloombox, Auto Apply, plans and your data.", "/faq"],
     legalPrivacy: ["Privacy Policy | Vloombox", "Vloombox privacy policy.", "/legal/privacy"],
     legalTerms: ["Terms of Service | Vloombox", "Vloombox terms of service.", "/legal/terms"],
-    guidelines: ["Community Guidelines | Vloombox", "Vloombox community guidelines.", "/legal/guidelines"],
   };
   if (staticMeta[key]) {
     const [title, description, path2] = staticMeta[key];
@@ -323,90 +244,12 @@ function routeMeta({ key, base, path, post, market }) {
       ogImage: base + SITE.defaultOgImage,
     };
   }
-  if (key === "dsaList") {
-    return {
-      title: "DSA Interview Questions by Company | Vloombox",
-      description:
-        "Data structures & algorithms interview questions sorted by the company that actually asked them — practice the ones that matter for your target employer.",
-      canonical: `${base}/dsa`,
-      ogType: "website",
-      ogImage: base + SITE.defaultOgImage,
-    };
-  }
-  if (key === "dsaCompany") {
-    const slug = path ? path.split("/").pop() : "";
-    const override = DSA_COMPANY_TITLE_OVERRIDES[slug];
-    const name = humanizeSlug(slug);
-    return {
-      title: (override && override.title) || `${name} DSA Interview Questions | Vloombox`,
-      description:
-        (override && override.description) ||
-        `Data structures & algorithms questions asked in ${name} interviews, curated for focused practice before your next round.`,
-      canonical: `${base}/dsa/company/${slug}`,
-      ogType: "website",
-      ogImage: base + SITE.defaultOgImage,
-    };
-  }
-  if (key === "lldList") {
-    return {
-      title: "Low-Level Design (LLD) Interview Problems | Vloombox",
-      description:
-        "Practice real low-level design problems — the kind asked in Amazon, Uber and Google interviews — with structured, guided solutions.",
-      canonical: `${base}/lld`,
-      ogType: "website",
-      ogImage: base + SITE.defaultOgImage,
-    };
-  }
-  if (key === "lldProblem") {
-    const slug = path ? path.split("/").pop() : "";
-    const override = LLD_PROBLEM_TITLE_OVERRIDES[slug];
-    const name = humanizeSlug(slug);
-    return {
-      title: (override && override.title) || `${name} — LLD Interview Problem | Vloombox`,
-      description:
-        (override && override.description) ||
-        `Design ${name}: a low-level design interview problem with a guided walkthrough on Vloombox.`,
-      canonical: `${base}/lld/${slug}`,
-      ogType: "website",
-      ogImage: base + SITE.defaultOgImage,
-    };
-  }
-  if (key === "hldList") {
-    return {
-      title: "High-Level System Design (HLD) Practice | Vloombox",
-      description:
-        "Practice high-level system design interviews with an interactive workspace — the same round that trips up most senior candidates.",
-      canonical: `${base}/hld`,
-      ogType: "website",
-      ogImage: base + SITE.defaultOgImage,
-    };
-  }
-  if (key === "prepare") {
-    return {
-      title: "Prepare for Tech Interviews: DSA, System Design & More | Vloombox",
-      description:
-        "One place to prepare for tech interviews: DSA questions by company, system design, low-level design, real interview questions and a resume check.",
-      canonical: `${base}/prepare`,
-      ogType: "website",
-      ogImage: base + SITE.defaultOgImage,
-    };
-  }
-  if (key === "interview") {
-    return {
-      title: "Interview Question Bank | Vloombox",
-      description:
-        "Behavioral and technical interview questions organized by topic, with AI-assisted explanations to help you actually understand the answer.",
-      canonical: `${base}/interview`,
-      ogType: "website",
-      ogImage: base + SITE.defaultOgImage,
-    };
-  }
   if (key === "blog") {
     return {
       title:
-        "Blog — Interview Prep, System Design & Resume Tips | Vloombox",
+        "Blog — Job Search, Interview & Resume Tips | Vloombox",
       description:
-        "Practical guides on technical interview preparation, system design, and writing an ATS-friendly resume from the Vloombox team.",
+        "Practical guides on finding jobs, interviews and writing an ATS-friendly resume from the Vloombox team.",
       canonical: `${base}/blog`,
       ogType: "website",
       ogImage: base + SITE.defaultOgImage,
@@ -482,54 +325,35 @@ export function buildHeadTags({ key, base, path, post, market }) {
         mainEntityOfPage: m.canonical,
       }),
     );
-  } else if (["landing", "dsaList", "lldList", "hldList", "interview"].includes(key)) {
+  } else if (key === "landing") {
     lines.push(
       jsonLdScript({
         "@context": "https://schema.org",
-        "@type": key === "landing" ? "WebPage" : "CollectionPage",
+        "@type": "WebPage",
         name: m.title,
         description: m.description,
         url: m.canonical,
         isPartOf: { "@type": "WebSite", name: SITE.name, url: `${base}/` },
       }),
     );
-    if (key === "landing") {
-      // Homepage: also emit site-wide entity schema.
-      lines.push(
-        jsonLdScript({
-          "@context": "https://schema.org",
-          "@type": "WebSite",
-          name: SITE.name,
-          url: `${base}/`,
-          description: m.description,
-        }),
-      );
-      lines.push(
-        jsonLdScript({
-          "@context": "https://schema.org",
-          "@type": "Organization",
-          name: SITE.name,
-          url: `${base}/`,
-          logo: base + SITE.defaultOgImage,
-          description: "Vloombox applies to matching jobs for you, and helps you prepare: DSA/LLD/HLD practice, interview questions, an AI resume optimizer and a peer referral board.",
-        }),
-      );
-    }
-  } else if (key === "dsaCompany" || key === "lldProblem") {
+    // Homepage: also emit site-wide entity schema.
     lines.push(
       jsonLdScript({
         "@context": "https://schema.org",
-        "@type": "BreadcrumbList",
-        itemListElement: [
-          { "@type": "ListItem", position: 1, name: "Home", item: `${base}/` },
-          {
-            "@type": "ListItem",
-            position: 2,
-            name: key === "dsaCompany" ? "DSA" : "LLD",
-            item: `${base}/${key === "dsaCompany" ? "dsa" : "lld"}`,
-          },
-          { "@type": "ListItem", position: 3, name: m.title, item: m.canonical },
-        ],
+        "@type": "WebSite",
+        name: SITE.name,
+        url: `${base}/`,
+        description: m.description,
+      }),
+    );
+    lines.push(
+      jsonLdScript({
+        "@context": "https://schema.org",
+        "@type": "Organization",
+        name: SITE.name,
+        url: `${base}/`,
+        logo: base + SITE.defaultOgImage,
+        description: "Vloombox applies to matching jobs on company career sites for you, and has a job search, job market numbers and an AI resume optimizer.",
       }),
     );
   } else if (key === "faq") {
@@ -571,16 +395,8 @@ export function buildHeadTags({ key, base, path, post, market }) {
 // String ops only (two anchored regexes + a "</head>" splice), never an HTML
 // parser. Function replacements are used so a "$" in any interpolated text is
 // treated literally.
-// `initialData`, when present, is spliced in as window.__INITIAL_DATA__
-// right before </body> — for both "public" and "noindex" classifications
-// (a noindex route can still want a warm client cache; only the <head>
-// treatment differs by kind). Passing it in is entirely the caller's
-// choice — server.js decides which routes fetch it and never lets that
-// fetch's failure block the response (see the catch-all route).
-export function renderIndex(template, { classify, base, path, post, initialData, market }) {
+export function renderIndex(template, { classify, base, path, post, market }) {
   const c = classify || { kind: "passthrough" };
-  const withInitialData = (html) =>
-    initialData !== undefined ? html.replace("</body>", () => `${initialDataScript(initialData)}\n</body>`) : html;
 
   if (c.kind === "passthrough") return template;
 
@@ -590,7 +406,7 @@ export function renderIndex(template, { classify, base, path, post, initialData,
       '<meta name="robots" content="noindex, follow" />\n' +
       `<link rel="canonical" href="${canonical}" />\n</head>`;
     const titled = market && market.title ? template.replace(/<title>[\s\S]*?<\/title>/, () => `<title>${escapeHtml(market.title)}</title>`) : template;
-    return withInitialData(titled.replace("</head>", () => inject));
+    return titled.replace("</head>", () => inject);
   }
 
   // public
@@ -599,10 +415,9 @@ export function renderIndex(template, { classify, base, path, post, initialData,
   const titleTag = `<title>${escapeHtml(m.title)}</title>`;
   const descTag = metaTag("name", "description", m.description);
 
-  const html = template
+  return template
     .replace(/<title>[\s\S]*?<\/title>/, () => titleTag)
     .replace(/<meta\s+name="description"[^>]*>/i, () => descTag)
     .replace("</head>", () => `${headTags}\n</head>`);
-  return withInitialData(html);
 }
 

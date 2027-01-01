@@ -1,7 +1,7 @@
 /**
  * Resend transport — SERVER ONLY.
  *
- * Sends the referral-feature notification emails through the Resend REST API.
+ * Sends the site's transactional emails through the Resend REST API.
  * DORMANT when RESEND_API_KEY is unset: every send logs and skips, and nothing
  * here ever throws or rejects — callers fan these out fire-and-forget after the
  * HTTP response is already sent, so a transport failure must not crash anything.
@@ -19,6 +19,7 @@ export function isEnabled() {
 }
 
 function fromAddress() {
+  // The env name is from the removed referral feature; production sets it, so it stays.
   // Local/dev fallback: Resend's shared onboarding sender works without a
   // verified domain.
   return process.env.REFERRAL_FROM_EMAIL || "onboarding@resend.dev";

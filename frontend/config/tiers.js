@@ -15,14 +15,7 @@ export const TIERS = {
     free: {
         price: { monthly: 0, yearly: 0 },
         limits: {
-            dsa_catalog_visible: 10,
-            lld_catalog_visible: 3,
-            hld_catalog_access: 'list_only',
-            hld_practice_per_month: 0,       // "No HLD" — browse the list, no practice
-            interview_q_per_subcategory: 5,
             resume_optimizer_per_month: 0,   // locked — Pro/Max only
-            ai_explanations_per_month: 5,
-            referral_requests_per_month: 0,  // locked — Pro/Max only
         },
     },
     pro: {
@@ -36,14 +29,7 @@ export const TIERS = {
         // Razorpay plans too (docs/subscriptions.md, "Changing a price").
         price_inr: { monthly: 19900, yearly: 199000 }, // ₹199/mo, ₹1,990/yr.
         limits: {
-            dsa_catalog_visible: Infinity,
-            lld_catalog_visible: Infinity,
-            hld_catalog_access: 'full',
-            hld_practice_per_month: 5,
-            interview_q_per_subcategory: Infinity,
             resume_optimizer_per_month: 5,   // job-specific resume optimizations / mo
-            ai_explanations_per_month: 50,
-            referral_requests_per_month: 10,
         },
     },
     max: {
@@ -51,32 +37,19 @@ export const TIERS = {
         price: { monthly: 899, yearly: 8990 }, // cents, USD: $8.99/mo, $89.90/yr
         price_inr: { monthly: 59900, yearly: 599000 }, // ₹599/mo, ₹5,990/yr
         limits: {
-            dsa_catalog_visible: Infinity,
-            lld_catalog_visible: Infinity,
-            hld_catalog_access: 'full',
-            hld_practice_per_month: Infinity,
-            interview_q_per_subcategory: Infinity,
             resume_optimizer_per_month: Infinity,
-            ai_explanations_per_month: 300, // soft cap, abuse protection only
-            referral_requests_per_month: Infinity,
         },
     },
 }
 
 // ── Feature keys that meter monthly usage (need the `usage` table) ───
-// Keep in sync with the CHECK constraint on public.usage.feature.
-export const METERED_FEATURES = ['hld_practice', 'resume_optimizer', 'ai_explanation', 'referral_request']
+// Every name must be allowed by the CHECK constraint on public.usage.feature (sql/85).
+export const METERED_FEATURES = ['resume_optimizer']
 
 // Map a metered feature key -> its per-month limit key in TIERS.limits
 export const USAGE_LIMIT_KEY = {
-    hld_practice: 'hld_practice_per_month',
     resume_optimizer: 'resume_optimizer_per_month',
-    ai_explanation: 'ai_explanations_per_month',
-    referral_request: 'referral_requests_per_month',
 }
-
-// Size of the interview-prep library, shown on the pricing page. Update when content is added.
-export const CATALOG_COUNTS = { dsa: 3250, hld: 141, lld: 33, interview: 897 }
 
 export const BILLING_PERIODS = ['monthly', 'yearly']
 
