@@ -6,7 +6,6 @@ import { authPathFor } from '../../lib/returnTo'
 import { useMediaQuery } from '../../lib/useMediaQuery'
 import { openCart, useCartOpen } from '../cart'
 import { CoLogo, getStored, Icon, Page, setStored, Sk, State, toast, useStored } from '../kit'
-import { useScope } from '../scope'
 import { AutoSwitch, FilterButton, FilterSheet, labelOf, learnFacets } from './jobs/Filters'
 import { age, count, MODE, payAt, payBar, payText, PAY_SCALE } from './jobs/format'
 import { JobBox } from './jobs/JobBox'
@@ -21,14 +20,14 @@ const EMPTY = []
 const OFF = [{}, 'newest']
 
 /** One or two lists read one after the other, as one. */
-function useJobList(s, scope) {
-    const lists = listsFor(s, scope)
+function useJobList(s) {
+    const lists = listsFor(s)
     const a = useJobSearch(...lists[0], { enabled: !s.saved })
     const aLast = a.data?.pages.at(-1)
     const two = !!lists[1]
     const aDone = two && !a.isPlaceholderData && !!aLast && !aLast.next && !aLast.more_needs
     const b = useJobSearch(...(lists[1] || OFF), { enabled: aDone && !s.saved })
-    const facets = useJobFacets(apiFilters(s, scope), { enabled: !s.saved })
+    const facets = useJobFacets(apiFilters(s), { enabled: !s.saved })
     const now = aDone && b.data ? b : a
     const jobs = useMemo(() => {
         const seen = new Set()
@@ -86,12 +85,12 @@ function Head({ region }) {
 }
 
 /** Each filter that is on, with the number of jobs without it: three small requests, only when nothing was found. */
-function TakeOff({ s, scope, onDrop }) {
+function TakeOff({ s, onDrop }) {
     const ids = [...(s.q ? ['q'] : []), ...onFilters(s), ...(s.auto_apply ? ['auto_apply'] : [])].slice(0, 4)
-    return <ul>{ids.map((id) => <TakeOffOne key={id} id={id} s={s} scope={scope} onDrop={onDrop} />)}</ul>
+    return <ul>{ids.map((id) => <TakeOffOne key={id} id={id} s={s} onDrop={onDrop} />)}</ul>
 }
-function TakeOffOne({ id, s, scope, onDrop }) {
-    const { data } = useJobFacets(apiFilters(clearOne(s, id), scope))
+function TakeOffOne({ id, s, onDrop }) {
+    const { data } = useJobFacets(apiFilters(clearOne(s, id)))
     if (data && !data.total) return null
     return <li><button type="button" onClick={() => onDrop(id)}><Icon name="x" /><span>{id === 'q' ? `Search: ${s.q}` : id === 'auto_apply' ? 'Auto Apply only' : `${filterOf(id).name}: ${labelOf(s, id)}`}</span><b className="num">{data ? count(data.total) : ''}</b></button></li>
 }
@@ -100,11 +99,10 @@ export default function Jobs() {
     const [params] = useSearchParams()
     const navigate = useNavigate()
     const here = useLocation()
-    const [scope, setScope] = useScope()
     const wide = useMediaQuery('(min-width: 860px)')
     const region = useMemo(() => getStored('jobs.region') || guessRegion(Intl.DateTimeFormat().resolvedOptions().timeZone), [])
     const s = useMemo(() => readState(params, region), [params, region])
-    const list = useJobList(s, scope)
+    const list = useJobList(s)
     const c = useCartActions()
     const [seen, setSeen] = useStored('jobs.seen', EMPTY)
     const seenSet = useMemo(() => new Set(seen), [seen])
@@ -179,7 +177,6 @@ export default function Jobs() {
         show({ ...base, [kind]: [value] })
     }
     const on = onFilters(s)
-    const techOnly = scope === 'tech' && !s.field.length && !s.role.length && !s.company.length
     const savedCount = savedJobs.length
     const total = s.saved ? savedCount : list.total
     const error = s.saved ? c.savedList.error : list.error
@@ -191,7 +188,7 @@ export default function Jobs() {
     useEffect(() => { if (!starting) return undefined; const t = setInterval(retry, 15_000); return () => clearInterval(t) }, [starting]) // eslint-disable-line react-hooks/exhaustive-deps
 
     if (notOpen) return <Page name="jobs" title="Jobs"><State title="Job search is not open yet" /></Page>
-    const sorts = sortsFor(s, scope)
+    const sorts = sortsFor(s)
     return (
         <Page name="jobs" title="Jobs" className={`${cartCount ? 'jb-hascart' : ''} ${openKey ? 'jb-hasbox' : ''}`}>
             <div className="jb" ref={root}>
@@ -200,18 +197,17 @@ export default function Jobs() {
                     <div className="jb-reg" role="group" aria-label="Country">{REGIONS.map(([v, l]) => <button key={v} type="button" aria-pressed={!s.saved && v === s.country} onClick={() => (v !== s.country || s.saved) && show({ ...s, country: v, city: [], saved: false })}>{l}</button>)}</div>
                     {(savedCount > 0 || s.saved) && <button type="button" className="jb-savedb" aria-pressed={s.saved} onClick={() => show({ ...s, saved: !s.saved })}><Icon name="save" />{savedCount} saved</button>}
                     <span className="jb-keys"><kbd>j</kbd> <kbd>k</kbd> move, <kbd>Enter</kbd> open, <kbd>a</kbd> add, <kbd>s</kbd> save</span>
-                    {!s.saved && sorts.length > 1 && <FilterButton id="sort" s={s} scope={scope} onChange={show} />}
+                    {!s.saved && sorts.length > 1 && <FilterButton id="sort" s={s} onChange={show} />}
                 </div>
                 <div className="jb-bar">
                     <SearchBox q={s.q} inputRef={input} onSearch={(q) => show({ ...s, q, saved: false })} onPick={pick} />
-                    <div className="jb-fs">{FILTERS.filter((f) => f.bar).map((f) => <FilterButton key={f.id} id={f.id} s={s} scope={scope} facets={list.facets} onChange={show} techOnly={techOnly} onTechOff={() => setScope('all')} />)}</div>
+                    <div className="jb-fs">{FILTERS.filter((f) => f.bar).map((f) => <FilterButton key={f.id} id={f.id} s={s} facets={list.facets} onChange={show} />)}</div>
                     <button type="button" className="jb-sheetb" aria-haspopup="dialog" aria-label={`All filters, ${on.length} on`} onClick={() => setSheet(true)}><Icon name="filter" /><span>{wide ? 'More' : 'Filters'}</span>{on.length > 0 && <b>{on.length}</b>}</button>
                     <AutoSwitch on={s.auto_apply} onChange={(v) => show({ ...s, auto_apply: v })} />
                 </div>
                 <div className="jb-act">
                     <button type="button" className="jb-tog" aria-pressed={s.auto_apply} onClick={() => show({ ...s, auto_apply: !s.auto_apply })}><Icon name={s.auto_apply ? 'check' : 'auto'} />Auto Apply only</button>
                     {(savedCount > 0 || s.saved) && <button type="button" className="jb-tog" aria-pressed={s.saved} onClick={() => show({ ...s, saved: !s.saved })}><Icon name={s.saved ? 'check' : 'save'} />{savedCount} saved</button>}
-                    {techOnly && <button type="button" className="jb-drop jb-inbar" aria-label="Remove filter: Tech jobs" onClick={() => setScope('all')}>Tech jobs<Icon name="x" /></button>}
                     {on.map((id) => <button key={id} type="button" className={`jb-drop ${filterOf(id).bar ? 'jb-inbar' : ''} jb-d-${id}`} aria-label={`Remove filter: ${labelOf(s, id)}`} onClick={() => drop(id)}>{labelOf(s, id)}<Icon name="x" /></button>)}
                 </div>
 
@@ -230,7 +226,7 @@ export default function Jobs() {
                         {s.saved ? (c.user ? <><h2>No saved jobs</h2><p>Open a job and press the bookmark.</p></> : <><h2>Sign in to see saved jobs</h2><p><Link to={authPathFor(here)}>Sign in</Link></p></>) : (
                             <>
                                 <h2>{on.length + !!s.q + s.auto_apply > 1 ? 'No job fits all of this' : 'No jobs found'}</h2>
-                                {on.length + !!s.q + s.auto_apply > 0 && <><p>Take one off to see jobs:</p><TakeOff s={s} scope={scope} onDrop={drop} /><button type="button" className="jb-line-btn" onClick={() => show(clearAll(s))}>Clear all filters</button></>}
+                                {on.length + !!s.q + s.auto_apply > 0 && <><p>Take one off to see jobs:</p><TakeOff s={s} onDrop={drop} /><button type="button" className="jb-line-btn" onClick={() => show(clearAll(s))}>Clear all filters</button></>}
                             </>
                         )}
                     </div>
@@ -250,7 +246,7 @@ export default function Jobs() {
             </div>
             {cartCount > 0 && <button type="button" className="jb-tray" onClick={openCart}><span><Icon name="cart" /><b className="num">{count(cartCount)}</b><i>in your cart</i><u>Review</u></span></button>}
             {openKey && <JobBox jobKey={openKey} card={jobs.find((j) => j.key === openKey) || list.first?.close_matches?.find((j) => j.key === openKey)} wide={wide} onClose={closeBox} onStep={step} hasPrev={at > 0} hasNext={at >= 0 && at < jobs.length - 1} inCart={c.inCart.has(openKey)} saved={c.saved.has(openKey)} cartOn={c.cartOn} onCart={c.toggleCart} onSave={c.toggleSave} tray={cartCount > 0} />}
-            {sheet && <FilterSheet start={s} scope={scope} onClose={() => setSheet(false)} onApply={(d) => { setSheet(false); show({ ...d, saved: false }) }} />}
+            {sheet && <FilterSheet start={s} onClose={() => setSheet(false)} onApply={(d) => { setSheet(false); show({ ...d, saved: false }) }} />}
         </Page>
     )
 }

@@ -19,7 +19,7 @@
 /* --nui-top / --bnav-h: heights of the two bars (0 when there is none). --nav-h is the old pages' name for the top bar. */
 html.nui-on { --nui-top: 48px; --nav-h: 48px; --bnav-h: 0px; }
 html.nui-bare { --nui-top: 0px; --bnav-h: 0px; }
-@media (max-width: 859.98px) { html.nui-on:not(.nui-editor) { --bnav-h: calc(58px + env(safe-area-inset-bottom, 0px)); } }
+@media (max-width: 859.98px) { html.nui-on { --bnav-h: calc(58px + env(safe-area-inset-bottom, 0px)); } }
 html.nui-page-on body { background: light-dark(#fff, #0b1417); }
 html.nui-page-on .sys-footer-slot { display: none; }
 
@@ -54,7 +54,6 @@ html.nui-page-on .sys-footer-slot { display: none; }
 .nui-tabs a { position: relative; display: grid; place-content: center; justify-items: center; gap: 2px; font-size: 12px; color: var(--ink2); text-decoration: none; }
 .nui-tabs a[aria-current] { color: var(--brand); font-weight: 600; }
 .nui-tabs b { position: absolute; top: 6px; left: calc(50% + 6px); min-width: 16px; height: 16px; border-radius: 8px; padding: 0 4px; background: var(--icon); color: var(--on-icon); font: 600 12px/16px var(--f); text-align: center; }
-html.nui-editor .nui-tabs { display: none; }
 @media (min-width: 860px) {
     .nui-tabs { display: none; }
     .nui-top { padding: 0 16px 0 24px; }

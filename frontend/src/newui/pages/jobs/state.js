@@ -3,7 +3,6 @@ import { OFFICE_FIELDS } from '../../nav.js'
 import catalog from '../../../../config/roleCatalog.json' with { type: 'json' }
 
 export const REGIONS = [['IN', 'India'], ['US', 'US'], ['EU', 'Europe']]
-export const TECH_FIELDS = catalog.fields.filter((f) => f.tech).map((f) => f.id)
 /** Everything else, and jobs whose profession is not known. */
 export const OTHER_FIELDS = [...catalog.fields.map((f) => f.id).filter((id) => !OFFICE_FIELDS.includes(id)), 'none']
 
@@ -62,25 +61,24 @@ export const toggleValue = (s, id, value) => (Array.isArray(s[id])
     : { ...s, [id]: id === 'pay' ? value === '1' : value })
 
 /** The sorts the API can do here, the default first. [[value, label]] */
-export function sortsFor(s, scope = 'all') {
-    const ids = s.q.trim() ? ['best', 'newest'] : s.field.length || s.role.length || s.company.length || scope === 'tech' ? ['newest'] : ['office', 'newest']
+export function sortsFor(s) {
+    const ids = s.q.trim() ? ['best', 'newest'] : s.field.length || s.role.length || s.company.length ? ['newest'] : ['office', 'newest']
     return ids.map((v) => [v, SORTS[v]])
 }
-export const sortOf = (s, scope) => { const list = sortsFor(s, scope).map(([v]) => v); return list.includes(s.sort) ? s.sort : list[0] }
+export const sortOf = (s) => { const list = sortsFor(s).map(([v]) => v); return list.includes(s.sort) ? s.sort : list[0] }
 
-/** What the API is asked. In the Tech view a list with no profession, title or company chosen holds tech jobs only. */
-export function apiFilters(s, scope = 'all') {
+/** What the API is asked. */
+export function apiFilters(s) {
     const { country, q, field, city, level, mode, type, role, company, posted, pay, auto_apply } = s
-    const tech = scope === 'tech' && !field.length && !role.length && !company.length
-    return { country, q: q.trim(), field: tech ? TECH_FIELDS : field, city, level, mode, type, role, company, posted, pay, auto_apply }
+    return { country, q: q.trim(), field, city, level, mode, type, role, company, posted, pay, auto_apply }
 }
 
 /**
  * The lists to read one after the other. The API sorts by date or match only, so "tech and office jobs first" is two lists.
  * When it can put a group of professions first by itself, make this one list again.
  */
-export function listsFor(s, scope = 'all') {
-    const f = apiFilters(s, scope)
-    const sort = sortOf(s, scope)
+export function listsFor(s) {
+    const f = apiFilters(s)
+    const sort = sortOf(s)
     return sort === 'office' ? [[{ ...f, field: OFFICE_FIELDS }, 'newest'], [{ ...f, field: OTHER_FIELDS }, 'newest']] : [[f, sort]]
 }

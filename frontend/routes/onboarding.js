@@ -1,9 +1,10 @@
 /**
  * Onboarding API (sql/71_user_onboarding.sql), mounted at /api/onboarding.
  *
- *   GET  /            { enabled, row, experience, finished }   never fails when the switch is off: { enabled: false }
+ *   GET  /            { enabled, row, experience, finished, skipped }   never fails when the switch is off: { enabled: false }
  *   PUT  /            { step: 1-5, ...that step's answers }    saves one step
  *   POST /complete    all answers there -> pre-fills Auto Apply setup, returns the experience
+ *   POST /skip        not now: the questions are not shown by themselves again; they can still be answered later
  *   POST /experience  { experience: 'tech' | 'all' }           the switch in Me / Profile
  *   GET  /matches     jobs per role from aa_role_counts
  *   GET  /questions   the extra setup questions for the field the user wants to work in, with saved answers
@@ -40,6 +41,7 @@ const stateOf = (r) => ({
   // until onboarding is finished the site stays as it is today
   experience: r && r.completed_at ? r.experience || "tech" : "tech",
   finished: !!(r && r.completed_at),
+  skipped: !!(r && r.skipped_at && !r.completed_at),
 });
 
 export function createOnboardingRouter({ db = supabaseAdmin, env = process.env, authenticate = requireAuth, maybeAuth = optionalAuth, limiter, now = () => new Date() } = {}) {
@@ -97,6 +99,15 @@ export function createOnboardingRouter({ db = supabaseAdmin, env = process.env, 
     const { data, error } = await db.from(TABLE)
       .update({ completed_at: old.completed_at || at, skipped_at: null, step: LAST_STEP, experience: (old.completed_at && old.experience) || experienceFor(old), updated_at: at })
       .eq("user_id", req.user.id).select("*").single();
+    if (error) throw error;
+    res.json(stateOf(data));
+  }));
+
+  router.post("/skip", ...gate, write, wrapRoute("onboarding/skip", async (req, res) => {
+    const old = await getOnboarding(db, req.user.id);
+    if (old && (old.completed_at || old.skipped_at)) return res.json(stateOf(old));
+    const at = now().toISOString();
+    const { data, error } = await db.from(TABLE).upsert({ user_id: req.user.id, skipped_at: at, updated_at: at }, { onConflict: "user_id" }).select("*").single();
     if (error) throw error;
     res.json(stateOf(data));
   }));

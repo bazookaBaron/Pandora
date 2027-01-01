@@ -3,7 +3,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import { NEW_UI } from '../src/lib/newUiFlag.js'
-import { groupOf, isBare, isEditor, navFor, NAV_ALL, NAV_TECH, OFFICE_FIELDS, sectionOf } from '../src/newui/nav.js'
+import { groupOf, isBare, movedTo, NAV, OFFICE_FIELDS, sectionOf } from '../src/newui/nav.js'
+import { needsOnboarding } from '../src/newui/welcome.js'
 import { buildHeadTags, classifyRoute } from '../lib/seoHead.js'
 
 const dir = new URL('../src/newui/', import.meta.url)
@@ -11,18 +12,27 @@ const text = (f) => readFileSync(new URL(f, dir), 'utf8')
 
 test('off unless the build says VITE_NEW_UI=1', () => assert.equal(NEW_UI, false))
 
-test('bars: entries follow the switch, practice pages always show Practice', () => {
-    assert.equal(navFor('all', '/jobs'), NAV_ALL)
-    assert.equal(navFor('tech', '/jobs'), NAV_TECH)
-    assert.equal(navFor('all', '/lld/parking-lot'), NAV_TECH)
-    for (const n of [...NAV_ALL, ...NAV_TECH]) assert.equal(sectionOf(n.to), n.id)
-    assert.ok(NAV_ALL.length <= 5 && NAV_TECH.length <= 5)
+test('bars: the same five entries for everyone, no practice pages', () => {
+    assert.deepEqual(NAV.map((n) => n.label), ['Jobs', 'Market', 'Contacts', 'Auto Apply', 'Profile'])
+    for (const n of NAV) assert.equal(sectionOf(n.to), n.id)
+    assert.equal(sectionOf('/optimizer'), 'profile')
+    assert.equal(sectionOf('/dsa'), null)
 })
 
-test('pages without bars, and editors', () => {
-    for (const p of ['/auth', '/welcome/2', '/apply']) assert.ok(isBare(p), p)
-    for (const p of ['/', '/jobs', '/autoapply', '/authors']) assert.ok(!isBare(p), p)
-    assert.ok(isEditor('/hld/3') && !isEditor('/hld') && !isEditor('/hld/'))
+test('pages without bars', () => {
+    for (const p of ['/auth', '/welcome', '/welcome/2']) assert.ok(isBare(p), p)
+    for (const p of ['/', '/jobs', '/autoapply', '/authors', '/apply']) assert.ok(!isBare(p), p)
+})
+
+test('old /apply addresses go to the page that has the same thing now', () => {
+    for (const [from, to] of [['/apply', '/autoapply'], ['/apply/applications', '/autoapply'], ['/apply/batch/12', '/autoapply/batches/12'], ['/apply/wallet', '/autoapply/buy'], ['/apply/market', '/market'], ['/apply/market/nurse', '/market/nurse'], ['/apply/me', '/profile'], ['/apply/leads', '/contacts']]) assert.equal(movedTo(from), to)
+})
+
+test('the first questions are shown once, until they are finished or skipped', () => {
+    const no = () => false
+    assert.ok(needsOnboarding('u', { enabled: true }, no))
+    for (const s of [undefined, { enabled: false }, { enabled: true, finished: true }, { enabled: true, skipped: true }]) assert.ok(!needsOnboarding('u', s, no))
+    assert.ok(!needsOnboarding(undefined, { enabled: true }, no) && !needsOnboarding('u', { enabled: true }, () => true))
 })
 
 test('every field of the catalogue has a colour group', () => {
@@ -42,7 +52,7 @@ test('every CSS rule is under the new root, so old pages keep their look', () =>
             if (!s || s.startsWith('@')) continue
             for (const one of s.split(/,(?![^(]*\))/).map((x) => x.trim())) {
                 // nested rules start with & or come inside one of ours
-                assert.match(one, /^(&|\.nui|html\.nui-|:root\[data-theme="\w+"\] \.nui|:where\(\.nui\)|\.p-|\.(jb|nm|ct|au|pf|lg|np|nd|ni|nr|rs|ds)-)/, `${f}: ${one}`)
+                assert.match(one, /^(&|\.nui|html\.nui-|:root\[data-theme="\w+"\] \.nui|:where\(\.nui\)|\.p-|\.(jb|nm|ct|au|pf|lg|ob|rs)-)/, `${f}: ${one}`)
             }
         }
     }

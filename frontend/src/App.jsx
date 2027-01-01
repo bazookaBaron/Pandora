@@ -24,6 +24,7 @@ import { forgetReturnTo, peekReturnTo } from './lib/returnTo'
 import { hasOwnChrome, homeFor } from './pages/apply/paths'
 import { NEW_UI } from './lib/newUiFlag'
 import { newRoutes } from './newui/routes'
+import { needsOnboarding } from './newui/welcome'
 import { firstRun } from './pages/welcome/flow'
 
 // the redesign's bars, menu and cart (VITE_NEW_UI=1, docs/NEW-UI.md)
@@ -191,11 +192,11 @@ function StartPage({ children }) {
     useEffect(() => { if (uid && experience !== undefined) rememberExperience(uid, experience) }, [uid, experience])
     const waiting = uid && q.isPending && !q.isError
     // a new account starts with the questions until they are finished
-    const ask = !!uid && pathname === '/' && !waiting && firstRun({ pathname, createdAt: user.created_at, state: q.data }) === 'welcome'
+    const ask = !!uid && pathname === '/' && !waiting && (NEW_UI ? needsOnboarding(uid, q.data) : firstRun({ pathname, createdAt: user.created_at, state: q.data }) === 'welcome')
     // The page asked for before signing in. Read once and kept for this visit, because the store is emptied right after.
     const back = useRef(undefined)
     if (uid && pathname === '/' && !waiting && back.current === undefined) back.current = ask ? null : peekReturnTo()
-    useEffect(() => { if (uid && pathname === '/' && !waiting) forgetReturnTo() }, [uid, pathname, waiting])
+    useEffect(() => { if (uid && pathname === '/' && !waiting && !(NEW_UI && ask)) forgetReturnTo() }, [uid, pathname, waiting, ask])
     if (pathname === '/' && back.current) return <Navigate to={back.current} replace />
     const to = !NEW_UI && uid && homeFor(pathname, q.data)
     if (to) return <Navigate to={to} replace />
@@ -226,7 +227,7 @@ export default function App() {
                     <RecoveryRedirect />
                     <CommandPalette />
                     <SessionExpiredBanner />
-                    <FirstRunHost />
+                    {!NEW_UI && <FirstRunHost />}
                     {NEW_UI && <Suspense fallback={null}><NewShell /></Suspense>}
                     <RouteErrorBoundary>
                     <Suspense fallback={<RouteFallback />}>

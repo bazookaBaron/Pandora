@@ -4,7 +4,7 @@ import { useJobFacetFind, useJobFacets } from '../../../lib/useJobs'
 import { Icon, Layer, Popover, Sk } from '../../kit'
 import { count, fromSlug, LEVEL, MODE } from './format'
 import { Sign } from './Sign'
-import { apiFilters, clearOne, FILTERS, filterOf, isOn, sortOf, sortsFor, TECH_FIELDS, toggleValue } from './state'
+import { apiFilters, clearOne, FILTERS, filterOf, isOn, sortOf, sortsFor, toggleValue } from './state'
 
 const names = new Map() // 'city:pune-in' -> 'Pune', from every answer that named it
 const nice = (id, v, label) => (v === 'none' ? 'Not stated' : id === 'mode' ? MODE[v] || label : id === 'level' ? LEVEL[v] || label : label)
@@ -20,21 +20,21 @@ export function labelOf(s, id) {
 
 const useRested = (v, ms) => { const [r, set] = useState(v); useEffect(() => { const t = setTimeout(() => set(v), ms); return () => clearTimeout(t) }, [v, ms]); return r }
 
-export function Options({ id, s, scope, facets, onChange, name }) {
+export function Options({ id, s, facets, onChange, name }) {
     const [find, setFind] = useState('')
     const f = id === 'sort' ? null : filterOf(id)
     const rested = useRested(find, 150)
-    const api = apiFilters(s, scope)
+    const api = apiFilters(s)
     const found = useJobFacetFind(api, f?.find && id !== 'field' ? id : null, rested)
     if (id === 'sort') {
-        const now = sortOf(s, scope)
-        return <div className="jb-opts" role="radiogroup" aria-label="Sort">{sortsFor(s, scope).map(([v, l]) => <label key={v} className="jb-opt"><input type="radio" name={name} checked={v === now} onChange={() => onChange({ ...s, sort: v })} /><span>{l}</span></label>)}</div>
+        const now = sortOf(s)
+        return <div className="jb-opts" role="radiogroup" aria-label="Sort">{sortsFor(s).map(([v, l]) => <label key={v} className="jb-opt"><input type="radio" name={name} checked={v === now} onChange={() => onChange({ ...s, sort: v })} /><span>{l}</span></label>)}</div>
     }
     const base = facets?.[id]
     learnFacets(found.data?.facets)
     const typed = find.trim().toLowerCase()
     let list = typed && id !== 'field' ? found.data?.facets?.[id] : base
-    if (id === 'field') list = list?.filter((o) => (scope !== 'tech' || TECH_FIELDS.includes(o.value)) && (!typed || ` ${o.label}`.toLowerCase().includes(` ${typed}`)))
+    if (id === 'field') list = list?.filter((o) => !typed || ` ${o.label}`.toLowerCase().includes(` ${typed}`))
     if (id === 'pay') list = base && [{ value: '', label: 'Any' }, { value: '1', label: 'Only jobs that show pay', count: base[0]?.count || 0 }]
     if (id === 'posted') list = list?.map((o) => (o.value === 'any' ? { ...o, value: '' } : o))
     const chosen = (v) => (f.multi ? s[id].includes(v) : id === 'pay' ? s.pay === (v === '1') : s[id] === v)
@@ -62,30 +62,29 @@ export function Options({ id, s, scope, facets, onChange, name }) {
 }
 
 /** One button of the desktop bar with its pop-up; id is a filter or 'sort'. */
-export function FilterButton({ id, s, scope, facets, onChange, techOnly, onTechOff }) {
+export function FilterButton({ id, s, facets, onChange }) {
     const ref = useRef(null)
     const [open, setOpen] = useState(false)
     const close = useRef(() => setOpen(false)).current
     const on = id !== 'sort' && isOn(s, id)
-    const tech = id === 'field' && !on && techOnly
     const name = id === 'sort' ? 'Sort' : filterOf(id).name
-    const label = id === 'sort' ? sortsFor(s, scope).find(([v]) => v === sortOf(s, scope))[1] : on ? labelOf(s, id) : tech ? 'Tech jobs' : name
+    const label = id === 'sort' ? sortsFor(s).find(([v]) => v === sortOf(s))[1] : on ? labelOf(s, id) : name
     return (
         <span className={`jb-fslot jb-f-${id}`}>
-            <button ref={ref} type="button" className={`jb-fb ${on || tech ? 'on' : ''}`} aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(!open)}>{(on || tech) && <span className="vh">{name}: </span>}<span>{label}</span>{!on && !tech && <Icon name="down" />}</button>
-            {(on || tech) && <button type="button" className="jb-fx" aria-label={`Remove filter: ${label}`} onClick={() => { (tech ? onTechOff() : onChange(clearOne(s, id))); ref.current?.focus() }}><Icon name="x" /></button>}
-            {open && <Popover anchor={ref} label={name} onClose={close} align={id === 'sort' ? 'right' : 'left'} className={`jb-pop jb-pop-${id}`}><Options id={id} s={s} scope={scope} facets={facets} name={`jbp-${id}`} onChange={onChange} /></Popover>}
+            <button ref={ref} type="button" className={`jb-fb ${on ? 'on' : ''}`} aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(!open)}>{on && <span className="vh">{name}: </span>}<span>{label}</span>{!on && <Icon name="down" />}</button>
+            {on && <button type="button" className="jb-fx" aria-label={`Remove filter: ${label}`} onClick={() => { onChange(clearOne(s, id)); ref.current?.focus() }}><Icon name="x" /></button>}
+            {open && <Popover anchor={ref} label={name} onClose={close} align={id === 'sort' ? 'right' : 'left'} className={`jb-pop jb-pop-${id}`}><Options id={id} s={s} facets={facets} name={`jbp-${id}`} onChange={onChange} /></Popover>}
         </span>
     )
 }
 
 /** All filters: names on the left, options on the right. Nothing changes on the page until "Show". */
-export function FilterSheet({ start, scope, onApply, onClose }) {
+export function FilterSheet({ start, onApply, onClose }) {
     const [d, setD] = useState(start)
     const [at, setAt] = useState(() => FILTERS.find((f) => isOn(start, f.id))?.id || 'field')
-    const { data, isPlaceholderData } = useJobFacets(apiFilters(d, scope))
+    const { data, isPlaceholderData } = useJobFacets(apiFilters(d))
     learnFacets(data?.facets)
-    const ids = [...FILTERS.map((f) => f.id), ...(sortsFor(d, scope).length > 1 ? ['sort'] : [])]
+    const ids = [...FILTERS.map((f) => f.id), ...(sortsFor(d).length > 1 ? ['sort'] : [])]
     const any = FILTERS.some((f) => isOn(d, f.id)) || d.auto_apply
     const n = data?.total
     const move = (e) => {
@@ -111,7 +110,7 @@ export function FilterSheet({ start, scope, onApply, onClose }) {
                         </button>
                     ))}
                 </div>
-                <div className="jb-pane" role="tabpanel" id="jb-pane" aria-labelledby={`jb-tab-${at}`} key={at}><Options id={at} s={d} scope={scope} facets={data?.facets} name="jbs" onChange={setD} /></div>
+                <div className="jb-pane" role="tabpanel" id="jb-pane" aria-labelledby={`jb-tab-${at}`} key={at}><Options id={at} s={d} facets={data?.facets} name="jbs" onChange={setD} /></div>
             </div>
             <footer>
                 <AutoSwitch on={d.auto_apply} onChange={(v) => setD({ ...d, auto_apply: v })} />

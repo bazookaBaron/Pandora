@@ -15,9 +15,16 @@ Off by default: the site is then as it was. The build reads `VITE_NEW_UI`; `serv
 | `nav.js` | bar entries, `groupOf(field)`, `OFFICE_FIELDS` |
 | `kit.jsx` | everything a page needs (below) |
 | `icons.jsx` | `Icon`, `Mark` (logo) |
-| `scope.js` | `useScope()`: All jobs / Tech |
+| `welcome.js`, `onboarding.js` | who is sent to the first questions; `useWelcome()` for that page |
 | `cart.js` | `openCart()` from any page |
 | `pages/<Page>.jsx`, `pages/<Page>.css` | one page. **Only its owner edits it.** More files for a page go in `pages/<page>/` |
+
+## One site for everyone
+
+- The bars are the same for every user: Jobs, Market, Contacts, Auto Apply, Profile. Tech is only a profession in the filters. There is no tech view and no practice, interview or referral page.
+- `/` is the landing page for guests. Signed in: `/welcome` once (until finished or skipped), then the page they wanted before signing in, else `/jobs`.
+- `/apply/*` (the separate app) goes to the matching page (`movedTo` in `nav.js`). `experience` from `/api/onboarding` is not used.
+- The resume page (`/optimizer`) is reached from Profile and Jobs.
 
 ## Which page is which
 
@@ -27,13 +34,9 @@ Off by default: the site is then as it was. The build reads `VITE_NEW_UI`; `serv
 | `Market` | `/market`, `/market/:role` | `market.js` | `nm-` | `lib/useMarket.js`; `GET /api/market/overview?country=US\|IN\|EU&scope=all\|tech&field=`, `/suggest?q=`, `/role/:slug` |
 | `Contacts` | `/contacts` | `contacts.js` | `ct-` | `/api/leads` (sign-in): `?field,role,company,country,type,open,page`, `/facets`, `POST /:id/reveal` (10 a day). Write `lib/useLeads.js` |
 | `AutoApply` | `/autoapply` | `auto.js` | `au-` | `lib/useAutoApply.js`, `lib/useCart.js` |
-| `Profile` | `/profile` | `profile.js` | `pf-` | old page's hooks, `lib/useAutoApply.js`, `ThemeSwitch`, `ScopeSwitch` from `Shell.jsx` |
+| `Profile` | `/profile` | `profile.js` | `pf-` | old page's hooks, `lib/useAutoApply.js`, `ThemeSwitch` from `Shell.jsx` |
 | `Login` | `/auth` | `login.js` | `lg-` | `contexts/AuthContext`. No bars here |
-| `Practice` | `/prepare` | `practice.js` | `np-` | `/api/stats/overview`, catalogues |
-| `Dsa` | `/dsa` | `practice.js` (`dsa`) | `nd-` | `/api/catalog/dsa` |
-| `Design` | `/lld`, `/hld` | `design.js` | `ds-` | `/api/catalog/lld`, `/api/catalog/hld`; workspaces `/lld/:slug`, `/hld/:id` are still the old ones |
-| `Interview` | `/interview` | `practice.js` (`interview`) | `ni-` | `/api/catalog/interview` |
-| `Referrals` | `/referrals` | `login.js` (`referrals`) | `nr-` | `/api/referrals/*` |
+| `Onboarding` | `/welcome`, `/welcome/:step` | `BRIEF.md` (no demo page) | `ob-` | `useWelcome()` from `newui/onboarding.js` (state, leave, skip), `useSaveStep`, `useCompleteOnboarding`, `useRoleCatalog`, `useMatches` from `lib/allRoles.js`; answers: comment in `routes/onboarding.js`. No bars here |
 | `Resume` | `/optimizer` | `login.js` (`resume`) | `rs-` | `/api/generate` |
 
 The demo's `mk-`, `rf-`, `pr-` are used by old global CSS, so those pages have new prefixes. A page that is not built yet shows the old page under the new bars.
@@ -82,4 +85,4 @@ Before you finish: `npm run build` with `VITE_NEW_UI=1` and without, `npm test`.
 
 ## To switch it on
 
-`VITE_NEW_UI=1` on the web service (build and run), plus the switches of each part: `JOBS_SEARCH_ENABLED`, `APPLY_CART_ENABLED`, `LEADS_ENABLED`, `MARKET_ENABLED` with `VITE_MARKET`, `VITE_AUTOAPPLY`.
+`VITE_NEW_UI=1` on the web service (build and run), plus the switches of each part: `JOBS_SEARCH_ENABLED`, `APPLY_CART_ENABLED`, `ALL_ROLES_ENABLED` with `ALL_ROLES_EMAILS` empty (the first questions; without it `/welcome` is skipped), `LEADS_ENABLED`, `MARKET_ENABLED` with `VITE_MARKET`, `VITE_AUTOAPPLY`.

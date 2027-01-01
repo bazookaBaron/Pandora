@@ -1,8 +1,9 @@
 // Addresses of the redesign: one page file each, loaded when opened. App.jsx puts these before the old routes, so a line here wins
 // over an old route with the same path. To take over another old address, add a line; the old page stays for VITE_NEW_UI=0.
 import { lazy } from 'react'
-import { Route } from 'react-router-dom'
+import { Navigate, Route, useLocation } from 'react-router-dom'
 import ProtectedRoute from '../components/ProtectedRoute'
+import { movedTo } from './nav'
 
 const Jobs = lazy(() => import('./pages/Jobs'))
 const Market = lazy(() => import('./pages/Market'))
@@ -10,14 +11,14 @@ const Contacts = lazy(() => import('./pages/Contacts'))
 const AutoApply = lazy(() => import('./pages/AutoApply'))
 const Profile = lazy(() => import('./pages/Profile'))
 const Login = lazy(() => import('./pages/Login'))
-const Practice = lazy(() => import('./pages/Practice'))
-const Dsa = lazy(() => import('./pages/Dsa'))
-const Design = lazy(() => import('./pages/Design'))
-const Interview = lazy(() => import('./pages/Interview'))
-const Referrals = lazy(() => import('./pages/Referrals'))
+const Onboarding = lazy(() => import('./pages/Onboarding'))
 const Resume = lazy(() => import('./pages/Resume'))
 
 const own = (el) => <ProtectedRoute>{el}</ProtectedRoute>
+function Moved() {
+    const { pathname, search, hash } = useLocation()
+    return <Navigate to={movedTo(pathname) + search + hash} replace />
+}
 
 export const newRoutes = [
     <Route key="jobs" path="/jobs" element={<Jobs />} />,
@@ -27,11 +28,8 @@ export const newRoutes = [
     <Route key="auto" path="/autoapply" element={own(<AutoApply />)} />,
     <Route key="profile" path="/profile" element={own(<Profile />)} />,
     <Route key="auth" path="/auth" element={<Login />} />,
-    <Route key="prepare" path="/prepare" element={<Practice />} />,
-    <Route key="dsa" path="/dsa" element={<Dsa />} />,
-    <Route key="lld" path="/lld" element={<Design kind="lld" />} />,
-    <Route key="hld" path="/hld" element={<Design kind="hld" />} />,
-    <Route key="interview" path="/interview" element={<Interview />} />,
-    <Route key="referrals" path="/referrals" element={<Referrals />} />,
+    <Route key="welcome" path="/welcome" element={own(<Onboarding />)} />,
+    <Route key="welcome-step" path="/welcome/:step" element={own(<Onboarding />)} />,
+    <Route key="apply" path="/apply/*" element={<Moved />} />,
     <Route key="optimizer" path="/optimizer" element={<Resume />} />,
 ]

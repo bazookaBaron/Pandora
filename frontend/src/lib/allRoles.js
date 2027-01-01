@@ -34,7 +34,7 @@ let knownOn = false
 /** True once the server said the switch is on for this user (for code outside the new pages). */
 export const allRolesKnownOn = () => knownOn
 
-/** { enabled, row, experience, finished } */
+/** { enabled, row, experience, finished, skipped } */
 export function useOnboarding({ anonymous = false } = {}) {
     const { user, loading } = useAuth() || {}
     const uid = user?.id || null
@@ -69,6 +69,7 @@ function useStateMutation(mutationFn, { touches = true } = {}) {
 }
 export const useSaveStep = () => useStateMutation((body) => call('/api/onboarding', { method: 'PUT', json: body }))
 export const useCompleteOnboarding = () => useStateMutation(() => call('/api/onboarding/complete', { method: 'POST' }))
+export const useSkipOnboarding = () => useStateMutation(() => call('/api/onboarding/skip', { method: 'POST' }), { touches: false })
 export const useSetExperience = () => useStateMutation((experience) => call('/api/onboarding/experience', { method: 'POST', json: { experience } }), { touches: false })
 
 function useSignedIn(key, queryFn, opts = {}) {

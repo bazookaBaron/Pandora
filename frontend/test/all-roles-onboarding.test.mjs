@@ -56,10 +56,23 @@ test("switch: off by default, on for everybody, or only for the test list", () =
 test("switch off: GET says so and every other route is not there, nothing is written", async () => {
   const { call, db } = await app({ env: {} });
   assert.deepEqual((await call("GET", "/")).body, { enabled: false });
-  for (const [m, p] of [["PUT", "/"], ["POST", "/complete"], ["POST", "/experience"], ["GET", "/matches"], ["GET", "/questions"], ["PUT", "/questions"]]) {
+  for (const [m, p] of [["PUT", "/"], ["POST", "/complete"], ["POST", "/skip"], ["POST", "/experience"], ["GET", "/matches"], ["GET", "/questions"], ["PUT", "/questions"]]) {
     assert.equal((await call(m, p, m === "GET" ? undefined : {})).status, 404, `${m} ${p}`);
   }
   assert.equal(db.rows("user_onboarding").length, 0);
+});
+
+test("skip: remembered, keeps the answers, and finishing later ends it", async () => {
+  const { call } = await app();
+  await call("PUT", "/", STEPS[0]);
+  let r = await call("POST", "/skip");
+  assert.equal(r.status, 200);
+  assert.deepEqual([r.body.skipped, r.body.finished, r.body.row.goal], [true, false, "apply"]);
+  for (const s of STEPS.slice(1)) await call("PUT", "/", s);
+  r = await call("POST", "/complete");
+  assert.deepEqual([r.body.skipped, r.body.finished], [false, true]);
+  assert.equal((await call("POST", "/skip")).body.skipped, false);
+  assert.equal((await call("POST", "/skip", undefined, "u2")).body.skipped, true);
 });
 
 test("signed out: GET works, writes need an account", async () => {
@@ -195,9 +208,8 @@ test("complete: refused while a step is open, then fills Auto Apply setup withou
   assert.deepEqual(db.rows("aa_profiles")[0].prefs.titles, ["Cost Accountant"]);
 });
 
-test("there is no skip; the experience can be switched only after setup", async () => {
-  const { call, db } = await app();
-  assert.equal(createOnboardingRouter({ db, env: ON }).stack.some((l) => l.route && l.route.path === "/skip"), false);
+test("the experience can be switched only after setup", async () => {
+  const { call } = await app();
   assert.equal((await call("POST", "/experience", { experience: "all" })).status, 409);
   for (const s of STEPS) await call("PUT", "/", s);
   await call("POST", "/complete");

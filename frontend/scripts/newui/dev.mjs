@@ -4,9 +4,9 @@
  *   npm run dev:newui                     site on http://localhost:5199, its API on 5200
  *   npm run dev:newui -- --port 5299      another pair of ports
  *
- * Real routers (jobs, cart, market, contacts, Auto Apply) over made-up rows in memory. Catalogues of practice questions are short samples.
+ * Real routers (jobs, cart, market, contacts, onboarding, Auto Apply) over made-up rows in memory.
  * Sign in with any e-mail and password (it is not checked), or use shot.py --in.
- * States for screenshots, kept until changed: /api/__dev?cart_ready=0 (Auto Apply not ready), ?balance=0, ?consent=0, ?cart=0 and ?leads=0 and
+ * States for screenshots, kept until changed: /api/__dev?welcome=1 (a new account that has not answered the first questions), ?cart_ready=0 (Auto Apply not ready), ?balance=0, ?consent=0, ?cart=0 and ?leads=0 and
  * ?market=0 and ?jobs=0 (switched off), ?slow=1500 (ms), ?fail=jobs|cart|market|leads (500), ?reset=1.
  */
 import { randomUUID } from "node:crypto";
@@ -31,7 +31,7 @@ const FILE = process.env.JOBS_SEARCH_FILE || path.join(DIR, "sample.sqlite");
 // real routers read the environment; nothing of the owner's may come in
 for (const k of Object.keys(process.env)) if (/SUPABASE|RAZORPAY|RESEND|TOKEN|SECRET|_KEY$/i.test(k)) delete process.env[k];
 const env = Object.assign(process.env, {
-  NODE_ENV: "development", PORT: String(API), JOBS_SEARCH_ENABLED: "1", JOBS_SEARCH_FILE: FILE, JOBS_SEARCH_DIR: path.join(DIR, "live"), APPLY_CART_ENABLED: "1", AUTOAPPLY_ENABLED: "1",
+  NODE_ENV: "development", PORT: String(API), JOBS_SEARCH_ENABLED: "1", JOBS_SEARCH_FILE: FILE, JOBS_SEARCH_DIR: path.join(DIR, "live"), APPLY_CART_ENABLED: "1", AUTOAPPLY_ENABLED: "1", ALL_ROLES_ENABLED: "1", ALL_ROLES_EMAILS: "",
   MARKET_ENABLED: "1", LEADS_ENABLED: "1", VITE_NEW_UI: process.env.VITE_NEW_UI ?? "1", VITE_AUTOAPPLY: "1", VITE_MARKET: "1", VITE_SUPABASE_URL: `http://localhost:${API}/supa`, VITE_SUPABASE_PUBLISHABLE_KEY: "sample", SUPABASE_URL: `http://localhost:${API}/supa`, SUPABASE_SERVICE_ROLE_KEY: "sample",
 });
 const pad = (n) => String(n).padStart(2, "0");
@@ -50,6 +50,7 @@ const { createMarketService } = await import("../../lib/market.js");
 const { marketFixtureTables, memoryDb } = await import("../../lib/marketFixtures.js");
 const { createLeadsRouter } = await import("../../routes/leads.js");
 const { FIELDS, createLeadsService } = await import("../../lib/leads.js");
+const { createOnboardingRouter } = await import("../../routes/onboarding.js");
 const { createAutoApplyRouter } = await import("../../routes/autoapply.js");
 
 const ME = "11111111-1111-4111-8111-111111111111";
@@ -57,7 +58,7 @@ const USER = { id: ME, aud: "authenticated", role: "authenticated", email: "asha
 const PROFILE = { id: ME, email: USER.email, full_name: "Asha Example", position: "Business Analyst", company: "Northfield Foods", years_of_experience: 4, country: "IN", avatar_url: null, receive_referral_notifications: true };
 const ago = (days) => new Date(Date.now() - days * 86400000).toISOString();
 
-const start = () => ({ cart_ready: "1", balance: "150000", consent: "1", cart: "1", leads: "1", market: "1", jobs: "1", slow: "0", fail: "" });
+const start = () => ({ cart_ready: "1", balance: "150000", consent: "1", cart: "1", leads: "1", market: "1", jobs: "1", welcome: "0", slow: "0", fail: "" });
 let state = start();
 let db;
 function fill() {
@@ -65,6 +66,8 @@ function fill() {
     aa_profiles: [{ user_id: ME, consent_at: state.consent === "1" ? ago(20) : null, onboarding_done: true, resume_path: "sample.pdf", apply_alias: "asha.e@mail.example.test", prefs: { apply_country: "IN" }, profile: { name: "Asha Example", phone: "+91 98765 43210", location: "Pune", education: [{ school: "Sample University" }] } }],
     aa_answers: Object.keys(REQUIRED_QUESTIONS).map((question_key) => ({ user_id: ME, question_key, answer: question_key === "facts.currently_employed" ? "No" : "1" })),
     aa_wallets: [{ user_id: ME, balance_paise: Number(state.balance), held_paise: 0 }],
+    user_onboarding: state.welcome === "1" ? [] : [{ user_id: ME, goal: "apply", field_id: "finance", roles: ["Business Analyst"], years: "3-5", country: "IN", cities: ["Pune"], remote: true, step: 5, experience: "all", completed_at: ago(20), skipped_at: null }],
+    aa_role_counts: ["Business Analyst", "Accountant", "Product Manager", "Software Engineer", "Data Analyst", "Recruiter"].flatMap((role, i) => ["IN", "US", "EU"].map((country, j) => ({ role, country, n: 900 - i * 120 + j * 300, updated_at: ago(0) }))),
     aa_health: [{ component: "scheduler", status: "ok", last_seen: new Date(Date.now() + 3600_000).toISOString(), stats: { ...(state.cart_ready === "1" ? { cart_ready: 1 } : {}), interval_s: 300 } }],
   });
   db.rpc = async (name, a) => ({ data: RPC[name] ? RPC[name](a) : null, error: RPC[name] ? null : { code: "PGRST202", message: `no ${name}` } });
@@ -125,7 +128,7 @@ const optionalAuth = (req, _res, next) => { req.user = signed(req) ? USER : null
 const app = express();
 app.use((req, res, next) => { res.set({ "Access-Control-Allow-Origin": req.headers.origin || "*", "Access-Control-Allow-Headers": "*, authorization, apikey, content-type, x-client-info, x-supabase-api-version, prefer, accept-profile, content-profile", "Access-Control-Allow-Methods": "*" }); return req.method === "OPTIONS" ? res.sendStatus(204) : next(); });
 app.use(express.json({ limit: "5mb" }));
-app.get("/api/__dev", (req, res) => { if (req.query.reset) state = start(); Object.assign(state, req.query); if (req.query.reset || req.query.balance || req.query.cart_ready || req.query.consent) { const cart = db.tables.apply_cart; fill(); if (cart && !req.query.reset) db.tables.apply_cart = cart; } res.json(state); });
+app.get("/api/__dev", (req, res) => { if (req.query.reset) state = start(); Object.assign(state, req.query); if (req.query.reset || req.query.welcome || req.query.balance || req.query.cart_ready || req.query.consent) { const cart = db.tables.apply_cart; fill(); if (cart && !req.query.reset) db.tables.apply_cart = cart; } res.json(state); });
 app.use("/api", (req, res, next) => {
   const part = req.path.split("/")[1];
   const go = () => (state[part] === "0" ? res.status(404).json({ error: { code: "not_enabled", message: "This is not available yet." } }) : state.fail === part ? res.status(500).json({ error: { code: "failed", message: "This did not load. Try again." } }) : next());
@@ -138,29 +141,15 @@ app.use("/api/jobs", createJobsRouter({ index, db: live, enabled: () => true, op
 app.use("/api/cart", createCartRouter({ index, db: live, env, requireAuth, requiresActivePlan: async () => ({ ok: true }), cloudflare: null, limits: HIGH }));
 app.use("/api/market", createMarketRouter({ service: createMarketService({ db: memoryDb(marketFixtureTables()), sample: true }), env }));
 app.use("/api/leads", createLeadsRouter({ service: createLeadsService({ db: live, env }), auth: requireAuth, env }));
+app.use("/api/onboarding", createOnboardingRouter({ db: live, env, authenticate: requireAuth, maybeAuth: optionalAuth, limiter: (_q, _s, n) => n() }));
 app.use("/api/autoapply", createAutoApplyRouter({ db: live, mailDb: createFakeDb(), env, authenticate: requireAuth, requiresActivePlan: async () => ({ ok: true }), getUserPlan: async () => "pro", getUserCountry: async () => "IN" }));
 
 // short samples for the rest
-const list = (items, more = {}) => ({ items, total: items.length, locked: 0, lockedCount: 0, limit: null, page: 1, pageSize: 50, pageCount: 1, filteredCount: items.length, ...more });
-const DSA = ["Two Sum|EASY|Array,Hash Table", "Valid Parentheses|EASY|Stack", "Merge Intervals|MEDIUM|Array,Sorting", "LRU Cache|MEDIUM|Design,Linked List", "Number of Islands|MEDIUM|Graph,BFS", "Word Ladder|HARD|Graph,BFS", "Trapping Rain Water|HARD|Two Pointers", "Course Schedule|MEDIUM|Graph"].map((x, i) => { const [title, difficulty, topics] = x.split("|"); return { id: i + 1, title, difficulty, topics: topics.split(","), company: ["Amazon", "Google", "Microsoft"].slice(i % 3), companies: ["Amazon", "Google", "Microsoft"].slice(i % 3), link: `https://leetcode.com/problems/${title.toLowerCase().replace(/ /g, "-")}/` }; });
-const LLD = ["Parking Lot", "Elevator System", "Splitwise", "Rate Limiter", "Chess Game"].map((title, i) => ({ id: i + 1, title, slug: title.toLowerCase().replace(/ /g, "-"), description: `Design a ${title.toLowerCase()}.`, difficulty: ["EASY", "MEDIUM", "HARD"][i % 3], companies: ["Amazon", "Uber"], company: ["Amazon", "Uber"], created_at: ago(i) }));
-const HLD = ["URL Shortener", "News Feed", "Ride Sharing", "Chat App", "Video Streaming"].map((title, i) => ({ id: i + 1, title, question: title, slug: String(i + 1), description: `Design a ${title.toLowerCase()} for 10 million users.`, difficulty: ["EASY", "MEDIUM", "HARD"][i % 3], companies: ["Google", "Meta"], locked: false }));
-app.get("/api/catalog/dsa", (req, res) => { const q = String(req.query.search || "").toLowerCase(); res.json(list(DSA.filter((x) => x.title.toLowerCase().includes(q)), { companyLock: false })); });
-app.get("/api/catalog/lld", (_q, res) => res.json(list(LLD)));
-app.get("/api/catalog/lld/:slug", (q, res) => { const item = LLD.find((x) => x.slug === q.params.slug); item ? res.json({ item }) : res.status(404).json({ error: "not_found" }); });
-app.get("/api/catalog/hld", (_q, res) => res.json(list(HLD, { access: "full" })));
-app.get("/api/catalog/hld/:id", (q, res) => { const item = HLD.find((x) => String(x.id) === q.params.id); item ? res.json({ item }) : res.status(404).json({ error: "not_found" }); });
-app.get("/api/catalog/companies", (_q, res) => res.json({ companies: ["Amazon", "Google", "Microsoft"] }));
-app.get("/api/catalog/interview", (_q, res) => res.json({ questions: [], categories: [] }));
 app.get("/api/entitlements/me", requireAuth, (_q, res) => res.json({ plan: "free", limits: null, usage: {}, currency: "INR", currency_known: true, subscription: null }));
-app.get("/api/onboarding", (_q, res) => res.json({ enabled: false }));
 app.get("/api/geo", (_q, res) => res.json({ country: "IN" }));
 app.post("/api/profile/detect-country", (_q, res) => res.json({ country: "IN" }));
 app.post("/api/events", (_q, res) => res.sendStatus(204));
-app.get("/api/referrals/mine", (_q, res) => res.json({ requests: [] }));
-app.get("/api/referrals/open", (_q, res) => res.json({ requests: [] }));
 app.get("/api/subscriptions/status", (_q, res) => res.json({ subscription: null }));
-app.get("/api/stats/overview", requireAuth, (_q, res) => res.json({}));
 app.get("/api/blog", (_q, res) => res.json({ posts: [] }));
 app.use("/api", (_q, res) => res.status(404).json({ error: "not_found", message: "Not in the sample server (scripts/newui/dev.mjs)." }));
 
