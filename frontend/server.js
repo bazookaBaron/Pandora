@@ -311,7 +311,7 @@ const profileWriteLimiter = makeLimiter({ windowMs: 60 * 1000, max: 20 });
 const UI_EVENT_NAMES = new Set([
   "tab_view", "cta_click", "setup_step", "buy_view", "pay_start", "pay_success", "bridge_click", "first_visit_pick",
 ]);
-const UI_SECTIONS = new Set(["home", "prepare", "autoapply", "referrals", "me"]);
+const UI_SECTIONS = new Set(["home", "prepare", "autoapply", "market", "referrals", "me"]); // keep in step with sql/83
 const UI_EVENTS_MAX_BATCH = 20;
 const UI_EVENTS_MAX_PROPS = 1024; // bytes of JSON
 const eventsLimiter = makeLimiter({ windowMs: 60 * 1000, max: 30, keyGenerator: ipKey });
