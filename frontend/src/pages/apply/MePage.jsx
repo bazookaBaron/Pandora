@@ -1,14 +1,13 @@
 import { useEffect, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { ArrowRight, Check, Code, FileText, KeyRound, LifeBuoy, LogOut, Mail, MessageSquareText, Pencil, SunMoon, BadgeCheck } from 'lucide-react'
+import { ArrowRight, Check, FileText, KeyRound, LifeBuoy, LogOut, Mail, MessageSquareText, Pencil, SunMoon, BadgeCheck } from 'lucide-react'
 import { useAuth } from '../../contexts/AuthContext'
 import { useTheme } from '../../contexts/ThemeContext'
 import { supabase } from '../../lib/supabase'
 import { errorText } from '../../lib/errorText'
 import { toast } from '../../lib/toast'
-import { useFieldQuestions, useRoleCatalog, useSetExperience } from '../../lib/allRoles'
+import { useFieldQuestions, useRoleCatalog } from '../../lib/allRoles'
 import { useAnswers, useWallet } from '../../lib/useAutoApply'
-import { rememberExperience } from '../../lib/homeRoute'
 import { num, rupees } from '../autoapply/ui'
 import WalletTopUp from '../autoapply/WalletTopUp'
 import AvatarEditor from '../profile/AvatarEditor'
@@ -136,7 +135,6 @@ export default function MePage({ state }) {
     const navigate = useNavigate()
     const { hash } = useLocation()
     const file = useResumeFile()
-    const swap = useSetExperience()
     const extra = useFieldQuestions()
     const cat = useRoleCatalog()
     const answers = useAnswers()
@@ -156,10 +154,6 @@ export default function MePage({ state }) {
     const given = qs.filter((q) => String(extra.data.answers?.[q.key] || '').trim()).length
     const oauth = (user?.app_metadata?.provider || 'email') !== 'email'
 
-    async function toTech() {
-        setErr(null)
-        try { await swap.mutateAsync('tech'); rememberExperience(user?.id, 'tech'); navigate('/') } catch (e) { setErr(errorText(e)) }
-    }
     async function leave() {
         setLeaving(true)
         try { await logout() } finally { setLeaving(false) }
@@ -217,7 +211,6 @@ export default function MePage({ state }) {
                         <ul className="vr-list">
                             {!oauth && <Password />}
                             <li><button type="button" className="vr-row" onClick={toggleTheme}><Tile icon={SunMoon} tone="quiet" /><span className="vr-row-t">Theme</span><span className="vr-row-e">{theme === 'light' ? 'Light' : 'Dark'}</span></button></li>
-                            <li><button type="button" className="vr-row" onClick={toTech} disabled={swap.isPending}><Tile icon={Code} tone="quiet" /><span className="vr-row-t">Switch to interview prep</span><Chevron /></button>{err && <div className="vr-more"><Err>{err}</Err></div>}</li>
                             <Row to="/contact" icon={LifeBuoy} title="Help" />
                             <li><button type="button" className="vr-row is-out" onClick={leave} disabled={leaving}><Tile icon={LogOut} tone="quiet" /><span className="vr-row-t">{leaving ? 'Signing out…' : 'Sign out'}</span></button></li>
                         </ul>

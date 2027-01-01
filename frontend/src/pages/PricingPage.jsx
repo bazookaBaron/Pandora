@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import Navbar from '../components/Navbar'
-import { TIERS, CATALOG_COUNTS, applicationPricePaise, priceInrPaise, priceUsdCents } from '../../config/tiers.js'
+import { TIERS, applicationPricePaise, priceInrPaise, priceUsdCents } from '../../config/tiers.js'
 import { useEntitlements } from '../lib/useEntitlements'
 import { useGeoCurrency } from '../lib/useGeoCurrency'
 import { useAuth } from '../contexts/AuthContext'
@@ -15,7 +15,8 @@ import { isStopped } from '../lib/billing'
 import { useToast } from '../components/shared/Toaster'
 import { startCheckout as startRazorpayCheckoutFlow } from '../lib/razorpay'
 import { apiFetch } from '../lib/apiClient'
-import { AUTOAPPLY_ENABLED } from '../lib/sections'
+import { AUTOAPPLY_ENABLED, MARKET_ENABLED } from '../lib/sections'
+import { NEW_UI } from '../lib/newUiFlag'
 import { Segmented, Pill, Button, PageHeader, Sheet } from '../components/ui'
 
 // ── Plans (config-driven from config/tiers.js) ──────────────────────
@@ -25,9 +26,9 @@ import { Segmented, Pill, Button, PageHeader, Sheet } from '../components/ui'
 // known (skeleton), so INR never flashes before USD.
 
 const PLAN_META = {
-    pro: { name: 'Pro', tagline: 'Everything to prepare for interviews.', cta: 'Get Pro' },
-    max: { name: 'Max', tagline: 'Everything in Pro, with higher limits.', cta: 'Get Max' },
-    free: { name: 'Free', tagline: 'Try it first.' },
+    pro: { name: 'Pro', tagline: 'Tailor your resume to the jobs you want.', cta: 'Get Pro' },
+    max: { name: 'Max', tagline: 'Tailor your resume to every job you want.', cta: 'Get Max' },
+    free: { name: 'Free', tagline: 'Look around first.' },
 }
 const SHOWN_PLANS = ['pro', 'max', 'free']
 
@@ -38,7 +39,7 @@ const FAQ = [
     ['What if a payment fails?', 'You keep access for 3 days while we retry. If it still fails, you return to Free. Nothing else is charged.'],
     ['Can I switch between Pro and Max?', 'Yes. The switch takes effect at your next renewal, on the same billing period.'],
     ['Does Auto Apply come with a plan?', `No. Auto Apply is separate: ${rupees(applicationPricePaise())} per application, from your wallet. You pay only when we submit.`],
-    ['Is there a free plan?', 'Yes. Free lets you browse everything and practise some questions, forever. Resume checks, referrals and system design practice need a paid plan.'],
+    ['Is there a free plan?', 'Yes, and it does not end. Resume optimizations need Pro or Max.'],
 ]
 const PAYMENT_FAQ = {
     INR: ['Which payment methods work?', 'Indian cards, UPI and net banking, through Razorpay.'],
@@ -54,31 +55,21 @@ const cap = (s) => (s ? s[0].toUpperCase() + s.slice(1) : '')
 
 const perOf = (period) => (period === 'yearly' ? 'year' : 'month')
 
-// ── What each plan contains: every number comes from the plan limits and the library counts ──
+// ── What each plan contains: only what the code really gives, every number from the plan limits ──
 const num = (v) => v.toLocaleString('en-IN')
 const monthly = (v) => (isInf(v) ? 'Unlimited' : v ? `${num(v)} a month` : 'Not included')
-const PLAN_ROWS = {
-    pro: (l) => [
-        ['DSA questions', isInf(l.dsa_catalog_visible) ? num(CATALOG_COUNTS.dsa) : num(l.dsa_catalog_visible), 'Filter by company'],
-        ['System design', num(CATALOG_COUNTS.hld), `${l.hld_practice_per_month} practice reviews a month`],
-        ['Low-level design', `${isInf(l.lld_catalog_visible) ? CATALOG_COUNTS.lld : l.lld_catalog_visible} problems`],
-        ['Interview questions', num(CATALOG_COUNTS.interview)],
-        ['Referral requests', monthly(l.referral_requests_per_month)],
-        ['Resume checks', monthly(l.resume_optimizer_per_month)],
-        ['AI explanations', monthly(l.ai_explanations_per_month)],
-    ],
-    max: (l) => [
-        ['System design practice', monthly(l.hld_practice_per_month)],
-        ['Referral requests', monthly(l.referral_requests_per_month)],
-        ['Resume checks', monthly(l.resume_optimizer_per_month)],
-        ['AI explanations', monthly(l.ai_explanations_per_month)],
-    ],
-    free: (l) => [
-        ['DSA questions', num(l.dsa_catalog_visible)],
-        ['Low-level design', `${l.lld_catalog_visible} problems`],
-        ['Interview questions', `${l.interview_q_per_subcategory} per topic`],
-        ['AI explanations', monthly(l.ai_explanations_per_month)],
-    ],
+/** needsPlan: may only Pro and Max start Auto Apply? undefined while the server has not answered: then no line about it. */
+function planRows(id, needsPlan) {
+    const rows = [['Resume optimizations', monthly(TIERS[id].limits.resume_optimizer_per_month)]]
+    if (AUTOAPPLY_ENABLED && needsPlan !== undefined) {
+        rows.push(['Auto Apply', needsPlan && id === 'free' ? 'Not included' : `${rupees(applicationPricePaise())} per application`, needsPlan && id === 'free' ? null : 'From your wallet'])
+    }
+    // the same for every plan, so only listed where there is little else to say
+    if (id === 'free') {
+        if (NEW_UI) rows.push(['Job search', 'Included'])
+        if (MARKET_ENABLED) rows.push(['Job market numbers', 'Included'])
+    }
+    return rows
 }
 
 function Price({ ready, children }) {
@@ -87,7 +78,7 @@ function Price({ ready, children }) {
 }
 
 // ── One plan: price, what it contains, one button ─────────────────────
-function PlanSection({ id, billing, currency, ready, isCurrent, status, onSubscribe, onSwitch, pending, sub }) {
+function PlanSection({ id, billing, currency, ready, isCurrent, status, onSubscribe, onSwitch, pending, sub, needsPlan }) {
     const meta = PLAN_META[id]
     const isFree = id === 'free'
     // On your own plan: the price you really pay (it can be an older one), or no price when we do not know it.
@@ -142,7 +133,7 @@ function PlanSection({ id, billing, currency, ready, isCurrent, status, onSubscr
             </div>
             <p className="pt-tagline">{meta.tagline}</p>
             <dl className="pt-rows">
-                {PLAN_ROWS[id](TIERS[id].limits).map(([label, value, detail]) => (
+                {planRows(id, needsPlan).map(([label, value, detail]) => (
                     <div key={label}>
                         <dt>{label}{detail && <span>{detail}</span>}</dt>
                         <dd>{value}</dd>
@@ -198,13 +189,7 @@ function CurrentPlanPanel({ sub, onManage }) {
 }
 
 // ── Auto Apply: its own item, paid per application ──────────────────
-function AutoApplySection() {
-    const q = useQuery({
-        queryKey: ['autoapply-public'],
-        queryFn: () => apiFetch('/api/autoapply/public', { timeout: 8000 }),
-        staleTime: 5 * 60_000,
-        retry: 1,
-    })
+function AutoApplySection({ q }) {
     const open = q.data?.requires_plan === false
     const needs = q.data?.requires_plan === true
     return (
@@ -235,6 +220,14 @@ export default function PricingPage() {
     const [sheet, setSheet] = useState(null) // null | 'coupon' | 'manage' | { switchTo: 'pro'|'max' }
     const [busy, setBusy] = useState(false)
     const [manageMsg, setManageMsg] = useState(null)
+
+    const publicQ = useQuery({
+        queryKey: ['autoapply-public'],
+        queryFn: () => apiFetch('/api/autoapply/public', { timeout: 8000 }),
+        enabled: AUTOAPPLY_ENABLED,
+        staleTime: 5 * 60_000,
+        retry: 1,
+    })
 
     // Billing availability (kill switch + this user's currency plan ids).
     const statusQ = useQuery({
@@ -366,10 +359,10 @@ export default function PricingPage() {
 
                 {user && sub && <CurrentPlanPanel sub={sub} onManage={() => setSheet('manage')} />}
 
-                {AUTOAPPLY_ENABLED && <AutoApplySection />}
+                {AUTOAPPLY_ENABLED && <AutoApplySection q={publicQ} />}
 
                 <div className="pt-controls">
-                    <h2 className="pt-h2">Interview prep for software roles</h2>
+                    <h2 className="pt-h2">Plans</h2>
                     <Segmented label="Billing period" value={billing} onChange={setBilling} block
                         options={[{ value: 'monthly', label: 'Monthly' }, { value: 'yearly', label: freeMonths > 0 ? `Yearly, ${freeMonths} month${freeMonths === 1 ? '' : 's'} free` : 'Yearly' }]} />
                 </div>
@@ -386,6 +379,7 @@ export default function PricingPage() {
                             isCurrent={ready && currentPlan === id}
                             status={status}
                             sub={sub}
+                            needsPlan={publicQ.data?.requires_plan}
                             pending={pending}
                             onSubscribe={(p) => { trackUi(TRACK.CTA_CLICK, { id: `pricing_${p}`, section: 'me' }); subscribe(p) }}
                             onSwitch={(p) => setSheet({ switchTo: p })}

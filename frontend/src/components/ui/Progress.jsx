@@ -3,7 +3,7 @@ import { num } from '../../lib/format'
 /**
  * Progress bar with role="progressbar". Default fill is the brand gradient; pass `tone` for a flat semantic colour.
  *
- *   <Progress value={3} max={5} label="Referral posts used" />                 // bar + "3 / 5 used · 60%"
+ *   <Progress value={3} max={5} label="Resumes used" />                 // bar + "3 / 5 used · 60%"
  *   <Progress value={8} max={10} tone="danger" thin showText={false} label="Quota" />
  *   <Progress value={40} max={100} text="40% ready" label="Profile readiness" />
  *

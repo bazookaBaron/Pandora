@@ -21,7 +21,7 @@ function write(store, key) {
  * (localStorage). `oncePerSession` also hides it after its first showing in a
  * browser session. A click on the CTA sends a `bridge_click` event.
  *
- *   <NextStep id="prepare-to-autoapply" section="autoapply"
+ *   <NextStep id="resume-to-autoapply" section="autoapply"
  *             text="Applying to 50 jobs takes hours. Let Auto Apply do it."
  *             cta={{ label: 'See packs', to: '/autoapply' }} oncePerSession />
  *

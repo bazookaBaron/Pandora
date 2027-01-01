@@ -69,7 +69,7 @@ export function useEntitlements() {
     // Until then `plan` is the 'free' fail-safe, so lock / upgrade UI must wait for `resolved`, or Pro and Max
     // users see the free-tier lock flash for a moment on every page load.
     const resolved = !authLoading && (!user || query.isFetched)
-    // Locked-row affordances (LockedSlice, per-row lock cards) are a free-tier thing: hide them until the plan is
+    // Locked-row affordances (lock cards) are a free-tier thing: hide them until the plan is
     // known, and for paid plans hide them even if a list payload fetched under the free view is still on screen.
     const showLocks = resolved && plan === 'free'
 

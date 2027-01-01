@@ -10,7 +10,7 @@
 //
 // Old internal words that must NOT appear on screen any more (left: old, right: use):
 //   Batch -> Pack · Needs you -> Answers needed · Accounts -> Job portal logins
-//   Not applied -> Skipped · Stats -> Results · LLD -> Low-level design · HLD -> System design
+//   Not applied -> Skipped · Stats -> Results
 
 /** Plain on-screen names. `one` / `plural` where both forms are used. */
 export const TERMS = {
@@ -21,12 +21,7 @@ export const TERMS = {
     applied: { one: 'Applied', plural: 'Applied' },
     results: { one: 'Results', plural: 'Results' },
     inbox: { one: 'Inbox', plural: 'Inbox' },
-    lld: { one: 'Low-level design', plural: 'Low-level design' },
-    hld: { one: 'System design', plural: 'System design' },
-    dsa: { one: 'DSA', plural: 'DSA' },
-    interviewQuestions: { one: 'Interview questions', plural: 'Interview questions' },
     resumeCheck: { one: 'Resume check', plural: 'Resume check' },
-    referral: { one: 'Referral', plural: 'Referrals' },
     plan: { one: 'Plan', plural: 'Plans' },
     matchCount: { one: 'matching job', plural: 'matching jobs' },
 }
@@ -40,8 +35,6 @@ export const CTA = {
     back: 'Back',
     apply: 'Apply',
     signIn: 'Sign in',
-    askReferral: 'Ask for a referral',
-    startPractice: 'Start practising',
     checkResume: 'Check my resume',
     done: 'Done',
     close: 'Close',
@@ -77,29 +70,13 @@ export const GLOSSARY = {
         term: 'Matching jobs',
         short: 'Open jobs that fit your role, experience and location right now. The number changes every day.',
     },
-    dsa: {
-        term: 'DSA',
-        short: 'Data structures and algorithms. These are the coding questions asked in most tech interviews.',
-    },
-    lld: {
-        term: 'Low-level design',
-        short: 'Design the classes and code for one feature, like a parking lot. Often called LLD.',
-    },
-    hld: {
-        term: 'System design',
-        short: 'Design a whole system, like a chat app, with servers and databases. Often called HLD.',
-    },
-    referral: {
-        term: 'Referral',
-        short: 'An employee recommends you for a job at their company. Referred people get more interviews.',
-    },
     resumeCheck: {
         term: 'Resume check',
         short: 'Paste a job post and we tailor and score your resume for it.',
     },
     plan: {
         term: 'Plan',
-        short: 'Free works for most things. Pro and Max unlock more practice and AI help.',
+        short: 'Pro and Max include resume optimizations every month. Free does not.',
     },
 }
 

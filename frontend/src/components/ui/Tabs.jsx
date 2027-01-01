@@ -6,7 +6,7 @@ import { nextIndex } from './rovingKeys'
  * Controlled: you own `value`. Pair with <TabPanel> using the same `idPrefix`.
  *
  *   const [tab, setTab] = useState('open')
- *   <Tabs idPrefix="ref" label="Referrals" value={tab} onChange={setTab} data-tour="referrals-tabs"
+ *   <Tabs idPrefix="inbox" label="Inbox" value={tab} onChange={setTab} data-tour="inbox-tabs"
  *         items={[{ value: 'open', label: 'Open', count: 12, icon: Inbox }, { value: 'post', label: 'Post' }]} />
  *   <TabPanel idPrefix="ref" value="open" active={tab === 'open'}>…</TabPanel>
  *

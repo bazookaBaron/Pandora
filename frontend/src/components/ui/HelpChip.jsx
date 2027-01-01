@@ -7,10 +7,9 @@ import Sheet from './Sheet'
  * explanation from lib/copy.js GLOSSARY. 24px visual, 44px hit area.
  *
  *   <h2>Packs <HelpChip term="pack" /></h2>
- *   <HelpChip term="hld" label="What is system design?" />
  *
  * term: a GLOSSARY key (pack, answersNeeded, portalLogins, skipped, results, matchCount,
- *       dsa, lld, hld, referral, resumeCheck, plan). Unknown keys render nothing.
+ *       resumeCheck, plan). Unknown keys render nothing.
  * label: accessible name (default "What is <term>?")
  */
 export default function HelpChip({ term, label, className = '' }) {

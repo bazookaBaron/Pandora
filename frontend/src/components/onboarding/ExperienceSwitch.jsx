@@ -18,7 +18,7 @@ export default function ExperienceSwitch() {
     return (
         <section className="card" style={{ padding: 16, marginTop: 16, display: 'grid', gap: 8, justifyItems: 'start' }}>
             <h2 style={{ fontSize: 16, margin: 0 }}>Jobs in every field</h2>
-            <p style={{ margin: 0, color: 'var(--muted)', fontSize: 14 }}>A simpler app only for Auto Apply. Interview prep stays available, and you can switch back from Me.</p>
+            <p style={{ margin: 0, color: 'var(--muted)', fontSize: 14 }}>A simpler app only for Auto Apply.</p>
             <button type="button" className="sys-tone-btn" onClick={go} disabled={set.isPending}>{q.data.finished ? 'Switch to the Auto Apply app' : 'Choose your roles'}</button>
             {extra.data?.questions?.length > 0 && <Link to="/apply/questions" style={{ minHeight: 44, display: 'inline-flex', alignItems: 'center' }}>Answer extra questions for your field</Link>}
             {set.isError && <p role="alert" style={{ margin: 0, color: 'var(--red)', fontSize: 13 }}>That did not work. Try again.</p>}

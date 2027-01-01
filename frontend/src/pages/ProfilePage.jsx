@@ -11,9 +11,7 @@ import Navbar from '../components/Navbar'
 import { PageContainer } from '../components/shared/Layout'
 import { toast } from '../lib/toast'
 import AvatarEditor from './profile/AvatarEditor'
-import ProgressSection from './profile/ProgressSection'
 import FeedbackSection from './profile/FeedbackSection'
-import ReferralProfileCard from './profile/ReferralProfileCard'
 
 // Me (plan §4.6): avatar · name · plan pill, then one row per area. Each row
 // opens its existing content in a sheet (Plan & billing goes to /pricing).
@@ -170,7 +168,7 @@ export default function ProfilePage() {
                 <ExperienceSwitch />
             </PageContainer>
 
-            {/* Profile: details, referral profile, progress, password */}
+            {/* Profile: details, password */}
             <Sheet open={view === 'profile'} onClose={close} title="Profile" size="full">
                 <div className="me-sheet">
                     <section className="me-block" aria-labelledby="pf-account-h">
@@ -202,9 +200,6 @@ export default function ProfilePage() {
                             </div>
                         )}
                     </section>
-
-                    <ReferralProfileCard user={user} />
-                    <ProgressSection user={user} />
 
                     {/* Password: a Google account may add one, then both ways to sign in work */}
                     <section className="me-block" aria-labelledby="pf-security-h">

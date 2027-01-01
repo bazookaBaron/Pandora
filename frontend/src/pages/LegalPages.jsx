@@ -15,11 +15,11 @@ export const BIZ = {
     email: 'support.vloombox@gmail.com',
     site: 'https://www.vloombox.in',
     jurisdiction: 'India',       // ← replace with your city, e.g. "Bengaluru, Karnataka, India"
-    effective: 'February 2026',
+    effective: 'January 2027',
 }
 
 /**
- * One shell for every content page (legal, about, FAQ, blog, guidelines):
+ * One shell for every content page (legal, about, FAQ, blog):
  * Navbar + PageContainer width="sm" + ui PageHeader (section "me") + a readable .prose
  * article (16px, ~65 characters per line) + a back link.
  *   <ContentPage title="Privacy Policy" updated>…</ContentPage>
@@ -53,10 +53,10 @@ const UL = ({ children }) => <ul>{children}</ul>
 export function TermsPage() {
     return (
         <ContentPage title="Terms & Conditions" updated>
-            <P>These Terms govern your use of {BIZ.name} ({BIZ.site}), a web application for technical-interview preparation and AI-assisted résumé optimisation operated by {BIZ.legalName} (&ldquo;we&rdquo;, &ldquo;us&rdquo;). By creating an account or making a payment you agree to these Terms.</P>
+            <P>These Terms govern your use of {BIZ.name} ({BIZ.site}), a web application for finding and applying to jobs and for AI-assisted résumé optimisation, operated by {BIZ.legalName} (&ldquo;we&rdquo;, &ldquo;us&rdquo;). By creating an account or making a payment you agree to these Terms.</P>
 
             <H>1. The service</H>
-            <P>{BIZ.name} provides practice content and tools including data-structures & algorithms, low-level and high-level design practice, interview questions, a résumé optimiser, a referral request board and Auto Apply, which finds matching jobs and submits applications for you. Features available on each plan are described on the <Link to="/pricing">Pricing</Link> page. We may add, change or remove features over time.</P>
+            <P>{BIZ.name} provides job listings and job market numbers, a résumé optimiser and Auto Apply, which finds matching jobs and submits applications for you. Features available on each plan are described on the <Link to="/pricing">Pricing</Link> page. We may add, change or remove features over time.</P>
 
             <H>2. Accounts</H>
             <P>You must provide accurate information, keep your credentials secure, and are responsible for activity under your account. You must be at least 16 years old (or the age of digital consent in your country) to use {BIZ.name}. One account per person.</P>
@@ -107,8 +107,8 @@ export function PrivacyPage() {
             <H>1. Data we collect</H>
             <UL>
                 <li><strong>Account data:</strong> email address, name (if provided), and — for Google sign-in — your Google profile name and picture.</li>
-                <li><strong>Profile data you add:</strong> current company, position, years of experience, notification preference, profile photo.</li>
-                <li><strong>Content you submit:</strong> résumé PDFs, résumé text, job descriptions, referral requests, feedback messages, and practice progress.</li>
+                <li><strong>Profile data you add:</strong> current company, position, years of experience, profile photo.</li>
+                <li><strong>Content you submit:</strong> résumé PDFs, résumé text, job descriptions, answers for job applications, and feedback messages.</li>
                 <li><strong>Payment data:</strong> processed entirely by Razorpay. We receive a payment/order identifier and status; we do <strong>not</strong> receive or store your card, UPI or bank details.</li>
                 <li><strong>Usage & device data:</strong> pages visited, feature usage and basic device/browser info, via product analytics (PostHog).</li>
             </UL>
@@ -118,7 +118,7 @@ export function PrivacyPage() {
                 <li>To provide and operate the service and your account.</li>
                 <li>To process payments and grant plan access (via Razorpay).</li>
                 <li>To generate résumé suggestions and scores — your résumé text and the job description are sent to a third-party AI provider (Google Gemini) for this purpose only.</li>
-                <li>To send transactional email (e.g. referral notifications, feedback replies) via Resend.</li>
+                <li>To send transactional email (e.g. account emails, application updates, feedback replies) via Resend.</li>
                 <li>To understand usage and improve the product.</li>
                 <li>To prevent abuse and enforce our Terms.</li>
             </UL>
@@ -130,7 +130,7 @@ export function PrivacyPage() {
             <P>Account and profile data are kept while your account is active. Uploaded résumé files are stored to provide the feature and can be deleted on request. Aggregated, non-identifying analytics may be retained longer. We delete or anonymise personal data within a reasonable period after you delete your account.</P>
 
             <H>5. Your rights</H>
-            <P>You can access, correct or delete your personal data, and request a copy or export, by emailing <a href={`mailto:${BIZ.email}`}>{BIZ.email}</a>. You can edit most profile fields in-app. You can turn off referral notification emails in your profile.</P>
+            <P>You can access, correct or delete your personal data, and request a copy or export, by emailing <a href={`mailto:${BIZ.email}`}>{BIZ.email}</a>. You can edit most profile fields in-app.</P>
 
             <H>6. Cookies & local storage</H>
             <P>We use strictly-necessary storage for authentication and preferences (e.g. your light/dark theme), and analytics cookies from PostHog. We do not run third-party advertising trackers.</P>

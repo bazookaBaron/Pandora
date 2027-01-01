@@ -8,8 +8,6 @@ import { promptKeyFor } from '../../pages/welcome/session'
 import { readFlag, welcomeKeyFor, writeFlag } from './storage'
 
 // QuickSetup (and its CSS) is a separate chunk, fetched only when about to show.
-// WS-M0: the multi-step GuidedTour is retired (one HelpChip per page instead). GuidedTour.jsx is no longer
-// imported anywhere and can be deleted together with its CSS.
 const QuickSetup = lazy(() => import('./QuickSetup'))
 const WelcomePrompt = lazy(() => import('./WelcomePrompt'))
 

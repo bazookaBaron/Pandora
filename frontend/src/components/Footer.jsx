@@ -21,8 +21,6 @@ const COLUMNS = [
         links: [
             ...(MARKET_ENABLED ? [['Job Market Trends', '/market']] : []),
             ['Blog', '/blog'],
-            ['Question Bank', '/interview'], // the existing Interview Questions page
-            ['Referral Marketplace', '/referrals'],
         ],
     },
     {
@@ -30,7 +28,6 @@ const COLUMNS = [
         links: [
             ['Privacy Policy', '/legal/privacy'],
             ['Terms of Service', '/legal/terms'],
-            ['Community Guidelines', '/legal/guidelines'],
         ],
     },
 ]

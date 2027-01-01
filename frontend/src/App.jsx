@@ -1,9 +1,8 @@
 import { lazy, Suspense, useEffect, useRef } from 'react'
-import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom'
+import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { AuthProvider } from './contexts/AuthContext'
 import ProtectedRoute from './components/ProtectedRoute'
-import CommandPalette from './components/shared/CommandPalette'
 import Footer from './components/Footer'
 import { RouteErrorBoundary } from './components/shared/ErrorBoundary'
 import SessionExpiredBanner from './components/shared/SessionExpiredBanner'
@@ -21,6 +20,7 @@ import { rememberExperience, rememberedExperience } from './lib/homeRoute'
 import { marketPages, warmMarket } from './lib/useMarket'
 import { recovery } from './lib/recovery'
 import { forgetReturnTo, peekReturnTo } from './lib/returnTo'
+import { retiredTo } from './lib/retired'
 import { hasOwnChrome, homeFor } from './pages/apply/paths'
 import { NEW_UI } from './lib/newUiFlag'
 import { newRoutes } from './newui/routes'
@@ -31,22 +31,13 @@ import { firstRun } from './pages/welcome/flow'
 const NewShell = NEW_UI ? lazy(() => import('./newui/Shell')) : null
 
 // Phase 1.5: every page component is code-split behind React.lazy so the
-// production entry chunk no longer ships reactflow / monaco / jszip /
-// html-to-image / react-markdown to routes that don't use them.
+// production entry chunk does not ship jszip / react-markdown to routes that
+// don't use them.
 const AuthPage = lazy(() => import('./pages/AuthPage'))
 const LandingPage = lazy(() => import('./pages/LandingPage'))
 const HomePage = lazy(() => import('./pages/HomePage'))
 const ProfilePage = lazy(() => import('./pages/ProfilePage'))
 const PricingPage = lazy(() => import('./pages/PricingPage'))
-const PreparePage = lazy(() => import('./pages/PreparePage'))
-const DSAListPage = lazy(() => import('./pages/dsa/DSAListPage'))
-const DSACompanyPage = lazy(() => import('./pages/dsa/DSACompanyPage'))
-const LLDListPage = lazy(() => import('./pages/lld/LLDListPage'))
-const LLDProblemPage = lazy(() => import('./pages/lld/LLDProblemPage'))
-const HLDListPage = lazy(() => import('./pages/hld/HLDListPage'))
-const HLDWorkspacePage = lazy(() => import('./pages/hld/HLDWorkspacePage'))
-const InterviewPage = lazy(() => import('./pages/interview/InterviewPage'))
-const ReferralsPage = lazy(() => import('./pages/referrals/ReferralsPage'))
 const AutoApplyLanding = lazy(() => import('./pages/autoapply/AutoApplyLanding'))
 const AutoApplyAccount = lazy(() => import('./pages/autoapply/AccountPage'))
 const AutoApplyBuy = lazy(() => import('./pages/apply/BuyRoute'))
@@ -70,23 +61,10 @@ const ContactPage = lazy(() => import('./pages/LegalPages').then(m => ({ default
 const AboutPage = lazy(() => import('./pages/StaticPages').then(m => ({ default: m.AboutPage })))
 const BlogPage = lazy(() => import('./pages/StaticPages').then(m => ({ default: m.BlogPage })))
 const BlogPostPage = lazy(() => import('./pages/StaticPages').then(m => ({ default: m.BlogPostPage })))
-const GuidelinesPage = lazy(() => import('./pages/StaticPages').then(m => ({ default: m.GuidelinesPage })))
 const LegalPrivacyScaffold = lazy(() => import('./pages/StaticPages').then(m => ({ default: m.LegalPrivacyScaffold })))
 const LegalTermsScaffold = lazy(() => import('./pages/StaticPages').then(m => ({ default: m.LegalTermsScaffold })))
 const FAQPage = lazy(() => import('./pages/StaticPages').then(m => ({ default: m.FaqPage })))
 const SubscriptionSuccessPage = lazy(() => import('./pages/StaticPages').then(m => ({ default: m.SubscriptionSuccessPage })))
-
-// Key problem pages by their route param so navigating /lld/a -> /lld/b (e.g.
-// from the command palette) remounts with fresh state instead of carrying the
-// previous problem's editor/whiteboard state over.
-function KeyedLLDProblem() {
-    const { slug } = useParams()
-    return <LLDProblemPage key={slug} />
-}
-function KeyedHLDWorkspace() {
-    const { id } = useParams()
-    return <HLDWorkspacePage key={id} />
-}
 
 const queryClient = new QueryClient({
     mutationCache: createMutationCache(),
@@ -168,6 +146,13 @@ function RedirectKeep({ to }) {
     return <Navigate to={{ pathname, search: qs ? `?${qs}` : '', hash: hash || (toHash ? `#${toHash}` : '') }} replace />
 }
 
+// Addresses of the removed prep and referral pages (the server sends a 301; this covers links inside the open app).
+const RETIRED_PATHS = ['/prepare/*', '/dsa/*', '/lld/*', '/hld/*', '/interview/*', '/questions/*', '/referrals/*', '/legal/guidelines', '/profile/*']
+function Retired() {
+    const { pathname, search } = useLocation()
+    return <Navigate to={retiredTo(pathname, search, { newUi: NEW_UI }) || '/'} replace />
+}
+
 function RouteFallback() {
     return (
         <div className="loading-screen">
@@ -225,7 +210,6 @@ export default function App() {
                     <PageviewTracker />
                     <PlanChangeRefetch />
                     <RecoveryRedirect />
-                    <CommandPalette />
                     <SessionExpiredBanner />
                     {!NEW_UI && <FirstRunHost />}
                     {NEW_UI && <Suspense fallback={null}><NewShell /></Suspense>}
@@ -234,9 +218,6 @@ export default function App() {
                     <Routes>
                         {NEW_UI && newRoutes}
                         <Route path="/auth" element={<AuthPage />} />
-                        {/* Content is browsable logged-out (free-tier view); the
-                            server applies free caps for anonymous requests. Only
-                            /profile, /subscription/success stay behind auth. */}
                         <Route path="/" element={<StartPage><LandingPage /></StartPage>} />
                         <Route path="/optimizer" element={<HomePage />} />
                         <Route path="/profile" element={<ProtectedRoute><ProfilePage /></ProtectedRoute>} />
@@ -248,23 +229,12 @@ export default function App() {
                         <Route path="/about" element={<AboutPage />} />
                         <Route path="/blog" element={<BlogPage />} />
                         <Route path="/blog/:slug" element={<BlogPostPage />} />
-                        {/* "Question Bank" = the existing Interview Questions page. */}
-                        <Route path="/questions" element={<Navigate to="/interview" replace />} />
                         <Route path="/faq" element={<FAQPage />} />
                         <Route path="/legal/privacy" element={<LegalPrivacyScaffold />} />
                         <Route path="/legal/terms" element={<LegalTermsScaffold />} />
-                        <Route path="/legal/guidelines" element={<GuidelinesPage />} />
                         <Route path="/subscription/success" element={<ProtectedRoute><SubscriptionSuccessPage /></ProtectedRoute>} />
                         <Route path="/dashboard" element={<Navigate to="/profile" replace />} />
-                        <Route path="/prepare" element={<PreparePage />} />
-                        <Route path="/dsa" element={<DSAListPage />} />
-                        <Route path="/dsa/company/:companyName" element={<DSACompanyPage />} />
-                        <Route path="/lld" element={<LLDListPage />} />
-                        <Route path="/lld/:slug" element={<KeyedLLDProblem />} />
-                        <Route path="/hld" element={<HLDListPage />} />
-                        <Route path="/hld/:id" element={<KeyedHLDWorkspace />} />
-                        <Route path="/interview" element={<InterviewPage />} />
-                        <Route path="/referrals" element={<ReferralsPage />} />
+                        {RETIRED_PATHS.map((path) => <Route key={path} path={path} element={<Retired />} />)}
                         <Route path="/autoapply" element={<ProtectedRoute><StartPage><AutoApplyLanding /></StartPage></ProtectedRoute>} />
                         <Route path="/autoapply/account" element={<ProtectedRoute><AutoApplyAccount /></ProtectedRoute>} />
                         <Route path="/autoapply/setup" element={<RedirectKeep to="/autoapply/account" />} />

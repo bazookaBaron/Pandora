@@ -5,7 +5,7 @@ import { num } from '../../lib/format'
  * Key-number tile: label + icon on top, big value (tinted by `tone` once > 0), optional `total` and hint.
  * Renders a <Link> when `to` is set, a <button> when `onClick` is set, else a <div>.
  *
- *   <StatTile icon={CheckCircle2} label="Solved" value={42} total={300} hint="14%" tone="success" to="/dsa" />
+ *   <StatTile icon={CheckCircle2} label="Applied" value={42} total={300} hint="14%" tone="success" to="/autoapply" />
  */
 export function StatTile({ icon: Icon, label, value, total, hint, tone = 'history', to, onClick, className = '' }) {
     const has = Number(value) > 0

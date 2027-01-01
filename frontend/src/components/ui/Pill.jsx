@@ -24,8 +24,8 @@ export default function Pill({ tone = 'history', live = false, soft = false, ico
 /**
  * Map-driven pill: `map` is { status: [label, tone, live?] }; unknown statuses render de-snaked in history tone.
  *
- *   const REFERRAL = { open: ['Open', 'active'], accepted: ['Accepted', 'success'] }
- *   <StatusPill map={REFERRAL} status={r.status} />
+ *   const JOB = { open: ['Open', 'active'], applied: ['Applied', 'success'] }
+ *   <StatusPill map={JOB} status={r.status} />
  */
 export function StatusPill({ map, status, ...rest }) {
     const [label, tone, live] = (map && map[status]) || [String(status || 'unknown').replace(/_/g, ' '), 'history']

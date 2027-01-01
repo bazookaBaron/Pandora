@@ -54,7 +54,7 @@ function Check({ limit, usage }) {
     const go = async () => {
         setBusy(true); setErr(''); setFull(null)
         window.scrollTo(0, 0)
-        trackUi(TRACK.CTA_CLICK, { id: 'resume_generate', section: 'prepare' })
+        trackUi(TRACK.CTA_CLICK, { id: 'resume_generate', section: 'me' })
         track(EVENTS.RESUME_OPTIMIZER_STARTED, { provider: PROVIDER })
         try {
             const form = new FormData()

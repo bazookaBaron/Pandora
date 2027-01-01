@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import MarkdownRenderer from '../components/interview/MarkdownRenderer'
+import MarkdownRenderer from '../components/shared/MarkdownRenderer'
 import { LoadingState, ErrorState, EmptyState } from '../components/shared/states'
 import { apiFetch } from '../lib/apiClient'
 import { useEntitlements } from '../lib/useEntitlements'
@@ -109,53 +109,6 @@ export function BlogPostPage() {
     )
 }
 
-// ── /legal/guidelines ────────────────────────────────────────────
-export function GuidelinesPage() {
-    return (
-        <ContentPage title="Community Guidelines" subtitle="How to use the referral board">
-            <p>
-                The referral board only works if people trust it. These guidelines apply to referral
-                requests, the company and role details on your profile, feedback you send, and anything
-                else you post. They sit alongside our{' '}
-                <Link to="/terms">Terms & Conditions</Link>.
-            </p>
-
-            <h2>Be honest</h2>
-            <ul>
-                <li>Only list a company as your current employer if you actually work there.</li>
-                <li>Only request a referral for a role you genuinely want and are reasonably qualified for.</li>
-                <li>Don&rsquo;t misrepresent your experience, seniority or the job you&rsquo;re targeting.</li>
-            </ul>
-
-            <h2>Keep it respectful</h2>
-            <ul>
-                <li>No spam, mass-posting, or re-posting the same request over and over.</li>
-                <li>No harassment, discrimination or abusive language toward other members.</li>
-                <li>A referral is always the other person&rsquo;s choice — don&rsquo;t pressure anyone for one.</li>
-            </ul>
-
-            <h2>No paying for referrals</h2>
-            <p>
-                Referrals on Vloombox are a favour between peers. Do not offer, request or accept money,
-                gifts or any other consideration in exchange for a referral. Accounts that do will be removed.
-            </p>
-
-            <h2>Respect privacy</h2>
-            <ul>
-                <li>A résumé shared with you through a referral request is for evaluating that request only — don&rsquo;t forward, publish or reuse it.</li>
-                <li>Don&rsquo;t post other people&rsquo;s personal information.</li>
-            </ul>
-
-            <h2>Enforcement</h2>
-            <p>
-                We may hide content, close requests, or suspend or terminate accounts that break these
-                guidelines. To report something, email{' '}
-                <a href={`mailto:${BIZ.email}`}>{BIZ.email}</a>.
-            </p>
-        </ContentPage>
-    )
-}
-
 // ── /legal/privacy — short summary; full policy lives at /privacy ─
 export function LegalPrivacyScaffold() {
     return (
@@ -163,8 +116,8 @@ export function LegalPrivacyScaffold() {
             <h2>What we collect</h2>
             <p>
                 Your email and name; any profile details you add (current company, role, years of
-                experience, notification preference, photo); the content you submit (résumés and résumé
-                text, job descriptions, referral requests, feedback, practice progress); a payment
+                experience, photo); the content you submit (résumés and résumé
+                text, job descriptions, answers for job applications, feedback); a payment
                 reference and status from Razorpay — never your card, UPI or bank details; and basic
                 usage analytics.
             </p>
@@ -180,8 +133,7 @@ export function LegalPrivacyScaffold() {
             <h2>Résumé & PII handling</h2>
             <p>
                 Résumé files are stored in a private bucket and served only through short-lived signed
-                links. A résumé attached to a referral request is visible only to the member who accepts
-                that request.
+                links. The résumé you save for Auto Apply is sent to the employers we apply to for you.
             </p>
 
             <h2>Sub-processors</h2>
@@ -195,8 +147,7 @@ export function LegalPrivacyScaffold() {
             <p>
                 Access, correct, export or delete your data by emailing{' '}
                 <a href={`mailto:${BIZ.email}`}>{BIZ.email}</a>. Most
-                profile fields are editable in-app, and referral notification emails can be turned off in
-                your profile.
+                profile fields are editable in-app.
             </p>
 
             <p>
@@ -226,10 +177,9 @@ export function LegalTermsScaffold() {
                 depending on your region and are processed by Razorpay.
             </p>
 
-            <h2>Referrals & jobs disclaimer</h2>
+            <h2>Jobs disclaimer</h2>
             <p>
-                Referrers act independently — Vloombox does not guarantee that a referral will be given,
-                or that it leads to an interview or offer. Job listings are aggregated from public
+                Vloombox does not guarantee that an application leads to an interview or offer. Job listings are aggregated from public
                 sources and may be outdated; always confirm details on the employer&rsquo;s official page.
             </p>
 
@@ -270,11 +220,11 @@ export function SubscriptionSuccessPage() {
         <ContentPage title="You're subscribed" subtitle="Thanks for upgrading">
             <p>
                 {active
-                    ? <>Your <strong>{plan}</strong> plan is active. All premium features are unlocked.</>
+                    ? <>Your <strong>{plan}</strong> plan is active.</>
                     : <>Payment received. Your plan is being activated — this can take a few seconds. Refresh if it hasn’t updated shortly.</>}
             </p>
             <p className="content-actions">
-                <Button variant="primary" to="/prepare">Start preparing</Button>
+                <Button variant="primary" to="/optimizer">Optimize my resume</Button>
                 <Button to="/profile">Manage subscription</Button>
             </p>
         </ContentPage>
@@ -288,12 +238,8 @@ const FAQ_ITEMS = [
         a: VLOOMBOX_BLURB,
     },
     {
-        q: 'How do referrals work?',
-        a: 'Post a request with the target company and, optionally, attach your résumé. Members who have set that company as their current employer in their profile can see the request and choose to refer you. Vloombox doesn’t independently verify employment, so treat referrals as peer-to-peer help.',
-    },
-    {
         q: 'Who can see my résumé?',
-        a: 'Only the member who accepts your referral request can see a résumé you attach to that request. Résumés stored for the optimiser are private and served only via short-lived signed links.',
+        a: 'A résumé you upload to the optimiser is used to generate your suggestions and is not shared with other users. The résumé you save for Auto Apply is sent to the employers we apply to for you.',
     },
     {
         q: 'Do plans auto-renew?',

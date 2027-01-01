@@ -6,7 +6,7 @@ import { Search, X } from 'lucide-react'
  * Controlled; `onChange` receives the STRING value (not the event).
  *
  *   <SearchInput label="Search problems" placeholder="Two sum, graphs…" value={q} onChange={setQ} />
- *   <SearchInput label="Search HLD" value={q} onChange={setQ} tone="plan" onEnter={submit} style={{ maxWidth: 360 }} />
+ *   <SearchInput label="Search jobs" value={q} onChange={setQ} tone="plan" onEnter={submit} style={{ maxWidth: 360 }} />
  *
  * label: accessible name (required; visually hidden)   onClear: called after clearing (default: onChange(''))
  * tone: focus-ring colour (default active)              onEnter: called with the value on Enter

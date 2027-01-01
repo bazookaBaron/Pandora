@@ -1,6 +1,5 @@
 // Onboarding navigation rules. Pure, so refresh / Back / deep links are testable.
 export const STEPS = 5
-export const START = '/welcome/start'
 export const stepPath = (n) => `/welcome/${n}`
 
 /** First step without an answer; 5 = only the resume is left. Mirrors nextOpenStep() on the server. */
@@ -12,8 +11,8 @@ export function openStep(row) {
     return 5
 }
 
-/** Where a finished user goes: straight to Auto Apply, or (tech) the page with the two ways to start. */
-export const finishedPath = (state) => (state?.experience === 'all' ? '/apply' : START)
+/** Where a finished user goes: the Auto Apply app, or the site's own start page. */
+export const finishedPath = (state) => (state?.experience === 'all' ? '/apply' : '/')
 
 /** Where /welcome continues. */
 export function resumePath(state) {
@@ -23,7 +22,6 @@ export function resumePath(state) {
 
 /** A step opened directly: null = show it, else the path to go to instead. */
 export function guardStep(param, state) {
-    if (param === 'start') return state?.finished && state.experience !== 'all' ? null : resumePath(state)
     const n = Number(param)
     if (!Number.isInteger(n) || n < 1 || n > STEPS) return resumePath(state)
     return n > openStep(state?.row) ? stepPath(openStep(state?.row)) : null

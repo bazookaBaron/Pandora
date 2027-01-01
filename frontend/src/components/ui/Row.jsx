@@ -8,7 +8,7 @@ import { ChevronRight } from 'lucide-react'
  *
  *   <Row leading={<CompanyLogo name={c} />} title="SDE 2" sub="Razorpay · Bengaluru" meta="2h" to={`/jobs/${id}`} />
  *   <Row title="Inbox" meta="3 new" metaTone="attention" onClick={open} />
- *   <Row leading={<FluidCheckbox … />} title="Two Sum" trailing={<Button …>Solve</Button>} to="/dsa/…" />
+ *   <Row leading={<Inbox size={20} />} title="Inbox" trailing={<Button …>Open</Button>} to="/autoapply/inbox" />
  *
  * Clickable when `to` (router Link), `href` (<a>) or `onClick` (<button>) is set.
  * trailing: chevron by default when clickable; pass a node (e.g. an action button) or

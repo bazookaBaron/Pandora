@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 import { useNavigate, useSearchParams, Link } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { recovery } from '../lib/recovery'
@@ -18,76 +18,10 @@ async function postAuthEmail(path, body) {
     }
 }
 import { useAuth } from '../contexts/AuthContext'
-import { useCompanyOptions } from '../lib/useReferrals'
 import { track, EVENTS } from '../lib/analytics'
 import Navbar from '../components/Navbar'
 import { PageContainer } from '../components/shared/Layout'
 import { PageHeader, SmallTabs, TabPanel } from '../components/ui'
-
-// Free-text company field with a suggestion dropdown. Suggestions need an
-// authenticated session (the catalog endpoint is bearer-gated), so on the
-// public auth screen this degrades gracefully to a plain text input.
-function CompanyAutocomplete({ id, value, onChange, placeholder = 'Start typing a company…', required = false }) {
-    const [open, setOpen] = useState(false)
-    const [debounced, setDebounced] = useState(value || '')
-    const boxRef = useRef(null)
-
-    useEffect(() => {
-        const t = setTimeout(() => setDebounced(value || ''), 200)
-        return () => clearTimeout(t)
-    }, [value])
-
-    useEffect(() => {
-        const onDoc = (e) => {
-            if (boxRef.current && !boxRef.current.contains(e.target)) setOpen(false)
-        }
-        document.addEventListener('mousedown', onDoc)
-        return () => document.removeEventListener('mousedown', onDoc)
-    }, [])
-
-    const { data } = useCompanyOptions(debounced)
-    const typed = (value || '').trim().toLowerCase()
-    const options = (data?.companies || []).filter((c) => c.toLowerCase() !== typed)
-
-    return (
-        <div ref={boxRef} style={{ position: 'relative' }}>
-            <input
-                id={id}
-                type="text"
-                className="input-field"
-                autoComplete="off"
-                required={required}
-                placeholder={placeholder}
-                value={value}
-                onChange={(e) => { onChange(e.target.value); setOpen(true) }}
-                onFocus={() => setOpen(true)}
-            />
-            {open && options.length > 0 && (
-                <div style={{
-                    position: 'absolute', top: 'calc(100% + 4px)', left: 0, right: 0,
-                    background: 'var(--panel)', border: '1px solid var(--subtle)', borderRadius: 6,
-                    maxHeight: 200, overflowY: 'auto', zIndex: 50,
-                    boxShadow: '0 8px 24px rgba(0,0,0,0.5)',
-                }}>
-                    {options.map((c) => (
-                        <div
-                            key={c}
-                            onMouseDown={(e) => { e.preventDefault(); onChange(c); setOpen(false) }}
-                            style={{
-                                padding: '7px 12px', cursor: 'pointer', fontSize: 'var(--text-sm)',
-                                color: 'var(--accent)', borderBottom: '1px solid var(--subtle)',
-                            }}
-                            onMouseEnter={(e) => { e.currentTarget.style.background = 'var(--subtle)'; e.currentTarget.style.color = 'var(--bright)' }}
-                            onMouseLeave={(e) => { e.currentTarget.style.background = 'none'; e.currentTarget.style.color = 'var(--accent)' }}
-                        >
-                            {c}
-                        </div>
-                    ))}
-                </div>
-            )}
-        </div>
-    )
-}
 
 function PwStrengthBar({ password }) {
     let score = 0
@@ -236,9 +170,6 @@ function SignInPage() {
     const [signupEmail, setSignupEmail] = useState('')
     const [signupPw, setSignupPw] = useState('')
     const [showSignupPw, setShowSignupPw] = useState(false)
-    const [signupCompany, setSignupCompany] = useState('')
-    const [signupPosition, setSignupPosition] = useState('')
-    const [signupYoe, setSignupYoe] = useState('')
 
     // Must run before the redirect below: "/" (StartPage) opens the remembered page, also after Google.
     useEffect(() => {
@@ -275,17 +206,10 @@ function SignInPage() {
     const handleSignup = async (e) => {
         e.preventDefault()
         clearStatus()
-        const company = signupCompany.trim()
-        const position = signupPosition.trim()
-        const yoeNum = Number(signupYoe)
-        if (!company || !position || signupYoe === '' || Number.isNaN(yoeNum) || yoeNum < 0) {
-            setStatus({ msg: 'Company, position, and years of experience are required.', type: 'error' })
-            return
-        }
         setLoading(true)
         const email = signupEmail.trim()
         const viaServer = await postAuthEmail('signup', {
-            email, password: signupPw, full_name: signupName, company, position, years_of_experience: yoeNum, redirectTo: confirmRedirectUrl(),
+            email, password: signupPw, full_name: signupName, redirectTo: confirmRedirectUrl(),
         })
         if (viaServer) {
             setLoading(false)
@@ -309,14 +233,7 @@ function SignInPage() {
                 // Site URL. Must also be in Supabase Auth → URL Configuration →
                 // Redirect URLs, otherwise Supabase falls back to the Site URL.
                 emailRedirectTo: confirmRedirectUrl(),
-                data: {
-                    full_name: signupName,
-                    // Referral-profile fields — the DB trigger reads these into
-                    // `profiles` on account creation.
-                    company,
-                    position,
-                    years_of_experience: yoeNum,
-                },
+                data: { full_name: signupName },
             },
         })
         setLoading(false)
@@ -450,7 +367,7 @@ function SignInPage() {
                 <PageHeader
                     section="me"
                     title={isLogin ? 'Sign in' : 'Create your account'}
-                    subtitle="Auto Apply, interview prep and referrals"
+                    subtitle="Auto Apply and resume optimizer"
                 />
 
                 <div className="auth-card">
@@ -539,27 +456,6 @@ function SignInPage() {
                                     </button>
                                 </div>
                                 <PwStrengthBar password={signupPw} />
-                            </div>
-                            <div className="sys-field">
-                                <label className="sys-field-label" htmlFor="auth-su-company">Current company</label>
-                                <CompanyAutocomplete id="auth-su-company" value={signupCompany} onChange={setSignupCompany} placeholder="e.g. Google" required />
-                            </div>
-                            <div className="sys-field">
-                                <label className="sys-field-label" htmlFor="auth-su-pos">Your role</label>
-                                <input
-                                    id="auth-su-pos" type="text" className="input-field" placeholder="e.g. Software Engineer" required
-                                    autoComplete="organization-title"
-                                    value={signupPosition} onChange={e => setSignupPosition(e.target.value)}
-                                />
-                            </div>
-                            <div className="sys-field">
-                                <label className="sys-field-label" htmlFor="auth-su-yoe">Years of experience</label>
-                                <input
-                                    id="auth-su-yoe" type="number" min={0} step={0.5} className="input-field" placeholder="e.g. 4" required
-                                    inputMode="decimal"
-                                    value={signupYoe} onChange={e => setSignupYoe(e.target.value)}
-                                />
-                                <p className="field-hint">Used to match referral requests.</p>
                             </div>
                             <button type="submit" className="sys-tone-btn is-block auth-submit" disabled={loading} aria-busy={loading || undefined}>
                                 {loading && <span className="sys-spin" aria-hidden="true" />}

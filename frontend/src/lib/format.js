@@ -6,7 +6,7 @@
 //   fmtDate(iso)              -> '25 Nov, 02:30 pm'
 //   fmtDate(iso, false)       -> '25 Nov 2026'
 //   fmtDate(null)             -> '—'             (fallback is the 3rd arg)
-//   fmtShortDate(iso)         -> 'Nov 25, 2026'  (en-US, '' when empty; the Referrals format)
+//   fmtShortDate(iso)         -> 'Nov 25, 2026'  (en-US, '' when empty)
 //   fmtAgo(iso)               -> 'just now' | '5 min ago' | '3 h ago' | '2 d ago'   (past only)
 //   relTime(iso)              -> 'just now' | '5m ago' | 'in 3h' | '2d ago'          (past or future)
 //   resetText(iso)            -> 'soon' | 'tomorrow' | 'in 12 days' | 'on Sep 1'     (usage-limit resets)
