@@ -207,3 +207,7 @@
 .p-jobs .jb-none a{color:var(--brand);font-weight:600}
 .jb-box a.jb-main,.jb-box a.jb-line-btn{text-decoration:none}
 @media(min-width:860px){.p-jobs .jb-mean,.p-jobs .jb-sub{padding-inline:0}.p-jobs .jb-none{padding-inline:0}}
+/* phone: without pay the place uses its room too */
+@media(max-width:639px){.p-jobs .jb-row:has(.jb-nopay:empty) .jb-ci{grid-column:ci-start / p-end}}
+@media(min-width:1140px) and (max-width:1279px){.p-jobs .jb-q{flex:1 1 150px;min-width:150px}.p-jobs .jb-q input{min-width:0}.p-jobs .jb-fb.on span:last-child{max-width:84px}}
+.p-jobs .jb-take:has(+ul:empty),.p-jobs .jb-take+ul:empty{display:none}.p-jobs .jb-none h2+.jb-line-btn,.p-jobs .jb-take+ul:empty+.jb-line-btn{margin-top:12px}

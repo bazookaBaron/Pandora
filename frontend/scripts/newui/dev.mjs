@@ -9,6 +9,7 @@
  * States for screenshots, kept until changed: /api/__dev?welcome=1 (a new account that has not answered the first questions), ?cart_ready=0 (Auto Apply not ready), ?balance=0, ?consent=0, ?cart=0 and ?leads=0 and
  * ?market=0 and ?jobs=0 (switched off), ?runs=running|paused|finished|failed|broke|asks|old (Auto Apply batches), ?setup=0 (not set up), ?slow=1500 (ms), ?fail=jobs|cart|market|leads (500), ?leads_used=9 (addresses opened today), ?reset=1.
  */
+import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -102,6 +103,8 @@ const requireAuth = (req, res, next) => { if (!signed(req)) return res.status(40
 const optionalAuth = (req, _res, next) => { req.user = signed(req) ? USER : null; next(); };
 
 const app = express();
+let used = Date.now(); // for the stop at the end of this file
+app.use((_q, _s, next) => { used = Date.now(); next(); });
 app.use((req, res, next) => { res.set({ "Access-Control-Allow-Origin": req.headers.origin || "*", "Access-Control-Allow-Headers": "*, authorization, apikey, content-type, x-client-info, x-supabase-api-version, prefer, accept-profile, content-profile", "Access-Control-Allow-Methods": "*" }); return req.method === "OPTIONS" ? res.sendStatus(204) : next(); });
 app.use(express.json({ limit: "5mb" }));
 app.get("/api/__dev", (req, res) => { if (req.query.reset) state = start(); Object.assign(state, req.query); if (req.query.reset || req.query.welcome || req.query.balance || req.query.cart_ready || req.query.consent || req.query.runs !== undefined || req.query.setup) { const cart = db.tables.apply_cart; fill(); if (cart && !req.query.reset) db.tables.apply_cart = cart; } res.json(state); });
@@ -142,6 +145,15 @@ app.use("/supa", (_q, res) => res.json({}));
 app.use((err, _req, res, _next) => { console.error("[sample api]", err); res.status(500).json({ error: "failed" }); });
 app.listen(API, "127.0.0.1", () => console.log(`sample API on http://localhost:${API}`));
 await index.start();
-const vite = await createServer({ root: ROOT, server: { port: PORT, strictPort: true, host: "localhost" }, cacheDir: path.join(ROOT, "node_modules", `.vite-newui-${PORT}`) });
+const cacheDir = path.join(ROOT, "node_modules", `.vite-newui-${PORT}`);
+// Bundling the packages takes 1.5 GB that Vite never gives back, so it is done first in a process that ends. Nothing to do when the cache is good.
+spawnSync(process.execPath, ["--input-type=module", "-e", 'import { optimizeDeps, resolveConfig } from "vite"; const [root, cacheDir] = process.argv.slice(1); await optimizeDeps(await resolveConfig({ root, cacheDir, logLevel: "error" }, "serve")); process.exit(0);', ROOT, cacheDir], { cwd: ROOT, stdio: "inherit" });
+const vite = await createServer({ root: ROOT, server: { port: PORT, strictPort: true, host: "localhost", watch: { ignored: ["**/test/**", "**/lib/**", "**/routes/**", "**/scripts/**", "**/dist*/**"].map((p) => path.posix.join(ROOT.replaceAll("\\", "/"), p.slice(3))) } }, cacheDir });
 await vite.listen();
 console.log(`site on http://localhost:${PORT}`);
+// It stops itself when it gets big, and when nobody used it for two hours.
+setInterval(() => {
+  const mb = Math.round(process.memoryUsage().rss / 1048576);
+  const why = mb > 1200 ? `it uses ${mb} MB` : Date.now() - used > 2 * 3600_000 ? "nobody used it for two hours" : "";
+  if (why) { console.log(`sample site stopped: ${why}. Start it again with npm run dev:newui.`); process.exit(0); }
+}, 20_000).unref();

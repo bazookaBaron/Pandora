@@ -24,7 +24,7 @@ import { retiredTo } from './lib/retired'
 import { hasOwnChrome, homeFor } from './pages/apply/paths'
 import { NEW_UI } from './lib/newUiFlag'
 import { newRoutes } from './newui/routes'
-import { needsOnboarding } from './newui/welcome'
+import { firstPage, needsOnboarding } from './newui/welcome'
 import { firstRun } from './pages/welcome/flow'
 
 // the redesign's bars, menu and cart (VITE_NEW_UI=1, docs/NEW-UI.md)
@@ -180,16 +180,16 @@ function StartPage({ children }) {
     const ask = !!uid && pathname === '/' && !waiting && (NEW_UI ? needsOnboarding(uid, q.data) : firstRun({ pathname, createdAt: user.created_at, state: q.data }) === 'welcome')
     // The page asked for before signing in. Read once and kept for this visit, because the store is emptied right after.
     const back = useRef(undefined)
-    if (uid && pathname === '/' && !waiting && back.current === undefined) back.current = ask ? null : peekReturnTo()
-    useEffect(() => { if (uid && pathname === '/' && !waiting && !(NEW_UI && ask)) forgetReturnTo() }, [uid, pathname, waiting, ask])
-    if (pathname === '/' && back.current) return <Navigate to={back.current} replace />
+    if (uid && pathname === '/' && !waiting && back.current === undefined) back.current = ask && !NEW_UI ? null : peekReturnTo()
+    useEffect(() => { if (uid && pathname === '/' && !waiting) forgetReturnTo() }, [uid, pathname, waiting])
+    if (pathname === '/' && back.current) return <Navigate to={firstPage(ask, back.current)} replace />
     const to = !NEW_UI && uid && homeFor(pathname, q.data)
     if (to) return <Navigate to={to} replace />
     if (pathname === '/') {
         // the landing page is for visitors: a signed-in user goes to their own start page
         if (loading || waiting) return <RouteFallback />
         if (uid) {
-            return <Navigate to={ask ? '/welcome' : NEW_UI ? '/jobs' : SIGNED_IN_HOME} replace />
+            return <Navigate to={NEW_UI ? firstPage(ask) : ask ? '/welcome' : SIGNED_IN_HOME} replace />
         }
     } else if (waiting && rememberedExperience(uid) === 'all') return <RouteFallback />
     return children

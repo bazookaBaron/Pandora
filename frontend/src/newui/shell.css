@@ -36,7 +36,8 @@ html.nui-page-on .sys-footer-slot { display: none; }
 .nui [tabindex="-1"]:focus { outline: 0; }
 .nui .num { font-variant-numeric: tabular-nums; }
 .nui .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.nui svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+/* weak on purpose: a page's own icon size wins, whatever order the style files load in */
+.nui :where(svg.i) { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 
 /* page */
 .nui-page { display: block; min-height: calc(100dvh - var(--bnav-h)); padding-top: var(--nui-top); background: var(--bg); overflow-x: clip; }
