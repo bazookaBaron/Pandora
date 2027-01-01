@@ -47,6 +47,7 @@ const WHY = {
   batch_cancelled: "You stopped this run.",
   converted_to_wallet: "The unused credits were moved to your wallet.",
   refund_blocked: "You stopped this run.",
+  cart_done: "We finished with every job you picked. Jobs we could not send were not charged.",
 };
 
 export function closedReasonText(reason) {
@@ -58,7 +59,7 @@ export function creditsLeft(batch) {
 }
 
 export function canRestart(batch) {
-  return !!batch && RESTARTABLE.includes(batch.status) && creditsLeft(batch) > 0;
+  return !!batch && !batch.cart_request && RESTARTABLE.includes(batch.status) && creditsLeft(batch) > 0;
 }
 
 export function batchState(batch) {
@@ -66,7 +67,7 @@ export function batchState(batch) {
   const st = b.status;
   const stopped = ["finished_partial", "expired", "cancelled", "completed"].includes(st);
   return {
-    label: LABEL[st] || String(st || ""),
+    label: b.closed_reason === "cart_done" ? LABEL.completed : LABEL[st] || String(st || ""),
     credits_left: creditsLeft(b),
     why: stopped || st === "waiting_supply" || st === "waiting_profile" ? closedReasonText(b.closed_reason) : null,
     can_restart: canRestart(b),
@@ -86,6 +87,7 @@ export function cheapestRatePaise(batch) {
  * The status flip is conditional on the status read, so a double click or a race can not restart twice.
  */
 export async function restartBatch({ db, requiresActivePlan, getUserPlan, userId, batch, now = new Date() }) {
+  if (batch.cart_request) throw new AAError(409, "cart_batch", "This run was for jobs you picked. Add the ones you still want to your cart and start again.");
   if (!RESTARTABLE.includes(batch.status)) {
     throw new AAError(409, "invalid_state", `This run is '${batch.status}'; it can be restarted only from: ${RESTARTABLE.join(", ")}.`);
   }

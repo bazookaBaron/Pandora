@@ -192,6 +192,18 @@ export async function assertActivePlan({ requiresActivePlan, getUserPlan }, user
 const monthlyCapError = (purchased) =>
   new AAError(409, "monthly_cap", `Monthly limit is ${AUTO_APPLY.monthly_cap} applications; ${Math.max(0, AUTO_APPLY.monthly_cap - purchased)} left this month.`);
 
+/** The answer for a start the database refused ({ ok: false, reason }), also for a cart (lib/applyCart.js). */
+export function startError(r) {
+  if (r.reason === "insufficient_balance") {
+    const e = new AAError(402, "insufficient_balance", `Add at least ₹${Math.ceil(r.shortfall_paise / 100)} to your wallet to start.`);
+    e.extra = { balance_paise: r.balance_paise, needed_paise: r.needed_paise, shortfall_paise: r.shortfall_paise };
+    return e;
+  }
+  // sql/75 counts the month again under the wallet lock: a second start sent at the same moment ends here
+  if (r.reason === "monthly_cap") return monthlyCapError(Number(r.purchased) || 0);
+  return new AAError(400, "invalid_input", "Could not start applying.");
+}
+
 /**
  * Start a batch from the wallet. The caller passes the plan gate (open to everyone when AUTO_APPLY_REQUIRES_PLAN is
  * off, see routes/autoapply.js planGate). `titles` / `wide` (close titles for when
@@ -225,20 +237,7 @@ export async function startBatch({ db, requiresActivePlan, getUserPlan, userId, 
   });
   if (error) throw error;
   const r = data || {};
-  if (!r.ok) {
-    if (r.reason === "insufficient_balance") {
-      const e = new AAError(
-        402,
-        "insufficient_balance",
-        `Add at least ₹${Math.ceil(r.shortfall_paise / 100)} to your wallet to start.`,
-      );
-      e.extra = { balance_paise: r.balance_paise, needed_paise: r.needed_paise, shortfall_paise: r.shortfall_paise };
-      throw e;
-    }
-    // sql/75 counts the month again under the wallet lock: a second start sent at the same moment ends here
-    if (r.reason === "monthly_cap") throw monthlyCapError(Number(r.purchased) || 0);
-    throw new AAError(400, "invalid_input", "Could not start applying.");
-  }
+  if (!r.ok) throw startError(r);
   const { data: batch, error: bErr } = await db.from("aa_batches").select("*").eq("id", r.batch_id).maybeSingle();
   if (bErr) throw bErr;
   return { batch, wallet: await getWallet(db, userId) };
@@ -246,6 +245,7 @@ export async function startBatch({ db, requiresActivePlan, getUserPlan, userId, 
 
 /** Remaining credits and a pre-filled next batch for a finished batch ("Start again with remaining"). */
 export function retriggerFor(batch) {
+  if (batch?.cart_request) return null;                  // chosen jobs: there is no "same again with other jobs"
   const total = Number(batch && batch.credits_total) || 0;
   const used = Number(batch && batch.credits_used) || 0;
   const remaining = Math.max(0, total - used);
