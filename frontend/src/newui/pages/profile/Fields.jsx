@@ -47,7 +47,7 @@ function useSuggest({ text, options = NONE, load, onPick, skip }) {
         }
     }
     const show = open && hits.length > 0 && !(hits.length === 1 && hits[0].label.toLowerCase() === term && !skip)
-    const pick = (o) => { onPick(o); setAt(-1); if (!skip) setOpen(false) }
+    const pick = (o) => { onPick(o); setAt(-1); setOpen(false) }
     return {
         show,
         input: {
@@ -124,7 +124,7 @@ function Phone({ value, onChange, country, ...rest }) {
     const put = (c, d) => onChange(d ? `+${c} ${d}` : '')
     return (
         <>
-            <select className="is-cc" aria-label="Country code" value={cc} onChange={(e) => { setOwn(e.target.value); put(e.target.value, digits) }}>{PHONE_CODES.map((c) => <option key={c.cc} value={c.cc}>{c.label}</option>)}</select>
+            <select className="is-cc" aria-label="Country code" value={cc} onChange={(e) => { setOwn(e.target.value); put(e.target.value, digits) }}>{PHONE_CODES.map((c) => <option key={c.cc} value={c.cc}>{`+${c.cc} ${c.label.replace(/\s*\(?\+\d+\)?\s*$/, '')}`}</option>)}</select>
             <input {...rest} type="tel" inputMode="numeric" autoComplete="tel-national" className="is-rest" maxLength={20} placeholder={cc === '91' ? '98765 43210' : 'Digits only'} value={maskPhoneDigits(cc, digits)} onChange={(e) => { setOwn(cc); put(cc, typedPhoneDigits(cc, e.target.value)) }} />
         </>
     )

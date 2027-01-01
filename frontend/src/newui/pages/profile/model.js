@@ -282,8 +282,13 @@ export function anyRoleAllowed(me, onboarding) {
 export function undoOf(s, { me, saved = {}, onboarding, from }) {
     const out = {}
     if (s.answers) {
-        out.answers = Object.fromEntries(Object.keys(s.answers).map((k) => [k, blank(saved[k]) ? null : saved[k]]))
-        const before = { ...saved }
+        out.answers = Object.fromEntries(Object.keys(s.answers)
+            // a usual answer that was on show and is now saved reads the same: nothing to put back
+            .filter((k) => !(blank(saved[k]) && from.a[k] === s.answers[k])).map((k) => [k, blank(saved[k]) ? null : saved[k]]))
+        if (!Object.keys(out.answers).length) delete out.answers
+    }
+    if (out.answers) {
+        const before = Object.fromEntries(Object.entries({ ...saved, ...s.answers, ...out.answers }).filter(([, v]) => !blank(v)))
         for (const [k, v] of Object.entries(out.answers)) if (v === null && isRequired(SCHEMA_BY_KEY.get(k), before)) return null
         if (Object.keys(missingRequired(Object.keys(out.answers), before, { whole: false })).length) return null
     }
@@ -293,7 +298,7 @@ export function undoOf(s, { me, saved = {}, onboarding, from }) {
         if (!(sp.titles || []).length || !(sp.locations || []).length) return null
         out.prefs = { titles: sp.titles, locations: sp.locations, apply_country: sp.apply_country || from.country, ...(sp.current_employer !== undefined ? { current_employer: sp.current_employer } : {}) }
         // remote: null makes step 4 count as changed, which it is after the save being undone
-        out.onboarding = s.onboarding.length ? onboardingSteps({ titles: sp.titles, locations: sp.locations, country: out.prefs.apply_country }, { ...onboarding, row: { ...onboarding.row, roles: s.prefs.titles, remote: null } }) : []
+        out.onboarding = onboardingSteps({ titles: sp.titles, locations: sp.locations, country: out.prefs.apply_country }, onboarding?.row ? { ...onboarding, row: { ...onboarding.row, roles: s.prefs.titles, remote: null } } : null)
     }
     if (s.email !== undefined) out.email = me?.email?.contact_email || ''
     if (s.field) out.field = Object.fromEntries(Object.keys(s.field).map((k) => [k, from.field[k] || null]))
