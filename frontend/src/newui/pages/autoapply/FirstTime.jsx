@@ -33,7 +33,7 @@ export default function FirstTime({ me, wallet, cart, onAdd }) {
     const min = rupees(wallet?.min_topup_paise || 50000)
     const items = [
         ['Add your resume', s.steps[0] ? 'Saved. We fill in the forms from it.' : 'We fill in the forms from it. PDF or DOCX, up to 5 MB.', <Link key="a" className={btn(0)} to={setupTo}>{setupLabel}</Link>],
-        ['Answer the common questions', s.steps[1] ? 'Done. Used for every form.' : s.missing.length ? `Still open: ${s.missing.slice(0, 3).map((m) => m.label).join(', ')}${s.missing.length > 3 ? ` and ${s.missing.length - 3} more` : ''}.` : 'Asked once, then used for every form.', s.steps[0] && <Link key="b" className={btn(1)} to={(saved ? null : s.missing[0]?.fix) || setupTo}>{setupLabel}</Link>],
+        ['Answer the common questions', s.steps[1] ? 'Done. Used for every form.' : me.onboarding_done && s.missing.length ? `Still open: ${s.missing.slice(0, 3).map((m) => m.label).join(', ')}${s.missing.length > 3 ? ` and ${s.missing.length - 3} more` : ''}.` : 'Asked once, then used for every form.', s.steps[0] && <Link key="b" className={btn(1)} to={(saved ? null : s.missing[0]?.fix) || setupTo}>{setupLabel}</Link>],
         ['Put money in your wallet', s.steps[2] ? `${rupees(wallet.balance_paise)}, enough for ${count(s.money, 'application')}.` : `${price} for each application, used only when it is sent. The smallest amount is ${min}.`, <button key="c" type="button" className={btn(2)} disabled={!wallet} onClick={onAdd}>Add money</button>],
         ['Choose jobs', cart ? `${count(cart)} in your cart.` : <>Put jobs in your cart, or let Vloombox pick them.{me.onboarding_done && <Matches days={me.config?.window_days_default ?? 30} />}</>, null],
     ]

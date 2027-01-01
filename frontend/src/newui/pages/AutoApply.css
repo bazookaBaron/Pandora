@@ -259,6 +259,6 @@
     .au-beside .au-board { grid-template-columns: 1fr 1fr; }
     .au-beside .au-l-fill h3::after { display: none; }
     .au-beside .au-res { grid-template-columns: 1fr 1fr; }
-    .au-pass.au-side { left: auto; translate: none; right: max(24px, calc((100vw - 1240px) / 2 + 24px)); top: calc(var(--nui-top) + 16px); bottom: auto; width: 356px; }
-    .au-side .au-pass-in { max-height: calc(100dvh - var(--nui-top) - 32px); border-radius: 12px; }
+    .au-pass.au-side { left: auto; translate: none; right: max(24px, calc((100vw - 1240px) / 2 + 24px)); top: calc(var(--nui-top) + 68px); bottom: auto; width: 356px; }
+    .au-side .au-pass-in { max-height: calc(100dvh - var(--nui-top) - 84px); border-radius: 12px; }
 }

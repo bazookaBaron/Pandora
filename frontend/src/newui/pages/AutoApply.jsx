@@ -67,7 +67,8 @@ function Links({ me, batches }) {
 function Status({ batches, me, needs, wallet, onAdd }) {
     const live = batches.filter(isActive)
     const broke = live.find((b) => b.status === 'waiting_funds')
-    if (broke) return <Notice text={`Your wallet is empty. ${count(Math.max(0, sizeOf(broke) - (broke.credits_used || 0)), 'application')} of this batch wait for money, then go on by themselves.`}><button type="button" className="au-btn" onClick={onAdd}>Add money</button></Notice>
+    if (broke && wallet?.balance_paise >= wallet?.min_start_paise) return <Notice text="There is money in your wallet again. The batch goes on by itself shortly." />
+    if (broke) return <Notice text={`There is not enough money in your wallet. The other ${count(Math.max(0, sizeOf(broke) - (broke.credits_used || 0)), 'application')} of this batch wait for it, then go on by themselves.`}><button type="button" className="au-btn" onClick={onAdd}>Add money</button></Notice>
     if (needs > 0) return <Notice text={`${count(needs, 'question')} from a form ${needs === 1 ? 'is' : 'are'} not in your profile.`}><Link className="au-btn" to="/autoapply/needs-you">Answer once</Link></Notice>
     const blocked = live.find((b) => b.status === 'waiting_profile')
     if (blocked) {
