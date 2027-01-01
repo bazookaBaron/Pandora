@@ -160,7 +160,7 @@
 .p-jobs .jb-th,.p-jobs .jb-row{display:grid;grid-template:none;grid-template-columns:var(--c);column-gap:14px}
 .p-jobs .jb-th{order:4;position:sticky;top:98px;z-index:9;height:30px;align-items:center;background:var(--bg);border-bottom:1px solid var(--line2);font:500 13px var(--fc);color:var(--ink2)}
 .p-jobs .jb-th button{height:30px;text-align:left;display:flex;align-items:center;gap:2px}.p-jobs .jb-th button:hover,.p-jobs .jb-th button[aria-pressed=true]{color:var(--ink)}.p-jobs .jb-th svg{width:14px;height:14px}
-.p-jobs .jb-th .jb-pay,.p-jobs .jb-th .jb-age{justify-content:flex-end}.p-jobs .jb-th .jb-lv{display:none}
+.p-jobs .jb-th .jb-pay,.p-jobs .jb-th .jb-age{text-align:right}.p-jobs .jb-th .jb-lv{display:none}
 .p-jobs .jb-list{border:0}
 .p-jobs .jb-row{height:44px;padding:0;scroll-margin:130px 0 calc(8px + var(--jb-tray))}.jb-hasbox .jb-row{scroll-margin-bottom:calc(190px + var(--jb-tray))}
 .p-jobs .jb-row>*,.p-jobs .jb-th>*{grid-area:auto!important}
@@ -182,7 +182,7 @@
 .jb-box.jb-over{bottom:44px}
 .jb-in{grid-template:"h f n" auto "d f a" 1fr/minmax(0,1fr) minmax(0,1.25fr) auto;column-gap:28px;padding:8px 16px 14px}
 .jb-facts{border:0;margin:0;padding:8px 0 0;gap:12px 20px;grid-template-columns:1.3fr 1fr 1fr;align-content:start}
-.jb-need{padding:10px 0 0 24px}
+.jb-need{padding:10px 0 0 40px}
 .jb-nav{justify-content:flex-end;margin-right:-8px}.jb-nav button{height:36px}
 .jb-acts{align-self:end;grid-template-columns:40px 124px 176px}.jb-acts .jb-main,.jb-acts .jb-line-btn,.jb-inc,.jb-inc button,.jb-save{height:38px}
 .jb-save{margin:0;width:40px}.jb-acts.solo{grid-template-columns:40px 172px 128px}

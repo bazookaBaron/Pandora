@@ -10,13 +10,28 @@ export const MAX_WORDS = 12
 export const MAX_CHOICES = 20
 export const NOT_STATED = 'none'
 export const KEY_RE = /^[0-9a-f]{16}$/
-export const SORTS = ['newest', 'best']
+/** office = the wanted field first, then tech, product and corporate jobs, then the others; newest first inside each. */
+export const SORTS = ['newest', 'best', 'office']
 /** posted filter -> seconds */
 export const POSTED = { '24h': 86_400, '3d': 3 * 86_400, '7d': 7 * 86_400 }
 /** Filters that take several values. The value must look like an id: letters, digits and a few signs. */
-export const MULTI = ['country', 'field', 'role', 'city', 'company', 'mode', 'level', 'type']
+export const MULTI = ['country', 'group', 'field', 'role', 'city', 'company', 'mode', 'level', 'type']
 /** Counted by /facets, in this order. */
 export const FACETS = [...MULTI, 'posted', 'pay', 'auto_apply']
+
+/**
+ * Kinds of work, the same as GROUPS and FIELD_GROUP in the crawler's search_labels.py. A file with a job_group column says the kind of each job
+ * (it also looks at the title); for an older file it comes from the field here.
+ */
+export const GROUPS = { tech: 'Tech', product_design: 'Product and design', corporate: 'Corporate', other: 'Other' }
+export const OFFICE_GROUPS = ['tech', 'product_design', 'corporate']
+const IN_GROUP = {
+    tech: 'software data_ai devops_it qa security erp_crm',
+    product_design: 'product_project design',
+    corporate: 'sales marketing content finance banking hr legal support operations supply_chain consulting',
+    other: 'healthcare pharma education mechanical construction energy retail hospitality trades public',
+}
+export const FIELD_GROUP = Object.fromEntries(Object.entries(IN_GROUP).flatMap(([g, ids]) => ids.split(' ').map((id) => [id, g])))
 
 const VALUE_RE = /^[\p{L}\p{N}][\p{L}\p{N}\p{M} ._&'+:|()/-]{0,99}$/u
 
@@ -161,8 +176,14 @@ export function parseFilters(query) {
 
 export function parseSort(query, filters) {
     const s = one(query, 'sort')
-    if (s !== undefined && !SORTS.includes(s)) bad('sort must be newest or best.')
-    return filters.q ? s || 'best' : 'newest'
+    if (s !== undefined && !SORTS.includes(s)) bad('sort must be newest, best or office.')
+    return filters.q ? s || 'best' : s === 'office' ? s : 'newest'
+}
+/** The field that sort=office puts before all others. */
+export function parseFirst(query, sort) {
+    const v = one(query, 'first')
+    if (v !== undefined && !Object.hasOwn(FIELD_GROUP, v)) bad('first must be a field.')
+    return sort === 'office' ? v : undefined
 }
 
 // ── cursor: which file, which page ──────────────────────────────────

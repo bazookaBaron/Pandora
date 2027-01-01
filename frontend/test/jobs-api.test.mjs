@@ -118,8 +118,8 @@ test('search, filters, counts, suggestions and one job', async () => {
     assert.deepEqual([n('mode', 'remote'), n('mode', 'hybrid'), n('mode', 'none')], [1, 1, 2], 'a filter does not limit its own counts')
     assert.deepEqual(c.facets.country.map((e) => [e.value, e.label, e.count]), [['GB', 'United Kingdom', 1], ['EU', 'Europe', 1]])
     const free = (await get('/facets')).body.facets
-    assert.deepEqual(Object.keys(free), ['country', 'field', 'role', 'city', 'company', 'mode', 'level', 'type', 'posted', 'pay', 'auto_apply'])
-    assert.deepEqual(free.posted.map((e) => e.count), [5, 1, 3, 4])
+    assert.deepEqual(Object.keys(free), ['country', 'group', 'field', 'role', 'city', 'company', 'mode', 'level', 'type', 'posted', 'pay', 'auto_apply'])
+    assert.deepEqual(free.posted.map((e) => e.count), [5, 1, 3, 3], 'the job without a posting date only counts under any time')
     assert.equal(free.country.find((e) => e.value === 'EU').count, 3)
     // every count is what the list then shows
     for (const [name, list] of Object.entries(free)) for (const e of list) assert.equal((await get(`/search?${name}=${encodeURIComponent(e.value)}`)).body.total, e.count, `${name}=${e.value}`)
@@ -350,4 +350,33 @@ test('the token goes to api.github.com only and never into an error', async () =
     assert.equal(Buffer.concat(parts).toString(), 'data')
     assert.deepEqual(calls.map((c) => c[1]), ['Bearer SECRET', undefined])
     await assert.rejects(src.assets(), (e) => /HTTP 401/.test(e.message) && !e.message.includes('SECRET'))
+})
+
+test('kinds of work: filter, order and counts, also for a file without the column', async () => {
+    const jobs = [
+        { title: 'Nurse', company: 'A', city: 'Pune', country: 'IN', field: 'healthcare', posted: hours(1) },
+        { title: 'Mystery', company: 'B', city: 'Pune', country: 'IN', posted: hours(2) },
+        { title: 'Accountant', company: 'C', city: 'Pune', country: 'IN', field: 'finance', posted: hours(3) },
+        { title: 'Chip Designer', company: 'D', city: 'Pune', country: 'IN', field: 'mechanical', group: 'tech', posted: null, first_seen: hours(4) },
+        { title: 'Developer', company: 'E', city: 'Pune', country: 'IN', field: 'software', posted: hours(5) },
+    ]
+    for (const groups of [true, false]) {
+        const { index } = await indexOf(release(jobs, V1, { file: { groups } }))
+        assert.equal(await index.refresh(), true)
+        const get = await serve(index)
+        const titles = async (p) => (await get(p)).body.jobs.map((j) => j.title)
+        const chip = groups ? ['Chip Designer'] : []
+        const rest = groups ? [] : ['Chip Designer']
+        assert.deepEqual(await titles('/search?sort=office'), ['Accountant', ...chip, 'Developer', 'Nurse', 'Mystery', ...rest])
+        assert.deepEqual(await titles('/search?sort=office&first=software'), ['Developer', 'Accountant', ...chip, 'Nurse', 'Mystery', ...rest])
+        assert.equal((await titles('/search?sort=office&first=healthcare'))[0], 'Nurse')
+        assert.equal((await titles('/search'))[0], 'Nurse')
+        assert.deepEqual(await titles('/search?group=tech'), [...chip, 'Developer'])
+        assert.deepEqual(await titles('/search?group=none'), ['Mystery'])
+        const { group } = (await get('/facets?group=corporate')).body.facets
+        assert.deepEqual(Object.fromEntries(group.map((g) => [g.value, g.count])), groups ? { tech: 2, corporate: 1, other: 1, none: 1 } : { tech: 1, corporate: 1, other: 2, none: 1 })
+        assert.ok(!(await titles('/search?posted=24h')).includes('Chip Designer'), 'no posting date: not "posted in the last 24 hours"')
+        assert.equal((await get('/facets')).body.facets.posted.find((p) => p.value === '24h').count, 4)
+        assert.equal((await get('/search?sort=office&first=<x>')).status, 400)
+    }
 })

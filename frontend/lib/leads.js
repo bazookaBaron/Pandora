@@ -27,7 +27,8 @@ const FROM_MARKET = { devops_it: ['devops_cloud', 'it_support'], product_project
 export const familiesOf = (field) => (Object.hasOwn(FIELDS, field) ? [field] : Object.hasOwn(FROM_MARKET, field) ? FROM_MARKET[field] : null)
 
 const SOURCE = { lca: 'US visa filings (public)', website: "The company's website", advert: 'A job advert' }
-const PAY_SOURCE = { lca: 'US visa filings (public)', advert: 'Job adverts', '6figr': '6figr', geeksforgeeks: 'GeeksforGeeks' }
+// Pay of a company and profession, a year. label says where it comes from and is always shown with it: kind 'estimate' is not a figure of this company.
+const payOf = (p) => (p && FIELDS[p.field] && p.label ? { field: p.field, field_label: FIELDS[p.field], country: p.country, currency: p.currency, low: p.low, typical: p.typical, high: p.high, period: 'year', kind: p.kind, is_range: p.is_range, samples: p.samples, label: p.label, as_of: p.as_of } : null)
 
 const ROLES = CATALOG.fields.flatMap((f) => f.roles.map((r) => ({ words: r.toLowerCase(), field: f.id })))
 /** The contact fields a typed role belongs to; null when it is not clear (then only contact titles are searched). */
@@ -62,7 +63,7 @@ export function createLeadsService({ db, env = process.env }) {
         fields: r.fields.filter((k) => FIELDS[k]).map((k) => ({ id: k, label: FIELDS[k] })), fields_basis: r.fields_basis || null, country: r.country || null, country_basis: r.country_basis || null, open_jobs: r.open_jobs,
         has_email: r.has_email, email_hint: r.email_hint || null, has_linkedin: r.has_linkedin, source: r.source, source_label: SOURCE[r.source] || 'Public source', seen_at: r.seen_at || null,
         matched: r.matched || null, revealed: r.revealed,
-        pay: r.pay ? { field: r.pay.field, country: r.pay.country, currency: r.pay.currency, level: r.pay.level || null, low: r.pay.low, median: r.pay.median, high: r.pay.high, period: 'year', samples: r.pay.samples, source: r.pay.source, source_label: PAY_SOURCE[r.pay.source] || 'Public source', as_of: r.pay.as_of } : null,
+        pay: payOf(r.pay),
     })
 
     return {
@@ -79,7 +80,7 @@ export function createLeadsService({ db, env = process.env }) {
                 page, limit, total: out.total, pages: Math.ceil(out.total / limit), contacts: out.contacts, reveals: quota(used || 0),
                 rows: out.rows.map((r) => ({
                     company: { slug: r.slug, name: companyName(r.name, r.slug), logo: r.logo || null }, contacts: r.contacts, shared: r.shared, open_jobs: r.open_jobs,
-                    hiring: r.hiring.filter(({ k }) => FIELDS[k]).map(option(FIELDS)),
+                    hiring: r.hiring.filter(({ k }) => FIELDS[k]).map(option(FIELDS)), pay: (r.pay || []).map(payOf).filter(Boolean),
                 })),
             }
         },

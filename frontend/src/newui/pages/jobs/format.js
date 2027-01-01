@@ -48,6 +48,7 @@ export function ageLong(iso, now = Date.now()) {
 }
 
 export const MODE = { remote: 'Remote', hybrid: 'Hybrid', onsite: 'On site' }
+export const GROUP = { tech: 'Tech', product_design: 'Product and design', corporate: 'Corporate', other: 'Other work' }
 export const LEVEL = { entry: 'Entry level', mid: 'Mid level', senior: 'Senior', lead: 'Lead', manager: 'Manager', director: 'Director or above' }
 export const TYPE = { full_time: 'Full time', part_time: 'Part time', contract: 'Contract', internship: 'Internship', temporary: 'Temporary' }
 const BOARD = { smartrecruiters: 'SmartRecruiters', successfactors: 'SuccessFactors', linkedin: 'LinkedIn', icims: 'iCIMS', rss: 'Company site', tcs: 'TCS', bamboohr: 'BambooHR', oracle: 'Oracle', turbohire: 'TurboHire' }

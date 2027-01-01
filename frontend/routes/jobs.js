@@ -1,7 +1,7 @@
 /**
  * All crawled jobs, mounted at /api/jobs. Off until JOBS_SEARCH_ENABLED=1 and the file is loaded (lib/jobsIndex.js).
  *
- *   GET    /search?q=&country=&field=&role=&city=&company=&mode=&level=&type=&posted=&pay=1&auto_apply=1&sort=&cursor=   25 jobs
+ *   GET    /search?q=&country=&group=&field=&role=&city=&company=&mode=&level=&type=&posted=&pay=1&auto_apply=1&sort=newest|best|office&first=<field>&cursor=   25 jobs
  *   GET    /facets?<same filters>          { total, facets: { country: [{ value, label, count }], ... } }
  *   GET    /facets?<same>&only=company&find=acm    search inside one long filter list
  *   GET    /suggest?q=                     up to 8 roles, fields, companies, cities, countries
@@ -9,14 +9,15 @@
  *   GET    /:key                           one job, the only answer with the advert's address
  *   POST | DELETE /:key/save               save or remove (sign-in)
  *
- * country, field, role, city, company, mode, level and type take several values: a,b or the name repeated. 'none' = not stated.
+ * group: tech, product_design, corporate, other. sort=office puts the field `first`, then tech, product and corporate jobs, before the others.
+ * country, group, field, role, city, company, mode, level and type take several values: a,b or the name repeated. 'none' = not stated.
  * Errors: { error: { code, message } }. 503 'loading' = the server started and is still fetching the file.
  */
 import express from 'express'
 import { fetchAll, missingTable } from '../lib/market.js'
 import { cached } from '../lib/microCache.js'
 import { jobsEnabled, jobsIndexFromEnv } from '../lib/jobsIndex.js'
-import { KEY_RE, MULTI, PAGES_GUEST, PAGES_MEMBER, cleanText, decodeCursor, encodeCursor, parseFilters, parseSort } from '../lib/jobsQuery.js'
+import { KEY_RE, MULTI, PAGES_GUEST, PAGES_MEMBER, cleanText, decodeCursor, encodeCursor, parseFilters, parseFirst, parseSort } from '../lib/jobsQuery.js'
 import { ipKey, makeLimiter } from '../lib/rateKeys.js'
 import { optionalAuth as realOptionalAuth, requireAuth as realRequireAuth } from '../lib/requireAuth.js'
 import { supabaseAdmin } from '../lib/supabaseAdmin.js'
@@ -113,12 +114,13 @@ export function createJobsRouter({ index, enabled = () => jobsEnabled(), db = su
     const mayCache = (req, res, seconds) => { res.vary('Authorization'); res.set('Cache-Control', `${req.user ? 'private' : 'public'}, max-age=${seconds}`) }
 
     // keyed by the file's checksum: a new file clears old answers by itself
-    const search = (sha, f, sort, page) => cached(`jobs-search:${sha}:${JSON.stringify([f, sort, page])}`, LIST_MS, () => ask('search', { ...f, sort, page }, 0))
+    const search = (sha, f, sort, page, first) => cached(`jobs-search:${sha}:${JSON.stringify([f, sort, page, first])}`, LIST_MS, () => ask('search', { ...f, sort, page, first }, 0))
     const facets = (sha, f, only, find) => cached(`jobs-facets:${sha}:${JSON.stringify([f, only, find])}`, COUNT_MS, () => ask('facets', { ...f, only, find }, 1))
 
     router.get('/search', optionalAuth, limit(limits.search), handle(async (req, res) => {
         const f = parseFilters(req.query)
         const sort = parseSort(req.query, f)
+        const first = parseFirst(req.query, sort)
         const cursor = decodeCursor(req.query.cursor)
         const now = live(res)
         if (!now) return
@@ -126,7 +128,7 @@ export function createJobsRouter({ index, enabled = () => jobsEnabled(), db = su
         const page = cursor && !restarted ? cursor.page : 1
         const pages = req.user ? PAGES_MEMBER : PAGES_GUEST
         if (page > pages) return fail(res, 403, req.user ? 'page_limit' : 'sign_in', req.user ? 'That is the end of this list. Use the filters to see other jobs.' : 'Sign in to see more jobs.')
-        const { more, ...out } = await search(now.sha, f, sort, page)
+        const { more, ...out } = await search(now.sha, f, sort, page, first)
         const end = more && page >= pages
         mayCache(req, res, 60)
         res.json({ ...out, total_is_exact: true, sort, page, restarted, next: more && !end ? encodeCursor(now.version, page + 1) : null, more_needs: end ? (req.user ? 'filters' : 'sign_in') : null })
@@ -200,7 +202,7 @@ export function createJobsRouter({ index, enabled = () => jobsEnabled(), db = su
     /** The most common answers are ready before anyone asks. */
     async function warm(now) {
         for (const q of WARM) await search(now.sha, q ? { q } : {}, q ? 'best' : 'newest', 1)
-        for (const f of [{}, { country: ['US'] }, { country: ['IN'] }, { country: ['EU'] }]) { await search(now.sha, f, 'newest', 1); await facets(now.sha, f, null, null) }
+        for (const f of [{}, { country: ['US'] }, { country: ['IN'] }, { country: ['EU'] }]) { await search(now.sha, f, 'office', 1); await facets(now.sha, f, null, null) }
     }
     return { router, warm }
 }

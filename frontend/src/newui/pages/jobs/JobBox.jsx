@@ -10,8 +10,7 @@ export function JobBox({ jobKey, card, wide, onClose, onStep, hasPrev, hasNext, 
     const job = full || card
     const inner = useRef(null)
     const touch = useRef(null)
-    const before = useRef(jobKey)
-    useEffect(() => { inner.current?.parentElement?.scrollTo(0, 0); before.current = jobKey }, [jobKey])
+    useEffect(() => { inner.current?.parentElement?.scrollTo(0, 0)}, [jobKey])
 
     // sideways = next or previous job, down = close
     const start = (e) => { touch.current = { x: e.touches[0].clientX, y: e.touches[0].clientY, dx: 0, dy: 0, way: 0, top: e.currentTarget.parentElement.scrollTop } }
@@ -40,7 +39,7 @@ export function JobBox({ jobKey, card, wide, onClose, onStep, hasPrev, hasNext, 
         ['Pay a year', payText(job.pay, true) || 'Not shown', 'pay'],
         ['Place', full?.locations?.length > 1 ? `${job.city?.label || full.locations[0]} and ${full.locations.length - 1} more` : job.location || 'Not stated'],
         ['Work mode', MODE[job.mode]], ['Experience', experience(job)], ['Job type', job.type && (TYPE[job.type] || fromSlug(job.type))],
-        [job.date_is_exact ? 'Posted' : 'First seen', ageLong(job.posted_at)], ['Listed on', board(job.source)],
+        [job.date_is_exact ? 'Posted' : 'First seen by us', ageLong(job.posted_at)], ['Listed on', board(job.source)],
     ].filter(([, v]) => v).slice(0, 6)
     const skills = (full || card)?.skills || []
     const closed = error && (!job || error.code === 'closed')

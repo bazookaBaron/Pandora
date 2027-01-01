@@ -2,6 +2,7 @@
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import Database from 'better-sqlite3'
+import { FIELD_GROUP, GROUPS } from '../../lib/jobsQuery.js'
 
 const DDL = `
 CREATE TABLE jobs(id INTEGER PRIMARY KEY, key TEXT NOT NULL, url TEXT NOT NULL, title TEXT NOT NULL, company TEXT, company_slug TEXT, location TEXT, locations TEXT, city TEXT,
@@ -24,12 +25,13 @@ const MODE = list('remote', 'hybrid', 'onsite')
 const TYPE = list('full_time', 'part_time', 'contract', 'internship')
 const LEVEL = list('entry', 'mid', 'senior', 'lead', 'manager', 'director')
 const SOURCE = list('greenhouse', 'workday', 'linkedin', 'icims', 'rss', 'successfactors', 'tcs', 'infosys', 'cognizant')
+const GROUP = Object.entries(GROUPS).map(([slug, label], i) => ({ id: i + 1, slug, label }))
 export const slugify = (s) => s.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
 export const keyOf = (url) => createHash('sha256').update(url).digest('hex').slice(0, 16)
 const catalog = JSON.parse(readFileSync(new URL('../../config/roleCatalog.json', import.meta.url), 'utf8'))
 
-/** jobs: [{ title, company, city, country, field?, role?, mode?, level?, type?, source?, pay?, skills?, posted (unix) | null, url?, dup? }], newest first */
-export function writeJobsFile(file, jobs, { version = '20261230T1709Z', schema = '1', rows } = {}) {
+/** jobs: [{ title, company, city, country, field?, role?, mode?, level?, type?, source?, pay?, skills?, posted (unix) | null, url?, dup?, group? }], newest first. groups: false = a file from before the job_group column */
+export function writeJobsFile(file, jobs, { version = '20261230T1709Z', schema = '1', rows, groups = true } = {}) {
     const m = /^(\d{4})(\d\d)(\d\d)T(\d\d)(\d\d)Z$/.exec(version)
     const builtAt = `${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:00Z`
     const now = Date.parse(builtAt) / 1000
@@ -40,9 +42,9 @@ export function writeJobsFile(file, jobs, { version = '20261230T1709Z', schema =
     const db = new Database(file)
     db.pragma('journal_mode = OFF')
     db.pragma('synchronous = OFF')
-    db.exec(DDL)
+    db.exec(groups ? DDL.replace('source INTEGER NOT NULL)', 'source INTEGER NOT NULL, job_group INTEGER NOT NULL)') : DDL)
     const J = db.prepare(`INSERT INTO jobs VALUES(${'?,'.repeat(17)}?)`)
-    const F = db.prepare(`INSERT INTO facet VALUES(${'?,'.repeat(12)}?)`)
+    const F = db.prepare(`INSERT INTO facet VALUES(${'?,'.repeat(groups ? 13 : 12)}?)`)
     const T = db.prepare('INSERT INTO fts(rowid, title, company, location, skills) VALUES(?,?,?,?,?)')
     const names = { city: new Map(), company: new Map(), role: new Map(), field: new Map(), country: new Map() }
     const count = (kind, slug, label, nid) => {
@@ -62,7 +64,7 @@ export function writeJobsFile(file, jobs, { version = '20261230T1709Z', schema =
             const seen = now - 3600
             J.run(n, keyOf(url), url, j.title, j.company, slugify(j.company), location, null, j.city || null, j.country, j.source || 'greenhouse', j.pay ? JSON.stringify(j.pay) : null, null, j.skills || null, j.posted ?? null, j.first_seen ?? seen, now, j.dup ? 1 : 0)
             if (j.dup) db.prepare('INSERT INTO alias VALUES(?,?)').run(keyOf(j.dup), n)
-            F.run(n, c.id, c.region, field, role?.id ?? 0, id(MODE, j.mode), id(TYPE, j.type), id(LEVEL, j.level), j.city ? count('city', slugify(`${j.city} ${j.country}`), j.city) : 0, count('company', slugify(j.company), j.company), j.posted ?? j.first_seen ?? seen, j.pay ? 1 : 0, id(SOURCE, j.source || 'greenhouse'))
+            F.run(n, c.id, c.region, field, role?.id ?? 0, id(MODE, j.mode), id(TYPE, j.type), id(LEVEL, j.level), j.city ? count('city', slugify(`${j.city} ${j.country}`), j.city) : 0, count('company', slugify(j.company), j.company), j.posted ?? j.first_seen ?? seen, j.pay ? 1 : 0, id(SOURCE, j.source || 'greenhouse'), ...(groups ? [id(GROUP, j.group || FIELD_GROUP[FIELD[field - 1]?.slug])] : []))
             if (role) count('role', role.slug, role.label, role.id)
             if (field) count('field', FIELD[field - 1].slug, FIELD[field - 1].label, field)
             count('country', c.slug, c.label, c.id)
@@ -74,7 +76,7 @@ export function writeJobsFile(file, jobs, { version = '20261230T1709Z', schema =
             words.forEach((_, i) => S.run(words.slice(i).join(' '), kind, e.id, i ? 0 : 1, e.label, e.slug, e.n))
         }
         const M = db.prepare('INSERT INTO meta VALUES(?,?)')
-        const enums = { country: COUNTRY, region: list('US', 'IN', 'EU'), mode: MODE, type: TYPE, level: LEVEL, field: FIELD, role: [...roles.values()], source: SOURCE }
+        const enums = { country: COUNTRY, region: list('US', 'IN', 'EU'), mode: MODE, type: TYPE, level: LEVEL, field: FIELD, role: [...roles.values()], source: SOURCE, ...(groups ? { job_group: GROUP } : {}) }
         for (const [k, v] of Object.entries({ schema, version, built_at: builtAt, rows: String(rows ?? jobs.length), enums: JSON.stringify(enums) })) M.run(k, v)
     })()
     db.exec(INDEXES)
@@ -111,7 +113,7 @@ export function manyJobs(n, { seed = 7, end = Date.parse('2026-12-30T17:09:00Z')
             role: known < 0.33 ? r.slug : undefined, field: known < 0.7 ? r.field : undefined,
             mode: some(0.3, ['remote', 'hybrid', 'onsite']), type: some(0.5, ['full_time', 'full_time', 'part_time', 'contract', 'internship']), level: some(0.3, ['entry', 'mid', 'senior', 'lead', 'manager']),
             source: pick(['greenhouse', 'workday', 'linkedin', 'icims']), pay: rnd() < 0.057 ? [low, Math.round(low * 1.3), 'USD'] : null,
-            skills: rnd() < 0.3 ? [...new Set([pick(skills), pick(skills), pick(skills)])].join(', ') : null, posted: end - Math.floor((i * 15 * 86400) / n),
+            skills: rnd() < 0.3 ? [...new Set([pick(skills), pick(skills), pick(skills)])].join(', ') : null, posted: i % 9 === 4 ? null : end - Math.floor((i * 15 * 86400) / n), first_seen: end - Math.floor((i * 15 * 86400) / n),
         }
     })
 }

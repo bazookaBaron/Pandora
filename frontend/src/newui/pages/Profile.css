@@ -1,1 +1,142 @@
-/* Prefix .pf-, root .p-profile */
+/* Profile: separate panels on a sunk ground. Cyan is what you can press or have confirmed, amber is only ever what is missing. Prefix .pf-, root .p-profile */
+.p-profile{background:var(--sunk);line-height:1.45;font-size:14.5px;caret-color:var(--brand);accent-color:var(--brand)}
+.pf-review,.pf-note{caret-color:var(--brand);accent-color:var(--brand)}
+.p-profile button{text-align:left}.p-profile .nui-btn{text-align:center;white-space:nowrap;flex:none}
+.p-profile fieldset{margin:0;padding:0;border:0;min-width:0}
+.p-profile h1{font-size:20px;line-height:1.25;font-weight:700;letter-spacing:-.01em;overflow-wrap:anywhere}
+.p-profile h2{font-size:15px;font-weight:650;line-height:1.35}
+.p-profile :is(h1,h2):focus{outline:0}
+.pf-w{max-width:1272px;margin:0 auto;padding:12px 12px 32px;display:grid;gap:8px}
+.pf-body,.pf-load{display:grid;gap:8px;min-width:0}
+.pf-cols{display:grid;gap:8px;align-items:stretch}
+.pf-col{display:flex;flex-direction:column;gap:8px;min-width:0}
+
+/* the panel */
+.pf-p{background:var(--raise);border:1px solid var(--line);border-radius:8px;min-width:0}
+.pf-p>header{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px;padding:0 14px}
+.pf-p h2 em{font-style:normal;font-size:13px;font-weight:600;color:var(--warn)}
+.pf-p h2 .t{display:flex;align-items:baseline;gap:9px}
+.pf-b{padding:0 14px 12px}
+.pf-p.is-edit{border-color:var(--brand)}
+.pf-p.is-drag{outline:2px dashed var(--brand);outline-offset:-4px}
+.pf-edit,.pf-lk{font-weight:500;font-size:14px;color:var(--brand);text-decoration:underline;text-decoration-color:color-mix(in srgb,currentColor 40%,transparent);text-underline-offset:3px}
+.pf-edit:hover,.pf-lk:hover{text-decoration-color:currentColor}
+.pf-lk:disabled{color:var(--ink2);text-decoration:none}
+.pf-edit{min-height:44px;padding:0 14px;margin-right:-14px}
+
+/* label and value, on one grid in every panel */
+.pf-dl>div{display:grid;grid-template-columns:118px minmax(0,1fr);gap:0 12px;padding:4.5px 0}
+.pf-dl dt{color:var(--ink2);font-size:14px;line-height:1.5}
+.pf-dl dd{overflow-wrap:anywhere;text-wrap:pretty}
+.pf-dl dd a:not(.pf-lk){color:inherit;text-decoration:underline;text-decoration-color:var(--line2);text-underline-offset:3px}
+.pf-none{color:var(--ink2)}
+.pf-dl small{font-size:12.5px;color:var(--ink2)}
+.pf-miss{color:var(--warn);font-weight:600;border-bottom:1px dashed currentColor;line-height:1.35}.pf-miss:hover{border-bottom-style:solid}
+.pf-foot{border-top:1px solid var(--line);margin-top:8px;padding-top:8px}.pf-foot .pf-lk{font-size:13px;color:var(--ink2)}
+.pf-list{border-bottom:1px solid var(--line);padding-bottom:7px;margin-bottom:7px}
+.pf-list li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 12px;padding:5px 0;overflow-wrap:anywhere}
+.pf-list b{font-weight:600}.pf-list .d{color:var(--ink2);font-size:13.5px;line-height:1.55}.pf-list .b{grid-column:1/-1;color:var(--ink2);font-size:14px}
+
+/* top */
+.pf-id{display:flex;align-items:center;gap:12px;padding:12px 14px}
+.pf-id>div{flex:1 1 180px;min-width:0}.pf-id>div p{color:var(--ink2)}
+.pf-av{position:relative;width:44px;height:44px;border-radius:6px;background:var(--brand-soft);color:var(--brand);display:grid;place-items:center;cursor:pointer;overflow:hidden;font-weight:600;font-size:16px;flex:none}
+.pf-av img{width:100%;height:100%;object-fit:cover}.pf-av:hover{box-shadow:0 0 0 1px var(--brand)}.pf-av.is-busy{opacity:.5}
+.pf-av:has(:focus-visible),.pf-pick:has(:focus-visible){outline:2px solid var(--brand);outline-offset:2px}
+.pf-need{display:flex;align-items:center;justify-content:space-between;gap:10px 16px;border-top:1px solid var(--line);padding:9px 14px}
+.pf-need p{display:flex;gap:8px;text-wrap:pretty;min-width:0}.pf-need svg{width:18px;height:21px;flex:none;color:var(--warn)}.pf-need.is-ok svg{color:var(--brand)}.pf-need b{font-weight:600}
+.pf-need p button{display:inline;color:var(--warn);font-weight:500;text-decoration:underline;text-decoration-color:color-mix(in srgb,currentColor 45%,transparent);text-underline-offset:3px}.pf-need p button:hover{text-decoration-color:currentColor}
+
+/* editing, inside the same panel */
+.pf-form{animation:pf-in .16s}
+@keyframes pf-in{from{opacity:0}}
+.pf-grid{display:grid;gap:11px 14px;align-items:start}
+.pf-fl{display:block;font-size:13px;line-height:1.4;color:var(--ink2);font-weight:500;margin-bottom:3px}
+.pf-in{display:flex;flex-wrap:wrap;align-items:center;gap:6px;min-width:0}
+.pf-in>:is(input,select,textarea),.pf-combo>input,.pf-tok{width:100%;min-width:0;border:1px solid var(--line2);border-radius:6px;background:var(--raise);color:inherit;color-scheme:inherit;min-height:42px;padding:0 9px;font:inherit;font-size:16px}
+.pf-in>textarea{padding:7px 9px;resize:vertical;line-height:1.4}.pf-in>select{padding:0 5px;text-overflow:ellipsis}
+.pf-in>:is(input,select,textarea):hover,.pf-combo>input:hover,.pf-tok:hover{border-color:var(--ink2)}
+.pf-in>:is(input,select,textarea):focus,.pf-combo>input:focus,.pf-tok:focus-within{outline:2px solid var(--brand);outline-offset:-1px;border-color:transparent}
+.pf-in [aria-invalid=true],.pf-tok:has([aria-invalid=true]){border-color:var(--bad)}
+.pf-in ::placeholder{color:var(--ink2);opacity:1}
+.pf-in>input.is-num{width:84px;font-variant-numeric:tabular-nums}.pf-in>.is-half{flex:1 1 76px;width:auto}.pf-in>.is-cc{flex:0 0 92px;width:92px}.pf-in>.is-rest{flex:1 1 110px;width:auto}
+.pf-u{color:var(--ink2);font-size:14px}
+.pf-quick{display:flex;flex-wrap:wrap;gap:4px}.pf-quick button{min-width:34px;min-height:36px;padding:0 6px;border:1px solid var(--line);border-radius:6px;text-align:center;font-variant-numeric:tabular-nums;font-size:13.5px;color:var(--ink2)}.pf-quick button:hover{border-color:var(--ink2);color:var(--ink)}.pf-quick [aria-pressed=true]{border-color:var(--brand);color:var(--brand)}
+.pf-radios{display:flex;flex-wrap:wrap;gap:0 16px}.pf-radios label,.pf-chk{display:inline-flex;align-items:center;gap:7px;min-height:42px;cursor:pointer}
+.pf-radios input,.pf-chk input,.pf-ch input{width:16px;height:16px;margin:0;flex:none;accent-color:var(--brand)}
+.pf-chk:has(:disabled){color:var(--ink2);cursor:default}
+/* a panel form keeps the label column, so each value turns into its field where it stands */
+.pf-rows{display:grid;gap:8px}
+.pf-rows>.pf-fd{display:grid;grid-template-columns:106px minmax(0,1fr);gap:0 12px;align-items:start}
+.pf-rows .pf-fl{margin:0;padding-top:10px;font-size:14px;font-weight:400}.pf-rows .pf-h{grid-column:2}.pf-rows .pf-quick{display:none}
+.pf-rows .pf-chk.is-in{margin-left:118px}
+.pf-combo{position:relative;width:100%;min-width:0}
+.pf-sug{position:absolute;z-index:6;top:calc(100% + 4px);left:0;right:0;max-height:264px;overflow-y:auto;background:var(--raise);border:1px solid var(--line2);border-radius:6px;box-shadow:0 8px 20px rgb(0 0 0/.16);padding:4px}
+.pf-sug li{padding:8px 9px;border-radius:4px;cursor:pointer;line-height:1.35;overflow-wrap:anywhere}.pf-sug li:hover,.pf-sug [aria-selected=true]{background:var(--brand-soft)}
+.pf-tok{display:flex;flex-wrap:wrap;gap:4px;padding:4px;align-items:center;cursor:text}.pf-tok>input{flex:1 1 90px;min-width:0;border:0;background:none;color:inherit;min-height:30px;padding:0 5px;outline:0;font:inherit;font-size:16px}
+.pf-tk{display:inline-flex;align-items:center;border-radius:4px;background:var(--brand-soft);padding-left:8px;font-size:14px;min-height:34px;max-width:100%;overflow-wrap:anywhere}.pf-tk button{width:34px;height:34px;display:grid;place-items:center;color:var(--ink2);flex:none}.pf-tk button:hover{color:var(--ink)}.pf-tk svg{width:13px;height:13px}
+.pf-h{font-size:12.5px;line-height:1.4;color:var(--ink2);margin-top:3px}.pf-h.is-bad{color:var(--bad);font-weight:500}.pf-h:empty{display:none}
+.pf-bar{display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px;position:sticky;bottom:var(--bnav-h);background:var(--raise);border-top:1px solid var(--line);margin:14px -14px -12px;padding:9px 14px;border-radius:0 0 8px 8px;z-index:3}
+.pf-bar .pf-h{flex:1 1 140px;margin:0}
+.pf-leg{font-size:13px;font-weight:500;color:var(--ink2);border-top:1px solid var(--line);margin:14px 0 10px;padding-top:10px}
+.pf-items{border-bottom:1px solid var(--line);margin-bottom:8px;padding-bottom:4px}
+.pf-items summary{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:42px;cursor:pointer;list-style:none}.pf-items summary::-webkit-details-marker{display:none}.pf-items summary b{font-weight:600;overflow-wrap:anywhere;min-width:0}.pf-items summary svg{width:16px;height:16px;flex:none;color:var(--ink2);transition:transform .16s}.pf-items [open] summary svg{transform:rotate(180deg)}
+.pf-item.is-line{display:flex;justify-content:space-between;gap:12px;align-items:center;overflow-wrap:anywhere}
+.pf-rm{font-size:13.5px;font-weight:500;color:var(--bad);min-height:44px;text-decoration:underline;text-decoration-color:color-mix(in srgb,currentColor 40%,transparent);text-underline-offset:3px;flex:none}
+.pf-add{display:inline-flex;align-items:center;gap:6px;min-height:44px;font-weight:500;font-size:14px;color:var(--brand)}.pf-add svg{width:15px;height:15px}.pf-add:hover{text-decoration:underline;text-underline-offset:3px}
+.pf-fill{border-top:1px solid var(--line);padding:12px 14px}.pf-fill>.pf-h{margin:2px 0 0;font-size:13.5px}
+.p-profile .pf-fill fieldset{margin-top:14px;border-top:1px solid var(--line);padding-top:10px}.pf-fill legend{float:left;padding:0;width:100%;font-weight:600;margin-bottom:8px}.pf-fill legend+*{clear:both}
+
+/* resume */
+.pf-file{display:flex;gap:8px;align-items:center;font-weight:600;padding:4px 0;overflow-wrap:anywhere}.pf-file svg{width:17px;height:17px;flex:none;color:var(--ink2)}
+.pf-pick{position:relative;cursor:pointer}.pf-pick[aria-disabled]{cursor:default;opacity:.7}
+.pf-drop{display:flex;flex-wrap:wrap;align-items:center;gap:6px 18px;padding:8px 0 2px}
+
+/* account */
+.pf-acc{display:grid}
+.pf-acc .pf-dl>div:not(.is-open){grid-template-columns:118px minmax(0,1fr) auto;align-items:center;min-height:44px;padding:3px 0}
+.pf-acc .a:empty{display:none}.pf-acc small{display:block}.pf-acc .pf-lk{min-height:32px;display:inline-flex;align-items:center}
+.pf-acc .is-open{align-items:start;min-height:44px}.pf-acc .is-open>dt{padding-top:10px}.pf-acc .is-open .pf-chk{margin-right:16px}
+.pf-open{display:grid;gap:4px;padding:2px 0 8px;animation:pf-in .16s}.pf-open .pf-in{flex-wrap:nowrap}.pf-acts{display:flex;gap:14px;align-items:center;margin-top:4px}
+.pf-ico{width:36px;height:36px;display:grid;place-items:center;color:var(--ink2);border-radius:6px;margin-right:-9px}.pf-ico:hover{color:var(--ink);background:var(--brand-soft)}.pf-ico svg{width:17px;height:17px}
+.pf-links{display:flex;flex-wrap:wrap;gap:4px 20px;align-items:center;border-top:1px solid var(--line);margin-top:8px;padding-top:10px}.pf-links .pf-lk{color:var(--ink2);font-weight:400;min-height:44px;display:inline-flex;align-items:center}.pf-links .pf-lk:hover{color:var(--ink)}
+.pf-note .nui-seg{margin-bottom:12px}
+
+/* first visit */
+.pf-start{display:grid;gap:8px}.pf-start>header{padding:6px 2px 2px}.pf-start>header p{color:var(--ink2)}.pf-start .nui-btn{margin:12px 0 4px}
+
+/* what a new resume says */
+.pf-review h3{font-size:14px;font-weight:700;padding:10px 0 6px;border-bottom:1px solid var(--line2)}
+.pf-review li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 14px;padding:8px 0;border-bottom:1px solid var(--line);align-items:center}
+.pf-review li span{display:block;overflow-wrap:anywhere}.pf-review .l,.pf-review .w{font-size:13px;color:var(--ink2)}.pf-review .v{font-weight:500;line-height:1.35}
+.pf-ch{display:grid}.pf-ch label{display:flex;gap:7px;align-items:center;min-height:32px;font-size:14px;cursor:pointer}
+.pf-same{display:flex;gap:6px;font-size:13px;color:var(--ink2);padding:10px 0}.pf-same svg{color:var(--brand);width:16px;height:18px;flex:none}
+
+/* phone: closed panels say what is inside in one line */
+@media(max-width:719px){
+ .pf-p h2:has(button){flex:1;min-width:0}
+ .pf-p h2 button{display:grid;grid-template-columns:minmax(0,1fr) 18px;column-gap:10px;align-items:center;width:100%;min-height:44px;font-weight:inherit;border-radius:8px}
+ .pf-p h2 button svg{width:18px;height:18px;color:var(--ink2);grid-column:2;grid-row:1/span 2;transition:transform .16s}.pf-p h2 button[aria-expanded=true] svg{transform:rotate(180deg)}
+ .pf-p h2 .g{font-size:14px;font-weight:400;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ .pf-p.is-shut h2 button{padding-block:9px}
+ .pf-need{flex-wrap:wrap}.pf-need .nui-btn{width:100%}
+ .pf-need p button{padding:3px 0}.pf-dl>div{padding:6px 0}.pf-miss{padding:3px 0}
+ .p-profile .nui-btn{min-height:44px}.pf-bar .nui-btn:first-child{flex:1}
+ .pf-acc .pf-lk{min-height:44px}.pf-drop .pf-lk{min-height:44px;display:inline-flex;align-items:center}
+ .pf-quick button{min-height:42px;min-width:38px}
+ .pf-acc .pf-dl>div:not(.is-open){grid-template-columns:104px minmax(0,1fr) auto}.pf-acc .pf-dl>.is-open{grid-template-columns:104px minmax(0,1fr)}
+}
+@media(min-width:720px){
+ .pf-w{padding:16px 16px 40px;gap:12px}.pf-body,.pf-load,.pf-cols,.pf-col,.pf-start{gap:12px}.pf-cols{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .pf-cols:not(.has-edit) .pf-col>:last-child{flex:1}
+ .pf-in>:is(input,select,textarea),.pf-combo>input,.pf-tok{font-size:14.5px;min-height:36px}.pf-tok>input{font-size:14.5px;min-height:26px}
+ .pf-rows .pf-fl{padding-top:8px}.pf-radios label,.pf-chk{min-height:36px}.pf-tk{min-height:28px}.pf-tk button{width:28px;height:28px}.pf-rm,.pf-add{min-height:36px}.pf-links .pf-lk{min-height:32px}
+ .pf-fill .pf-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .pf-acc{grid-template-columns:1fr 1fr;gap:0 36px}.pf-acc .pf-dl>div:not(.is-open){min-height:40px}.pf-acc .is-open>dt{padding-top:8px}
+ .pf-start{max-width:920px;grid-template-columns:1fr 1.3fr;align-items:start}.pf-start>header{grid-column:1/-1}.pf-start .pf-grid{grid-template-columns:1fr 1fr}
+}
+@media(min-width:1120px){
+ .pf-cols{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .pf-fill .pf-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .pf-acc{grid-template-columns:repeat(3,minmax(0,1fr))}
+}

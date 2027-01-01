@@ -4,6 +4,10 @@
 -- Lists never return an email address, a LinkedIn link, a full name or a source link: only lead_reveal does, one contact at
 -- a time, inside a daily limit. Phone numbers are never read here.
 --
+-- ORDER: create the view crawler.company_pay_shown first (crawler repo: src/pgpipe/sql/company_pay_shown.sql); without it this
+-- file stops at lead_list. Pay is read only from that view: it holds the display rules (too few people, old figures, estimates)
+-- and the words that say where a figure comes from. Never read crawler.company_pay here.
+--
 -- Held back (not listed, not counted, not revealed), unless p_eu_personal is true (LEADS_EU_PERSONAL=1, off by default):
 --   people (not shared mailboxes) in any country other than US and IN.
 -- Held back always: people with no known country, unless their company clearly hires outside Europe only.
@@ -147,7 +151,7 @@ RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog 
     SELECT t.*, row_number() OVER w AS pos FROM turn t
     WINDOW w AS (ORDER BY shared DESC, region IS NULL, rn, CASE region WHEN 'US' THEN 1 WHEN 'IN' THEN 2 ELSE 3 END, id)
     ORDER BY pos LIMIT greatest(least(p_limit, 50), 1) OFFSET greatest(p_offset, 0)
-  )
+  ), paid AS MATERIALIZED (SELECT v.* FROM crawler.company_pay_shown v WHERE v.company_slug IN (SELECT company_slug FROM page))
   SELECT jsonb_build_object('total', (SELECT count(*) FROM hit), 'rows', coalesce((
     SELECT jsonb_agg(jsonb_build_object(
       'id', p.id, 'type', p.type, 'shared', p.shared,
@@ -167,16 +171,16 @@ RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog 
       LEFT JOIN LATERAL (SELECT split_part(s.v, ' ', 1) AS first, nullif(substring(s.v FROM ' ([^ ]+)$'), '') AS last
                            FROM (SELECT btrim(regexp_replace(p.name, '^([^,]+),\s*([^,]+)$', '\2 \1')) AS v) s) n ON true
       LEFT JOIN LATERAL (
-        SELECT jsonb_build_object('field', c.role_family, 'country', c.country, 'currency', c.currency, 'level', nullif(c.level, 'unknown'),
-                                  'low', c.pay_low, 'median', c.pay_median, 'high', c.pay_high, 'samples', c.samples, 'source', c.source, 'as_of', c.as_of) AS pay
-          FROM crawler.company_pay c
+        SELECT jsonb_build_object('field', c.role_family, 'country', c.country, 'currency', c.currency, 'low', c.pay_low, 'typical', c.pay_typical, 'high', c.pay_high,
+                                  'kind', c.kind, 'is_range', c.is_range, 'samples', c.samples, 'label', c.label, 'as_of', c.as_of) AS pay
+          FROM paid c
          WHERE c.company_slug = p.company_slug AND c.country = p.region
            AND c.role_family = ANY (coalesce(p_families, CASE WHEN NOT p.by_title THEN p_role_families END, p.families))
-         ORDER BY (c.level = 'unknown' AND c.yoe_band = '') DESC, c.samples DESC, c.role_family, c.level, c.yoe_band, c.currency, c.source LIMIT 1) y ON true
+         ORDER BY array_position(ARRAY['advert', 'filing', 'reported'], c.kind) NULLS LAST, c.samples DESC, c.role_family LIMIT 1) y ON true
   ), '[]'::jsonb))
 $$;
 
--- The same contacts as lead_list, one row per company, with its open jobs per field (crawler.company_hiring). No contact details.
+-- The same contacts as lead_list, one row per company, with its open jobs and pay per field. No contact details.
 CREATE OR REPLACE FUNCTION public.lead_companies(p_eu_personal boolean DEFAULT false, p_families text[] DEFAULT NULL, p_role text DEFAULT NULL,
   p_role_families text[] DEFAULT NULL, p_company text DEFAULT NULL, p_country text DEFAULT NULL, p_type text DEFAULT NULL, p_open boolean DEFAULT NULL,
   p_sort text DEFAULT 'jobs', p_limit int DEFAULT 30, p_offset int DEFAULT 0)
@@ -193,13 +197,20 @@ RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog 
     WINDOW w AS (ORDER BY CASE p_sort WHEN 'name' THEN 0 WHEN 'contacts' THEN f.contacts ELSE f.open_jobs END DESC,
                           CASE p_sort WHEN 'name' THEN 0 WHEN 'contacts' THEN f.open_jobs ELSE f.contacts END DESC, lower(coalesce(f.name, f.slug)), f.slug)
     ORDER BY pos LIMIT greatest(least(p_limit, 50), 1) OFFSET greatest(p_offset, 0)
+  ), paid AS MATERIALIZED (
+    SELECT v.company_slug, jsonb_agg(jsonb_build_object('field', v.role_family, 'country', v.country, 'currency', v.currency, 'low', v.pay_low, 'typical', v.pay_typical, 'high', v.pay_high,
+             'kind', v.kind, 'is_range', v.is_range, 'samples', v.samples, 'label', v.label, 'as_of', v.as_of) ORDER BY v.role_family, v.country) AS pay
+      FROM crawler.company_pay_shown v
+     WHERE v.company_slug IN (SELECT slug FROM page) AND (p_families IS NULL OR v.role_family = ANY (p_families)) AND (p_country IS NULL OR v.country = p_country)
+     GROUP BY 1
   )
   SELECT jsonb_build_object('total', (SELECT count(*) FROM firm), 'contacts', (SELECT count(*) FROM hit), 'rows', coalesce((
     SELECT jsonb_agg(jsonb_build_object('slug', p.slug, 'name', p.name, 'logo', p.logo, 'contacts', p.contacts, 'shared', p.shared, 'open_jobs', p.open_jobs,
       'hiring', (SELECT coalesce(jsonb_agg(jsonb_build_object('k', j.k, 'n', j.n) ORDER BY j.n DESC, j.k), '[]') FROM (
          SELECT h.role_family AS k, sum(h.open_jobs) AS n FROM crawler.company_hiring h
           WHERE h.company_slug = p.slug AND h.open_jobs > 0 AND (p_families IS NULL OR h.role_family = ANY (p_families)) AND (p_country IS NULL OR h.country = p_country)
-          GROUP BY 1) j)) ORDER BY p.pos)
+          GROUP BY 1) j),
+      'pay', coalesce((SELECT y.pay FROM paid y WHERE y.company_slug = p.slug), '[]'::jsonb)) ORDER BY p.pos)
       FROM page p), '[]'::jsonb))
 $$;
 

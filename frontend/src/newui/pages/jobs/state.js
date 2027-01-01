@@ -1,13 +1,10 @@
 // What the Jobs page is showing, kept in the address. Pure; tested in test/newui-jobs.test.mjs.
-import { OFFICE_FIELDS } from '../../nav.js'
-import catalog from '../../../../config/roleCatalog.json' with { type: 'json' }
 
 export const REGIONS = [['IN', 'India'], ['US', 'US'], ['EU', 'Europe']]
-/** Everything else, and jobs whose profession is not known. */
-export const OTHER_FIELDS = [...catalog.fields.map((f) => f.id).filter((id) => !OFFICE_FIELDS.includes(id)), 'none']
 
 /** bar: has its own button in the desktop bar; the others are in "All filters". find: the API can search inside it. */
 export const FILTERS = [
+    { id: 'group', name: 'Kind of work', multi: true, bar: true },
     { id: 'field', name: 'Profession', multi: true, find: 'Find a profession', bar: true },
     { id: 'city', name: 'Place', multi: true, find: 'Find a city', bar: true },
     { id: 'level', name: 'Experience', multi: true, bar: true },
@@ -20,7 +17,7 @@ export const FILTERS = [
 ]
 const MULTI = FILTERS.filter((f) => f.multi).map((f) => f.id)
 export const filterOf = (id) => FILTERS.find((f) => f.id === id)
-const SORTS = { office: 'Tech and office jobs first', newest: 'Newest first', best: 'Best match first' }
+const SORTS = { office: 'Tech and office jobs first', mine: 'Your profession first', newest: 'Newest first', best: 'Best match first' }
 const VALUE = /^[a-z0-9][a-z0-9_-]{0,99}$/i
 
 /** Where the visitor probably looks for work, before they chose. */
@@ -60,25 +57,15 @@ export const toggleValue = (s, id, value) => (Array.isArray(s[id])
     ? { ...s, [id]: s[id].includes(value) ? s[id].filter((v) => v !== value) : [...s[id], value].slice(-20) }
     : { ...s, [id]: id === 'pay' ? value === '1' : value })
 
-/** The sorts the API can do here, the default first. [[value, label]] */
+/** The sorts that make sense here, the default first. [[value, label]]. s.mine: the profession from the first questions, if known. */
 export function sortsFor(s) {
-    const ids = s.q.trim() ? ['best', 'newest'] : s.field.length || s.role.length || s.company.length ? ['newest'] : ['office', 'newest']
-    return ids.map((v) => [v, SORTS[v]])
+    const ids = s.q.trim() ? ['best', 'newest'] : s.field.length || s.group.length || s.role.length || s.company.length ? ['newest'] : ['office', 'newest']
+    return ids.map((v) => [v, SORTS[v === 'office' && s.mine ? 'mine' : v]])
 }
 export const sortOf = (s) => { const list = sortsFor(s).map(([v]) => v); return list.includes(s.sort) ? s.sort : list[0] }
 
 /** What the API is asked. */
 export function apiFilters(s) {
-    const { country, q, field, city, level, mode, type, role, company, posted, pay, auto_apply } = s
-    return { country, q: q.trim(), field, city, level, mode, type, role, company, posted, pay, auto_apply }
-}
-
-/**
- * The lists to read one after the other. The API sorts by date or match only, so "tech and office jobs first" is two lists.
- * When it can put a group of professions first by itself, make this one list again.
- */
-export function listsFor(s) {
-    const f = apiFilters(s)
-    const sort = sortOf(s)
-    return sort === 'office' ? [[{ ...f, field: OFFICE_FIELDS }, 'newest'], [{ ...f, field: OTHER_FIELDS }, 'newest']] : [[f, sort]]
+    const { country, q, group, field, city, level, mode, type, role, company, posted, pay, auto_apply } = s
+    return { country, q: q.trim(), group, field, city, level, mode, type, role, company, posted, pay, auto_apply }
 }

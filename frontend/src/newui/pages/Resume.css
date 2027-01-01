@@ -64,7 +64,7 @@
 .p-resume .rs-score { display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 0 12px; padding: 12px 0; }
 .p-resume .rs-score p { white-space: nowrap; }
 .p-resume .rs-score b { font-size: 20px; font-weight: 600; }
-.p-resume .rs-score small { font-size: 14px; color: var(--ink2); }
+.p-resume .rs-score small { margin-right: 10px; font-size: 14px; color: var(--ink2); text-decoration: line-through; text-decoration-thickness: 1px; }
 .p-resume .rs-track { position: relative; grid-column: 1 / -1; height: 8px; margin-top: 6px; border-radius: 2px; background: var(--line); }
 .p-resume .rs-track i { display: block; height: 100%; border-radius: 2px; background: var(--icon); }
 .p-resume .rs-track em { position: absolute; top: -3px; width: 2px; height: 14px; margin-left: -1px; background: var(--ink); }
@@ -87,7 +87,7 @@
     .p-resume .is-in ul { display: grid; grid-template-columns: 1fr 1fr; column-gap: 20px; }
 }
 @media (min-width: 860px) {
-    .p-resume .rs { padding: 0 24px 24px; }
+    .p-resume .rs { padding-inline: 24px; }
     .p-resume .rs-two { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 0 56px; }
     .p-resume textarea { min-height: 260px; }
     .p-resume .rs-act { position: static; grid-column: 1 / -1; margin-top: 20px; padding-top: 16px; }

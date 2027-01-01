@@ -163,12 +163,12 @@ function Result({ out, onBack }) {
         <div className="rs rs-res">
             <header className="rs-head"><h1 ref={head} tabIndex={-1}>{out.company ? `Your resume for ${out.company}` : 'Your new resume'}</h1><p className="rs-q">Made from {out.from}. <button type="button" className="rs-tx" onClick={onBack}>Check another job</button></p></header>
             <section className="rs-mid" aria-label="Result">
-                <div className="rs-get"><Icon name="file" /><p><b>{out.filename}</b><small>Downloaded</small></p><button type="button" className="nui-btn" onClick={() => { download(out.pdfBase64, out.filename); toast('Downloaded') }}>Download again</button></div>
+                <div className="rs-get"><Icon name="file" /><p><b>{out.filename}</b><small>Downloaded</small></p><button type="button" className="nui-btn" onClick={() => { download(out.pdfBase64, out.filename); toast('Your new resume is downloaded') }}>Download again</button></div>
                 <div className="rs-scores">
                     {rows.map((r) => (
                         <div key={r.label} className="rs-score">
                             <span>{r.label}</span>
-                            <p className="num">{r.was !== null && <small><span className="vh">before </span>{r.was}%<span aria-hidden="true"> → </span></small>}<b><span className="vh">now </span>{r.now}%</b></p>
+                            <p className="num">{r.was !== null && <small><span className="vh">before </span>{r.was}%</small>}<b><span className="vh">now </span>{r.now}%</b></p>
                             <div className="rs-track" aria-hidden="true"><i style={{ width: `${r.now}%` }} />{r.was !== null && <em style={{ left: `${r.was}%` }} />}</div>
                         </div>
                     ))}
@@ -180,8 +180,8 @@ function Result({ out, onBack }) {
                 {all > 0 && <p className="rs-sum"><b className="num">{w.have.length} of {all}</b> <span>things this job asks for are in your new resume.</span></p>}
                 <Words title="Needed, and you may not have it" icon="alert" cls="is-gap" items={w.gaps} />
                 <Words title="Not in your resume" icon="x" cls="is-no" items={w.miss} />
-                <Words title="In your resume" icon="check" cls="is-in" items={w.have} />
                 {w.miss.length > 0 && <p className="rs-est">If you have one of these, add it to your resume and check again.</p>}
+                <Words title="In your resume" icon="check" cls="is-in" items={w.have} />
             </section>
         </div>
     )

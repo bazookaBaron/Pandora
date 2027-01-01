@@ -1,7 +1,7 @@
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { apiFetch } from './apiClient'
 
-// Jobs search (routes/jobs.js). filters: { q, field, role, company, country, city, mode, level, type: a value or a list; posted: '24h' | '3d' | '7d'; pay, auto_apply: true }.
+// Jobs search (routes/jobs.js). filters: { q, group, field, role, company, country, city, mode, level, type: a value or a list; posted: '24h' | '3d' | '7d'; pay, auto_apply: true }.
 // 404 `not_enabled` = the feature is off; 503 `loading` = the first file is not ready yet.
 export function jobsParams(filters = {}, extra = {}) {
     const p = new URLSearchParams()
@@ -15,8 +15,8 @@ const opts = { staleTime: 60_000, retry: (n, e) => n < 1 && !(e?.status >= 400 &
 const get = (path) => ({ signal }) => apiFetch(path, { signal })
 
 /** data.pages[].jobs; pages[0].total; the last page says why there is no more: more_needs 'sign_in' | 'filters' | null. */
-export function useJobSearch(filters, sort, { enabled = true } = {}) {
-    const p = jobsParams(filters, { sort })
+export function useJobSearch(filters, sort, { enabled = true, first } = {}) { // first: the field that sort 'office' starts with
+    const p = jobsParams(filters, { sort, first: sort === 'office' ? first : undefined })
     return useInfiniteQuery({
         ...opts, enabled, queryKey: ['jobs', 'search', p], initialPageParam: '', placeholderData: keepPreviousData,
         queryFn: ({ pageParam, signal }) => apiFetch(`/api/jobs/search?${p}${pageParam ? `&cursor=${encodeURIComponent(pageParam)}` : ''}`, { signal }),

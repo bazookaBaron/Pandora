@@ -2,12 +2,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { useJobFacetFind, useJobFacets } from '../../../lib/useJobs'
 import { Icon, Layer, Popover, Sk } from '../../kit'
-import { count, fromSlug, LEVEL, MODE } from './format'
+import { count, fromSlug, GROUP, LEVEL, MODE } from './format'
 import { Sign } from './Sign'
 import { apiFilters, clearOne, FILTERS, filterOf, isOn, sortOf, sortsFor, toggleValue } from './state'
 
 const names = new Map() // 'city:pune-in' -> 'Pune', from every answer that named it
-const nice = (id, v, label) => (v === 'none' ? 'Not stated' : id === 'mode' ? MODE[v] || label : id === 'level' ? LEVEL[v] || label : label)
+const nice = (id, v, label) => (v === 'none' ? 'Not stated' : id === 'mode' ? MODE[v] || label : id === 'level' ? LEVEL[v] || label : id === 'group' ? GROUP[v] || label : label)
 export const learn = (id, v, label) => { if (v && label) names.set(`${id}:${v}`, label) }
 export function learnFacets(facets) { for (const [id, list] of Object.entries(facets || {})) for (const o of list) learn(id, o.value, nice(id, o.value, o.label)) }
 /** "Pune", "Pune +2", "Last 3 days" */

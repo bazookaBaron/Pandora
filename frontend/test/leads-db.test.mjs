@@ -37,12 +37,18 @@ describe('contacts in Postgres', { skip: DIR ? false : 'LEADS_PGTEST_DIR is not 
           CREATE TABLE crawler.company (slug text PRIMARY KEY, name text NOT NULL, website text, logo_url text, icon_url text, domain text);
           CREATE TABLE crawler.company_hiring (company_slug text, role_family text, country text, open_jobs int, PRIMARY KEY (company_slug, role_family, country));
           CREATE TABLE crawler.company_pay (company_slug text, role_family text, country text, yoe_band text, level text, currency text, pay_low int, pay_median int, pay_high int, samples int, source text, as_of date);
+          ${process.env.PAY_VIEW_SQL ? readFileSync(process.env.PAY_VIEW_SQL, 'utf8') : `CREATE VIEW crawler.company_pay_shown AS SELECT * FROM (VALUES
+            ('ind', 'data_ai', 'IN', 'INR', 1000000::bigint, 2000000::bigint, 3000000::bigint, 'reported', true, 12::bigint, 'Average reported by 12 people', date '2026-12-01'),
+            ('ind', 'hr', 'IN', 'INR', 500000, 600000, 700000, 'estimate', true, 8, 'Estimate from 8 similar companies', date '2026-12-01'),
+            ('acme', 'sales', 'US', 'USD', 90000, 95000, 99000, 'filing', true, 4, 'From 4 US visa filings', date '2026-12-01'))
+            v(company_slug, role_family, country, currency, pay_low, pay_typical, pay_high, kind, is_range, samples, label, as_of);`}
           CREATE TABLE crawler.company_contact (id bigint PRIMARY KEY, company_slug text, email text, name text, title text, phone text, linkedin_url text, contact_kind text, hr_role text, country text,
             source text DEFAULT 'website', source_url text, confidence smallint DEFAULT 80, seen_at date DEFAULT '2026-12-20', outreach_status text DEFAULT 'new', hires_for text[], company_hires_for text[]);
           INSERT INTO auth.users SELECT ('00000000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid FROM generate_series(1, 9) n;
           INSERT INTO crawler.company (slug, name, domain) VALUES ('acme', 'Acme Works', 'acme.example'), ('beta', 'beta', NULL), ('euro', 'Euro Co', NULL), ('mixed', 'Mixed', NULL), ('brit', 'Brit', 'brit.co.uk'), ('quiet', 'Quiet', NULL), ('ind', 'Ind Labs', NULL);
           INSERT INTO crawler.company_hiring VALUES ('acme', 'sales', 'US', 5), ('acme', 'hr', 'US', 2), ('beta', 'software', 'US', 1), ('euro', 'sales', 'EU', 9), ('mixed', 'sales', 'US', 3), ('mixed', 'sales', 'EU', 3), ('brit', 'sales', 'US', 1), ('ind', 'data_ai', 'IN', 4);
-          INSERT INTO crawler.company_pay VALUES ('ind', 'data_ai', 'IN', '', 'unknown', 'INR', 1000000, 2000000, 3000000, 12, '6figr', '2026-12-01'), ('ind', 'data_ai', 'IN', '', 'senior', 'INR', 1, 2, 3, 99, 'advert', '2026-12-01')`)
+          INSERT INTO crawler.company_pay VALUES ('ind', 'data_ai', 'IN', '', 'unknown', 'INR', 1000000, 2000000, 3000000, 12, '6figr', '2026-12-01'), ('ind', 'data_ai', 'IN', '', 'senior', 'INR', 1, 2, 3, 2, 'geeksforgeeks', '2026-12-01')${process.env.PAY_VIEW_SQL ? `, ('acme', 'sales', 'US', '', 'unknown', 'USD', 90000, 95000, 99000, 4, 'lca', '2026-12-01'), ('acme', 'hr', 'US', '', 'unknown', 'USD', 1, 2, 3, 2, 'lca', '2026-12-01');
+            INSERT INTO crawler.company_pay_estimate VALUES ('ind', 'hr', 'IN', 'INR', 500000, 600000, 700000, 8, 'role', '2026-12-01')` : ''}`)
         const c = (id, slug, kind, country, x = {}) => q(`INSERT INTO crawler.company_contact (id, company_slug, contact_kind, country, email, name, title, phone, linkedin_url, source_url, hr_role, hires_for, company_hires_for)
           VALUES ($1, $2, $3, $4, $5, $6, $7, '+1 555 010 9999', $8, 'https://source.example/secret', $9, $10, $11)`,
         [id, slug, kind, country, 'email' in x ? x.email : `person${id}@${slug}.example`, x.name ?? (kind === 'personal' ? 'Jane Q Doeson' : null), x.title ?? null, x.li ?? null, x.role ?? null, x.for ?? null, x.cfor ?? null])
@@ -75,7 +81,7 @@ describe('contacts in Postgres', { skip: DIR ? false : 'LEADS_PGTEST_DIR is not 
         assert.deepEqual([by[10].name, by[10].email_hint, by[10].has_email, by[10].type], ['Jane D.', 'p•••@a•••.example', true, 'recruiter'])
         assert.deepEqual([by[30].name, by[30].title, by[30].country, by[30].country_basis], ['Mary R.', null, 'US', 'company'])
         assert.deepEqual([by[11].has_email, by[11].email_hint, by[11].has_linkedin], [false, null, true])
-        assert.deepEqual([by[4].pay.source, by[4].pay.median, by[4].pay.level], ['6figr', 2000000, null])
+        assert.deepEqual([by[4].pay.kind, by[4].pay.is_range, by[1].pay.label], ['reported', true, 'From 4 US visa filings'])
     })
 
     test('order: shared first, countries take turns, unknown country last', async () => {
@@ -108,10 +114,14 @@ describe('contacts in Postgres', { skip: DIR ? false : 'LEADS_PGTEST_DIR is not 
         assert.deepEqual(all.rows[1].hiring, [{ k: 'sales', n: 5 }, { k: 'hr', n: 2 }])
         assert.doesNotMatch(JSON.stringify(all), /@|person|Doeson|acme\.example/)
         const sales = await firms({ p_families: ['sales'], p_country: 'US' })
-        assert.deepEqual(sales.rows, [{ slug: 'acme', name: 'Acme Works', logo: null, contacts: 1, shared: 1, open_jobs: 5, hiring: [{ k: 'sales', n: 5 }] }])
+        assert.deepEqual(sales.rows.map(({ pay, ...r }) => r), [{ slug: 'acme', name: 'Acme Works', logo: null, contacts: 1, shared: 1, open_jobs: 5, hiring: [{ k: 'sales', n: 5 }] }])
         assert.deepEqual((await firms({ p_sort: 'name' })).rows.map((r) => r.slug), ['acme', 'beta', 'euro', 'ind', 'quiet'])
         assert.deepEqual((await firms({ p_sort: 'contacts', p_limit: 1, p_offset: 1 })).rows.map((r) => r.slug), ['ind'])
         assert.deepEqual([await ids({ p_company: '=ind' }), await ids({ p_company: '=in' }), await ids({ p_company: 'in' })], [[4, 11], [], [4, 11]])
+        const pay = (r) => r.pay.map((x) => [x.field, x.low, x.typical, x.high, x.kind, x.label])
+        assert.deepEqual(pay(sales.rows[0]), [['sales', 90000, 95000, 99000, 'filing', 'From 4 US visa filings']])
+        assert.deepEqual(pay(all.rows[2]).at(-1), ['hr', 500000, 600000, 700000, 'estimate', 'Estimate from 8 similar companies'])
+        assert.deepEqual([all.rows[3].pay, (await firms({ p_country: 'US' })).rows.find((r) => r.slug === 'ind')], [[], undefined])
         const basis = Object.fromEntries((await list({ p_limit: 50 })).rows.map((r) => [r.id, r.fields_basis]))
         assert.deepEqual([basis[1], basis[2], basis[3]], ['contact', null, 'company'])
     })

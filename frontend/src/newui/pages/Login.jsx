@@ -213,7 +213,7 @@ function Sent({ email, href, why, failed, onBack }) {
             <Oops>{oops}</Oops>
             {box && <div className="lg-go"><a className="nui-btn lg-pri" href={box[1]} target="_blank" rel="noopener noreferrer">Open {box[0]}</a></div>}
             <dl className="lg-help">
-                <div><dt>Nothing there?</dt><dd>{ok && 'Look in spam, or '}<button type="button" className="num" disabled={left > 0 || busy} onClick={again}>{busy ? 'sending' : left > 0 ? `send again in ${left}s` : 'send it again'}</button></dd></div>
+                <div><dt>Nothing there?</dt><dd>{ok && 'Look in spam, or '}<button type="button" className="num" disabled={left > 0 || busy} onClick={again}>{busy ? 'Sending' : left > 0 ? `${ok ? 's' : 'S'}end again in ${left}s` : `${ok ? 's' : 'S'}end it again`}</button></dd></div>
                 <div><dt>Wrong address?</dt><dd><button type="button" onClick={onBack}>Change it</button></dd></div>
                 <div><dt>{why === 'reset' ? 'Remember it?' : 'Confirmed?'}</dt><dd><Link to={href()} onClick={onBack}>Sign in</Link></dd></div>
             </dl>
