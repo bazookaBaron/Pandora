@@ -1,15 +1,16 @@
 // What a person answered, and which jobs that means. Pure; tested in test/newui-onboarding.test.mjs.
 import catalog from '../../../../config/roleCatalog.json' with { type: 'json' }
-import { OFFICE_FIELDS } from '../../nav.js'
+import { groupOf, OFFICE_FIELDS } from '../../nav.js'
 import { readState, writeState } from '../jobs/state.js'
 
 export const MAX_ROLES = catalog.max_picks || 5
 export const MAX_CITIES = 9
 const byId = new Map(catalog.fields.map((f) => [f.id, f]))
 export const fieldLabel = (id) => byId.get(id)?.label || ''
-/** Tech, product and office work first, then everything else in catalogue order. */
+const TECH = (id) => groupOf(id) === 'tech'
+/** Office, product and tech work first, then everything else in catalogue order. */
 export const FIELD_GROUPS = [
-    ['Office, product and tech', OFFICE_FIELDS.map((id) => byId.get(id)).filter(Boolean)],
+    ['Office, product and tech', [...OFFICE_FIELDS.filter((id) => groupOf(id) === 'biz'), ...OFFICE_FIELDS.filter(TECH), ...OFFICE_FIELDS.filter((id) => !TECH(id) && groupOf(id) !== 'biz')].map((id) => byId.get(id)).filter(Boolean)],
     ['Other professions', catalog.fields.filter((f) => !OFFICE_FIELDS.includes(f.id))],
 ]
 

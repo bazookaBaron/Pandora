@@ -28,10 +28,15 @@ const shortOf = { work: (a) => (a.roles.length > 1 ? `${a.roles[0]} +${a.roles.l
 
 const Head = ({ children }) => <header className="ob-head"><span className="ob-logo"><Mark size={24} />Vloombox</span>{children}</header>
 
+// The site puts up a new page for every address, so what one visit knows beyond the saved answers is kept here between the steps.
+let visit = null
+const visitOf = (uid, hadFile) => (visit?.uid === uid ? visit : (visit = { uid, hadFile, read: null, step: null }))
+
 export default function Onboarding() {
     const w = useWelcome()
     const { user } = useAuth()
     const me = useAutoApplyMe()
+    if (w.error?.code === 'not_enabled' && !w.state) return <Navigate to="/jobs" replace />
     if (w.error && !w.state) return <Page name="onboarding" title="Your job search" foot={false}><Head><button type="button" className="nui-btn is-text" onClick={w.leave}>Skip</button></Head><State title="This did not load" error={w.error} onRetry={w.retry} /></Page>
     if (!w.state || (AUTOAPPLY_ENABLED && me.isPending && me.fetchStatus !== 'paused')) return <Page name="onboarding" title="Your job search" foot={false}><Head /><div className="ob-load" role="status" aria-label="Loading"><Sk w="62%" h={22} /><Sk h={42} />{[0, 1, 2, 3, 4, 5].map((i) => <Sk key={i} h={28} />)}</div></Page>
     return <Steps key={user.id} w={w} uid={user.id} canUpload={AUTOAPPLY_ENABLED && !me.isError} onFile={!!me.data?.resume_path} />
@@ -49,8 +54,9 @@ function Steps({ w, uid, canUpload, onFile }) {
     const save = useSaveStep()
     const complete = useCompleteOnboarding()
     const resume = useResume()
-    const [read, setRead] = useState(null) // what the file sent on this visit says
-    const [hadFile] = useState(onFile)
+    const [now] = useState(() => visitOf(uid, onFile))
+    const { hadFile } = now
+    const [read, setRead] = useState(now.read) // what the file sent on this visit says
     const [wrong, setWrong] = useState(null)
     const [busy, setBusy] = useState(false)
     const match = useMatch(a)
@@ -65,15 +71,16 @@ function Steps({ w, uid, canUpload, onFile }) {
     const step = at >= 0 && (edit || at <= reach) ? asked : null
     const last = at === steps.length - 1
 
-    const first = useRef(true)
     useEffect(() => {
         if (!step) return
         setWrong(null)
         track(EVENTS.ONBOARDING_STEP_VIEWED, { step: NUMBER[step] })
-        if (first.current) { first.current = false; return }
+        const before = visitOf(uid, false).step
+        visit.step = step
+        if (!before || before === step) return
         window.scrollTo(0, 0)
         title.current?.focus({ preventScroll: true })
-    }, [step])
+    }, [step, uid])
 
     // a finished account that opens /welcome looks through its answers from the start
     if (!step) return <Navigate to={`/welcome/${w.state.finished && !asked ? 'work' : open}${edit ? '?edit=1' : ''}`} replace />
@@ -93,6 +100,8 @@ function Steps({ w, uid, canUpload, onFile }) {
         if (busy || resume.busy) return
         const missing = step === 'work' ? (!a.roles.length ? 'Choose at least one job title.' : !a.field ? 'Choose the profession this title belongs to.' : '') : step === 'experience' && !a.years ? 'Choose your experience.' : ''
         if (missing) { setWrong(missing); document.querySelector('.p-onboarding [data-first]')?.focus(); return }
+        // a save waits for the connection without a word, so say it here; the answers are kept in this browser
+        if (!navigator.onLine) { setWrong('You are offline. Your answers are kept, go on when you are back online.'); return }
         setBusy(true); setWrong(null)
         try {
             await put(step)
@@ -104,6 +113,7 @@ function Steps({ w, uid, canUpload, onFile }) {
                 if (!edit) track(EVENTS.ONBOARDING_COMPLETED, { experience: d?.experience || null, goal: 'apply', field: a.field, roles: a.roles.length, has_cv: hadFile || !!read })
             }
             setStored('jobs.region', a.country)
+            visit = null
             if (edit) { toast.success('Saved'); back(); setDraft(undefined); return }
             const wanted = peekReturnTo()
             forgetReturnTo()
@@ -115,11 +125,12 @@ function Steps({ w, uid, canUpload, onFile }) {
         const parsed = await resume.send(file)
         if (!parsed) return
         const r = { ...fromResume(parsed), file: file.name }
+        visitOf(uid, false).read = r
         setRead(r)
         // read again: answers may have changed while the file was on its way
         set(fillFrom(getStored(`welcome.draft.${uid}`) || a, r))
     }
-    const cancel = () => { setDraft(undefined); back() }
+    const cancel = () => { visit = null; setDraft(undefined); back() }
 
     const total = match.data?.total
     const main = edit ? 'Save' : !last ? 'Continue' : total ? `See ${count(total)}` : 'See jobs'
