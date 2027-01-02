@@ -17,6 +17,7 @@ import { warmMarket } from './lib/useMarket'
 import { recovery } from './lib/recovery'
 import { forgetReturnTo, peekReturnTo } from './lib/returnTo'
 import { retiredTo } from './lib/retired'
+import { useNewDeploy } from './lib/newDeploy'
 import { isBare } from './newui/nav'
 import { marketPage, newRoutes } from './newui/routes'
 import { firstPage, needsOnboarding } from './newui/welcome'
@@ -152,6 +153,12 @@ function OldPageFooter() {
     return isBare(pathname) ? null : <div className="nui sys-footer-slot"><Foot /></div>
 }
 
+// A tab left open loads the new version of the site on a page change (lib/newDeploy.js).
+function NewDeploy() {
+    useNewDeploy(queryClient)
+    return null
+}
+
 export default function App() {
     return (
         <QueryClientProvider client={queryClient}>
@@ -161,6 +168,7 @@ export default function App() {
                     <PageviewTracker />
                     <PlanChangeRefetch />
                     <RecoveryRedirect />
+                    <NewDeploy />
                     <SessionExpiredBanner />
                     <Suspense fallback={null}><Shell /></Suspense>
                     <RouteErrorBoundary>

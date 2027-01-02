@@ -47,6 +47,10 @@ This is the only look; there is no switch.
 
 Addresses that are not in `routes.jsx` (`/autoapply/batches/:id`, `/autoapply/inbox`, ...) are older pages from `src/pages` under the same bars; take one over by adding a line there.
 
+## After a deploy
+
+A tab left open asks `/api/version` at most every ten minutes and loads the new build on the next page change (`lib/newDeploy.js`). Not in a form, a payment, an open pop-up or after typing. A new page with a form: add its address to `FORMS` in `lib/newDeployRules.js`.
+
 ## Writing a page
 
 ```jsx

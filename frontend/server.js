@@ -89,6 +89,7 @@ import { marketHead } from "./lib/marketSeo.js";
 import { rolePath } from "./lib/marketMath.js";
 import { makeLimiter, ipKey } from "./lib/rateKeys.js";
 import { isRetiredApi, retiredTo } from "./src/lib/retired.js";
+import { entryOf } from "./src/lib/newDeployRules.js";
 import { createWorkerBroker } from "./routes/workerBroker.js";
 import { createAuthEmailRouter } from "./routes/authEmail.js";
 import { cleanupOldProofs } from "./lib/autoapply/proofRetention.js";
@@ -1702,6 +1703,12 @@ const INDEX_HTML = path.join(__dirname, "dist", "index.html");
 const INDEX_TEMPLATE = existsSync(INDEX_HTML)
   ? readFileSync(INDEX_HTML, "utf8")
   : null;
+// Which build this is: the name of the main script. An open tab compares it with its own (src/lib/newDeploy.js).
+const BUILD_ID = entryOf(INDEX_TEMPLATE);
+app.get("/api/version", (_req, res) => {
+  res.set("Cache-Control", "no-store");
+  res.json({ version: BUILD_ID });
+});
 
 // ── robots.txt (dynamic so the Sitemap: line uses the real origin) ──────────
 // Allow public/indexable routes; disallow the API and every authenticated app
