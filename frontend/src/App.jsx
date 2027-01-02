@@ -3,7 +3,7 @@ import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate } from
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { AuthProvider } from './contexts/AuthContext'
 import ProtectedRoute from './components/ProtectedRoute'
-import Footer from './components/Footer'
+import Foot from './newui/Foot'
 import { RouteErrorBoundary } from './components/shared/ErrorBoundary'
 import SessionExpiredBanner from './components/shared/SessionExpiredBanner'
 import FirstRunHost from './components/onboarding/FirstRunHost'
@@ -34,10 +34,9 @@ const NewShell = NEW_UI ? lazy(() => import('./newui/Shell')) : null
 // production entry chunk does not ship jszip / react-markdown to routes that
 // don't use them.
 const AuthPage = lazy(() => import('./pages/AuthPage'))
-const LandingPage = lazy(() => import('./pages/LandingPage'))
+const LandingPage = lazy(() => import('./newui/pages/Landing'))
 const HomePage = lazy(() => import('./pages/HomePage'))
 const ProfilePage = lazy(() => import('./pages/ProfilePage'))
-const PricingPage = lazy(() => import('./pages/PricingPage'))
 const AutoApplyLanding = lazy(() => import('./pages/autoapply/AutoApplyLanding'))
 const AutoApplyAccount = lazy(() => import('./pages/autoapply/AccountPage'))
 const AutoApplyBuy = lazy(() => import('./pages/apply/BuyRoute'))
@@ -52,19 +51,6 @@ const WelcomePage = lazy(() => import('./pages/welcome/WelcomePage'))
 const ApplyApp = lazy(() => import('./pages/apply/ApplyApp'))
 // public market pages (VITE_MARKET=1); without the flag /market goes to "/" like any unknown address
 const PublicMarket = lazy(marketPages.site)
-
-const TermsPage = lazy(() => import('./pages/LegalPages').then(m => ({ default: m.TermsPage })))
-const PrivacyPage = lazy(() => import('./pages/LegalPages').then(m => ({ default: m.PrivacyPage })))
-const RefundPage = lazy(() => import('./pages/LegalPages').then(m => ({ default: m.RefundPage })))
-const ContactPage = lazy(() => import('./pages/LegalPages').then(m => ({ default: m.ContactPage })))
-
-const AboutPage = lazy(() => import('./pages/StaticPages').then(m => ({ default: m.AboutPage })))
-const BlogPage = lazy(() => import('./pages/StaticPages').then(m => ({ default: m.BlogPage })))
-const BlogPostPage = lazy(() => import('./pages/StaticPages').then(m => ({ default: m.BlogPostPage })))
-const LegalPrivacyScaffold = lazy(() => import('./pages/StaticPages').then(m => ({ default: m.LegalPrivacyScaffold })))
-const LegalTermsScaffold = lazy(() => import('./pages/StaticPages').then(m => ({ default: m.LegalTermsScaffold })))
-const FAQPage = lazy(() => import('./pages/StaticPages').then(m => ({ default: m.FaqPage })))
-const SubscriptionSuccessPage = lazy(() => import('./pages/StaticPages').then(m => ({ default: m.SubscriptionSuccessPage })))
 
 const queryClient = new QueryClient({
     mutationCache: createMutationCache(),
@@ -222,18 +208,6 @@ export default function App() {
                         <Route path="/" element={<StartPage><LandingPage /></StartPage>} />
                         <Route path="/optimizer" element={<HomePage />} />
                         <Route path="/profile" element={<ProtectedRoute><ProfilePage /></ProtectedRoute>} />
-                        <Route path="/pricing" element={<PricingPage />} />
-                        <Route path="/terms" element={<TermsPage />} />
-                        <Route path="/privacy" element={<PrivacyPage />} />
-                        <Route path="/refunds" element={<RefundPage />} />
-                        <Route path="/contact" element={<ContactPage />} />
-                        <Route path="/about" element={<AboutPage />} />
-                        <Route path="/blog" element={<BlogPage />} />
-                        <Route path="/blog/:slug" element={<BlogPostPage />} />
-                        <Route path="/faq" element={<FAQPage />} />
-                        <Route path="/legal/privacy" element={<LegalPrivacyScaffold />} />
-                        <Route path="/legal/terms" element={<LegalTermsScaffold />} />
-                        <Route path="/subscription/success" element={<ProtectedRoute><SubscriptionSuccessPage /></ProtectedRoute>} />
                         <Route path="/dashboard" element={<Navigate to="/profile" replace />} />
                         {RETIRED_PATHS.map((path) => <Route key={path} path={path} element={<Retired />} />)}
                         <Route path="/autoapply" element={<ProtectedRoute><StartPage><AutoApplyLanding /></StartPage></ProtectedRoute>} />
@@ -260,8 +234,8 @@ export default function App() {
                     </Routes>
                     </Suspense>
                     </RouteErrorBoundary>
-                    {/* Global footer — appears under every route. */}
-                    <SiteChrome>{NEW_UI ? <div className="sys-footer-slot"><Footer /></div> : <Footer />}</SiteChrome>
+                    {/* Pages of the redesign bring their own footer (newui/kit.jsx); this one is for the rest. */}
+                    <SiteChrome><div className="nui sys-footer-slot"><Foot /></div></SiteChrome>
                     {/* Phone tab bar (< 768px, CSS-hidden above). Body padding keeps content clear of it. */}
                     {!NEW_UI && <SiteChrome><AppBottomNav /></SiteChrome>}
                 </AuthProvider>

@@ -1,10 +1,10 @@
 // Shared pieces of the redesign. docs/NEW-UI.md says when to use which.
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
-import { Link } from 'react-router-dom'
 import { logoSources } from '../lib/companyLogo'
 import { errorText } from '../lib/errorText'
 import { lockScroll, unlockScroll } from '../lib/scrollLock'
+import Foot from './Foot'
 import { Icon } from './icons'
 
 export { Icon, Mark } from './icons'
@@ -60,11 +60,7 @@ export function Page({ name, title, foot = true, className = '', children }) {
     return (
         <main className={`nui nui-page p-${name} ${className}`}>
             {children}
-            {foot && (
-                <footer className="nui-foot">
-                    {[['Pricing', '/pricing'], ['Blog', '/blog'], ['Questions', '/faq'], ['Contact', '/contact'], ['About', '/about'], ['Privacy', '/legal/privacy'], ['Terms', '/legal/terms'], ['Refunds', '/refunds']].map(([t, to]) => <Link key={to} to={to}>{t}</Link>)}
-                </footer>
-            )}
+            {foot && <Foot />}
         </main>
     )
 }

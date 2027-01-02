@@ -1,0 +1,26 @@
+/* terms, privacy, refunds: text at reading width, contents beside it (phone: folded above it) */
+.p-legal .lw{max-width:1000px;margin:0 auto;padding:18px 16px 24px}
+.p-legal h1{font-size:20px}
+.p-legal header p{margin-top:2px;font-size:14px;color:var(--ink2)}
+.p-legal article{max-width:68ch;margin-top:14px;font-size:16px;line-height:1.6;overflow-wrap:anywhere}
+.p-legal article h2{margin:26px 0 6px;font-size:16px;scroll-margin-top:calc(var(--nui-top) + 16px)}
+.p-legal article p{margin-bottom:12px}
+.p-legal article ul{margin-bottom:12px;padding-left:20px;list-style:disc}
+.p-legal article li{margin-bottom:8px}
+.p-legal article li::marker{color:var(--ink2)}
+.p-legal .lw-side{display:none}
+.p-legal .lw-toc{margin-top:12px;border:solid var(--line);border-width:1px 0}
+.p-legal .lw-toc summary{display:flex;align-items:center;min-height:44px;cursor:pointer;font-weight:500}
+.p-legal .lw-toc ol{padding-bottom:8px}
+.p-legal .lw-toc a{display:flex;align-items:center;min-height:36px;color:var(--ink);text-decoration:none}
+.p-legal .lw-other{display:flex;flex-wrap:wrap;gap:0 20px;max-width:68ch;margin-top:20px;padding-top:8px;border-top:1px solid var(--line);font-size:14px}
+.p-legal .lw-other a{display:inline-flex;align-items:center;min-height:36px}
+@media (min-width:860px){
+.p-legal .lw{display:grid;grid-template-columns:230px minmax(0,1fr);gap:0 48px;padding:26px 24px 32px}
+.p-legal :is(header,article,.lw-other){grid-column:2}
+.p-legal .lw-toc{display:none}
+.p-legal .lw-side{display:block;grid-column:1;grid-row:1/4;position:sticky;top:calc(var(--nui-top) + 26px);align-self:start;max-height:calc(100dvh - 120px);overflow:auto;font-size:14px}
+.p-legal .lw-side a{display:block;padding:5px 0 5px 12px;border-left:2px solid var(--line);color:var(--ink2);text-decoration:none}
+.p-legal .lw-side a:hover{color:var(--ink)}
+.p-legal .lw-side a[aria-current]{border-color:var(--icon);color:var(--ink);font-weight:500}
+}

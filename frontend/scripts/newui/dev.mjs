@@ -9,10 +9,11 @@
  * Sign in with any e-mail and password (it is not checked), or use shot.py --in.
  * States for screenshots, kept until changed: /api/__dev?welcome=1 (a new account that has not answered the first questions), ?cart_ready=0 (Auto Apply not ready), ?balance=0, ?consent=0, ?cart=0 and ?leads=0 and
  * ?market=0 and ?jobs=0 (switched off), ?runs=running|paused|finished|failed|broke|asks|old (Auto Apply batches), ?setup=0 (not set up), ?slow=1500 (ms), ?fail=jobs|cart|market|leads (500), ?leads_used=9 (addresses opened today), ?reset=1.
+ * ?plan=pro|max|yearly|late|stopped|ending|term (the signed-in user's plan), ?money=USD, ?selling=0 (subscriptions not set up), ?posts=0 (no blog posts). ?fail= takes any first word of an address: blog, geo, entitlements, subscriptions.
  */
 import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -22,7 +23,9 @@ import { REQUIRED_QUESTIONS } from "../../lib/autoapply/profileGate.js";
 import { createFakeDb } from "../../test/fixtures/fakeSupabase.mjs";
 import { autoApplyRows } from "./autoapply-sample.mjs";
 import { manyJobs, slugify, writeJobsFile } from "../../test/fixtures/jobsFile.mjs";
+import { POSTS } from "./blog-sample.mjs";
 import { REAL } from "./real-companies.mjs";
+import { priceInrPaise, priceUsdCents } from "../../config/tiers.js";
 
 const at = process.argv.indexOf("--port");
 const PORT = at > 0 ? Number(process.argv[at + 1]) : 5199;
@@ -65,7 +68,7 @@ const USER = { id: ME, aud: "authenticated", role: "authenticated", email: "asha
 const PROFILE = { id: ME, email: USER.email, full_name: "Asha Example", position: "Business Analyst", company: "Northfield Foods", years_of_experience: 4, country: "IN", avatar_url: null };
 const ago = (days) => new Date(Date.now() - days * 86400000).toISOString();
 
-const start = () => ({ cart_ready: "1", balance: "150000", consent: "1", cart: "1", leads: "1", market: "1", jobs: "1", welcome: "0", slow: "0", runs: "", setup: "1", fail: "" });
+const start = () => ({ cart_ready: "1", balance: "150000", consent: "1", cart: "1", leads: "1", market: "1", jobs: "1", welcome: "0", slow: "0", runs: "", setup: "1", fail: "", plan: "free", money: "INR", selling: "1", posts: "1" });
 let state = start();
 let db;
 function fill() {
@@ -134,12 +137,25 @@ app.use("/api/onboarding", createOnboardingRouter({ db: live, env, authenticate:
 app.use("/api/autoapply", createAutoApplyRouter({ db: live, mailDb: live, env, authenticate: requireAuth, requiresActivePlan: async () => ({ ok: true }), getUserPlan: async () => "pro", getUserCountry: async () => "IN" }));
 
 // short samples for the rest
-app.get("/api/entitlements/me", requireAuth, (_q, res) => res.json({ plan: "free", limits: null, usage: {}, currency: "INR", currency_known: true, subscription: null }));
-app.get("/api/geo", (_q, res) => res.json({ country: "IN" }));
+const plans = () => {
+  const end = ago(-18); const cur = state.money;
+  const sub = (plan, period, more) => ({ plan, status: "active", recurring: true, can_cancel: true, billing_period: period, current_period_end: end, cancel_at_period_end: false, price: { amount: cur === "USD" ? priceUsdCents(plan, period) : priceInrPaise(plan, period), currency: cur, period }, ...more });
+  return { pro: sub("pro", "monthly"), max: sub("max", "monthly"), yearly: sub("pro", "yearly"), late: sub("pro", "monthly", { status: "past_due", grace_until: ago(-2) }), stopped: { ...sub("pro", "monthly"), plan: "free", paid_plan: "pro", status: "halted" },
+    ending: sub("pro", "monthly", { cancel_at_period_end: true, can_cancel: false }), term: sub("max", "monthly", { recurring: false, can_cancel: false, price: null }) }[state.plan] || null;
+};
+app.get("/api/entitlements/me", requireAuth, (_q, res) => { const s = plans(); res.json({ plan: s?.plan || "free", limits: null, usage: {}, currency: state.money, currency_known: true, subscription: s }); });
+app.get("/api/geo", (_q, res) => res.json({ country: state.money === "USD" ? "US" : "IN", currency: state.money }));
 app.post("/api/profile/detect-country", (_q, res) => res.json({ country: "IN" }));
 app.post("/api/events", (_q, res) => res.sendStatus(204));
-app.get("/api/subscriptions/status", (_q, res) => res.json({ subscription: null }));
-app.get("/api/blog", (_q, res) => res.json({ posts: [] }));
+app.get("/api/subscriptions/status", (_q, res) => res.json({ configured: state.selling === "1", subscription: plans() }));
+// a pretend checkout: the page's own code runs, the Razorpay window itself is replaced in the browser test
+app.post("/api/subscriptions/create", requireAuth, (req, res) => (state.selling === "1" ? res.json({ keyId: "sample", subscription_id: `sample_${req.body.plan}` }) : res.status(503).json({ error: "subscriptions_unconfigured" })));
+app.post("/api/subscriptions/verify", requireAuth, (_q, res) => { state.plan = "pro"; res.json({ ok: true, plan: "pro", status: "active" }); });
+app.post("/api/subscriptions/cancel", requireAuth, (_q, res) => { state.plan = state.plan === "stopped" ? "free" : "ending"; res.json({ ok: true }); });
+app.post("/api/subscriptions/change", requireAuth, (_q, res) => res.status(409).json({ error: "failed", message: "Could not switch plans right now." }));
+app.post("/api/payments/coupon", requireAuth, (req, res) => (req.body.code === "WELCOME" ? res.json({ plan: "pro", current_period_end: ago(-30), credited_paise: 30000 }) : res.status(400).json({ error: "invalid", message: "This code is not valid." })));
+app.get("/api/blog", (_q, res) => res.json({ posts: state.posts === "0" ? [] : POSTS.map(({ content: _c, ...p }) => p) }));
+app.get("/api/blog/:slug", (req, res) => { const post = POSTS.find((p) => p.slug === req.params.slug); return post ? res.json({ post }) : res.status(404).json({ error: "not_found" }); });
 app.use("/api", (_q, res) => res.status(404).json({ error: "not_found", message: "Not in the sample server (scripts/newui/dev.mjs)." }));
 
 // sign-in and the tables the browser reads itself
@@ -158,7 +174,8 @@ await index.start();
 const cacheDir = path.join(ROOT, "node_modules", `.vite-newui-${PORT}`);
 // Bundling the packages takes 1.5 GB that Vite never gives back, so it is done first in a process that ends. Nothing to do when the cache is good.
 spawnSync(process.execPath, ["--input-type=module", "-e", 'import { optimizeDeps, resolveConfig } from "vite"; const [root, cacheDir] = process.argv.slice(1); await optimizeDeps(await resolveConfig({ root, cacheDir, logLevel: "error" }, "serve")); process.exit(0);', ROOT, cacheDir], { cwd: ROOT, stdio: "inherit" });
-const vite = await createServer({ root: ROOT, server: { port: PORT, strictPort: true, host: "localhost", watch: { ignored: ["**/test/**", "**/lib/**", "**/routes/**", "**/scripts/**", "**/dist*/**"].map((p) => path.posix.join(ROOT.replaceAll("\\", "/"), p.slice(3))) } }, cacheDir });
+const vite = await createServer({ root: ROOT, server: { port: PORT, strictPort: true, host: "localhost", fs: { allow: [path.resolve(ROOT, ".."), realpathSync(path.join(ROOT, "node_modules"))] }, // node_modules may be a link (git worktrees)
+   watch: { ignored: ["**/test/**", "**/lib/**", "**/routes/**", "**/scripts/**", "**/dist*/**"].map((p) => path.posix.join(ROOT.replaceAll("\\", "/"), p.slice(3))) } }, cacheDir });
 await vite.listen();
 console.log(`site on http://localhost:${PORT}`);
 // It stops itself when it gets big, and when nobody used it for two hours.

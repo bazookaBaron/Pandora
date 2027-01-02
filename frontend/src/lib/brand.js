@@ -1,31 +1,36 @@
 // Single source of truth for "what Vloombox is" copy. Imported by the About,
 // Contact, FAQ, legal and footer pages so the description stays consistent.
 
-export const VLOOMBOX_TAGLINE =
-    'We apply to jobs for you, and help you tailor your résumé.'
+import { VLOOMBOX_BLURB } from '../../lib/faq.js'
 
-// One or two sentences. Footer, page intros, meta descriptions.
-export const VLOOMBOX_BLURB =
-    'Vloombox helps you find and apply to jobs: search open jobs from company career sites, see job market ' +
-    'numbers by role, tailor your résumé to a specific job with AI, and let Auto Apply fill in and submit ' +
-    'applications for you.'
+// One or two sentences: About, Contact, FAQ and its structured data.
+export { VLOOMBOX_BLURB }
 
-// Longer form for the About page — an array of paragraphs.
+// Longer form for the About page: an array of paragraphs.
 export const VLOOMBOX_ABOUT = [
     'Vloombox started from a simple frustration: applying to jobs is slow. Every company has its own career ' +
     'site, its own form and its own account, and most of the answers are the same each time.',
 
     'Auto Apply finds matching jobs on company career sites, fills in the forms and submits them for you. You ' +
-    'see every job, the time and the answers we used. Next to it you get job market numbers by role, and an AI ' +
-    'résumé optimiser that rewrites and scores your résumé against a specific job description.',
+    'see every job, the time and the answers we used.',
 ]
 
-// What each area of the product does — used on the About page.
-export const VLOOMBOX_FEATURES = [
-    ['Résumé optimiser', 'AI tailoring and scoring of your résumé against a job description.'],
-    ['Auto Apply', 'We find matching jobs, fill in the forms and submit them. ₹30 per submitted application.'],
-    ['Job market', 'Open jobs and demand by role, from company career sites.'],
-]
+// Business / contact constants: one place.
+export const BIZ = {
+    name: 'Vloombox',
+    // Razorpay activation needs the registered legal name + address ON the contact page.
+    legalName: 'Vloombox',
+    founder: 'Vloombox',
+    address: 'India',            // replace with the full registered business address before Razorpay submission
+    email: 'support.vloombox@gmail.com',
+    site: 'https://www.vloombox.in',
+    jurisdiction: 'India',       // replace with your city, e.g. "Bengaluru, Karnataka, India"
+    effective: 'January 2027',
+}
+export const SOCIAL = {
+    youtube: 'https://www.youtube.com/@Vloomboxin',
+    instagram: 'https://www.instagram.com/vloombox/',
+}
 
 // ── Plan colours ────────────────────────────────────────────────────
 // ONE plan colour map for Pricing, Profile and PaywallGate. Values are CSS

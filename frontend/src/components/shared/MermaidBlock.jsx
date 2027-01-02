@@ -9,7 +9,7 @@ function loadMermaid() {
     if (!mermaidReady) {
         mermaidReady = import('mermaid')
             .then(({ default: mermaid }) => {
-                mermaid.initialize({ startOnLoad: false, theme: 'dark', securityLevel: 'strict', fontFamily: '"Inter Variable", "Inter", system-ui, sans-serif' })
+                mermaid.initialize({ startOnLoad: false, theme: document.documentElement.dataset.theme === 'light' ? 'neutral' : 'dark', securityLevel: 'strict', fontFamily: '"Inter Variable", "Inter", system-ui, sans-serif' })
                 return mermaid
             })
             .catch((e) => {

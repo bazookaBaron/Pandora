@@ -14,6 +14,15 @@ const Profile = lazy(() => import('./pages/Profile'))
 const Login = lazy(() => import('./pages/Login'))
 const Onboarding = lazy(() => import('./pages/Onboarding'))
 const Resume = lazy(() => import('./pages/Resume'))
+const Pricing = lazy(() => import('./pages/Pricing'))
+const Faq = lazy(() => import('./pages/Faq'))
+const About = lazy(() => import('./pages/About'))
+const Contact = lazy(() => import('./pages/Contact'))
+const Subscribed = lazy(() => import('./pages/Subscribed'))
+const blog = (name) => lazy(() => import('./pages/Blog').then((m) => ({ default: m[name] })))
+const [BlogList, BlogPost] = ['BlogList', 'BlogPost'].map(blog)
+const legal = (name) => lazy(() => import('./pages/Legal').then((m) => ({ default: m[name] })))
+const [Terms, Privacy, Refunds, PrivacyShort, TermsShort] = ['TermsPage', 'PrivacyPage', 'RefundsPage', 'PrivacyShortPage', 'TermsShortPage'].map(legal)
 
 const own = (el) => <ProtectedRoute>{el}</ProtectedRoute>
 function Moved() {
@@ -33,4 +42,16 @@ export const newRoutes = [
     <Route key="welcome-step" path="/welcome/:step" element={own(<Onboarding />)} />,
     <Route key="apply" path="/apply/*" element={<Moved />} />,
     <Route key="optimizer" path="/optimizer" element={<Resume />} />,
+    <Route key="pricing" path="/pricing" element={<Pricing />} />,
+    <Route key="subscribed" path="/subscription/success" element={own(<Subscribed />)} />,
+    <Route key="blog" path="/blog" element={<BlogList />} />,
+    <Route key="post" path="/blog/:slug" element={<BlogPost />} />,
+    <Route key="faq" path="/faq" element={<Faq />} />,
+    <Route key="about" path="/about" element={<About />} />,
+    <Route key="contact" path="/contact" element={<Contact />} />,
+    <Route key="terms" path="/terms" element={<Terms />} />,
+    <Route key="privacy" path="/privacy" element={<Privacy />} />,
+    <Route key="refunds" path="/refunds" element={<Refunds />} />,
+    <Route key="legal-privacy" path="/legal/privacy" element={<PrivacyShort />} />,
+    <Route key="legal-terms" path="/legal/terms" element={<TermsShort />} />,
 ]

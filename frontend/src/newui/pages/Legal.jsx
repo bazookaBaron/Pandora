@@ -1,58 +1,50 @@
-import { useEffect } from 'react'
+// Terms, privacy and refunds, each with its contents beside it. The wording is legal text: change it only on purpose, and change BIZ.effective with it.
+import { Children, isValidElement, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import Navbar from '../components/Navbar'
-import { PageContainer } from '../components/shared/Layout'
-import { PageHeader } from '../components/ui'
-import { VLOOMBOX_BLURB } from '../lib/brand'
+import { BIZ } from '../../lib/brand'
+import { Page } from '../kit'
+import './Legal.css'
 
-// Business / contact constants — keep these in one place.
-export const BIZ = {
-    name: 'Vloombox',
-    // Razorpay activation needs the registered legal name + address ON this page.
-    legalName: 'Vloombox',
-    founder: 'Vloombox',
-    address: 'India',            // ← replace with the full registered business address before Razorpay submission
-    email: 'support.vloombox@gmail.com',
-    site: 'https://www.vloombox.in',
-    jurisdiction: 'India',       // ← replace with your city, e.g. "Bengaluru, Karnataka, India"
-    effective: 'January 2027',
-}
+const plain = (node) => Children.toArray(node).map((n) => (typeof n === 'string' || typeof n === 'number' ? n : isValidElement(n) ? plain(n.props.children) : '')).join('')
+const idOf = (text) => text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
 
-/**
- * One shell for every content page (legal, about, FAQ, blog):
- * Navbar + PageContainer width="sm" + ui PageHeader (section "me") + a readable .prose
- * article (16px, ~65 characters per line) + a back link.
- *   <ContentPage title="Privacy Policy" updated>…</ContentPage>
- * `updated` shows "Last updated: BIZ.effective" under the title when no subtitle is given.
- * `prose={false}` drops the .prose wrapper (for card lists such as the blog index).
- */
-export function ContentPage({ title, subtitle, updated = false, prose = true, back = true, children }) {
-    useEffect(() => { window.scrollTo(0, 0) }, [])
-    const sub = subtitle || (updated ? `Last updated: ${BIZ.effective}` : null)
-    return (
-        <>
-            <Navbar />
-            <PageContainer width="sm" className="content-page">
-                <PageHeader section="me" title={title} subtitle={sub} />
-                {prose ? <article className="prose content-body">{children}</article> : <div className="content-body">{children}</div>}
-                {back && (
-                    <p className="content-back">
-                        <Link to="/">← Back to Vloombox</Link>
-                    </p>
-                )}
-            </PageContainer>
-        </>
-    )
-}
-
-const H = ({ children }) => <h2>{children}</h2>
+const H = ({ children }) => <h2 id={idOf(plain(children))}>{children}</h2>
 const P = ({ children }) => <p>{children}</p>
 const UL = ({ children }) => <ul>{children}</ul>
+
+const OTHER = [['/terms', 'Terms & Conditions'], ['/privacy', 'Privacy Policy'], ['/refunds', 'Refund & Cancellation Policy']]
+
+function Doc({ title, subtitle, updated = false, children }) {
+    const parts = Children.toArray(children).filter((c) => isValidElement(c) && c.type === H).map((c) => plain(c.props.children))
+    const [at, setAt] = useState('')
+    useEffect(() => {
+        // the part being read: the last heading above a third of the window
+        const mark = () => {
+            const above = [...document.querySelectorAll('.p-legal article h2')].filter((h) => h.getBoundingClientRect().top < window.innerHeight / 3)
+            setAt(above.at(-1)?.id || '')
+        }
+        mark()
+        window.addEventListener('scroll', mark, { passive: true })
+        return () => window.removeEventListener('scroll', mark)
+    }, [title])
+    const list = <ol>{parts.map((t) => <li key={t}><a href={`#${idOf(t)}`} aria-current={at === idOf(t) ? 'true' : undefined}>{t}</a></li>)}</ol>
+    return (
+        <Page name="legal" title={title}>
+            <div className="lw">
+                <header><h1>{title}</h1><p>{subtitle || (updated ? `Last updated: ${BIZ.effective}` : null)}</p></header>
+                <nav aria-label="On this page" className="lw-side">{list}</nav>
+                <details className="lw-toc"><summary>On this page</summary>{list}</details>
+                <article>{children}</article>
+                <nav aria-label="Other policies" className="lw-other">{OTHER.filter(([, t]) => t !== title || subtitle).map(([to, t]) => <Link key={to} to={to}>{t}</Link>)}</nav>
+            </div>
+        </Page>
+    )
+}
 
 // ── Terms & Conditions ─────────────────────────────────────────────
 export function TermsPage() {
     return (
-        <ContentPage title="Terms & Conditions" updated>
+        <Doc title="Terms & Conditions" updated>
             <P>These Terms govern your use of {BIZ.name} ({BIZ.site}), a web application for finding and applying to jobs and for AI-assisted résumé optimisation, operated by {BIZ.legalName} (&ldquo;we&rdquo;, &ldquo;us&rdquo;). By creating an account or making a payment you agree to these Terms.</P>
 
             <H>1. The service</H>
@@ -94,14 +86,14 @@ export function TermsPage() {
 
             <H>11. Contact</H>
             <P>Questions about these Terms: <a href={`mailto:${BIZ.email}`}>{BIZ.email}</a>. See also our <Link to="/contact">Contact / About</Link> page.</P>
-        </ContentPage>
+        </Doc>
     )
 }
 
 // ── Privacy Policy ─────────────────────────────────────────────────
 export function PrivacyPage() {
     return (
-        <ContentPage title="Privacy Policy" updated>
+        <Doc title="Privacy Policy" updated>
             <P>This policy explains what personal data {BIZ.name} collects, why, and your choices. It applies to {BIZ.site} and is operated by {BIZ.legalName}.</P>
 
             <H>1. Data we collect</H>
@@ -146,14 +138,14 @@ export function PrivacyPage() {
 
             <H>10. Contact</H>
             <P>Privacy questions or requests: <a href={`mailto:${BIZ.email}`}>{BIZ.email}</a>.</P>
-        </ContentPage>
+        </Doc>
     )
 }
 
 // ── Refund & Cancellation Policy ──────────────────────────────────
-export function RefundPage() {
+export function RefundsPage() {
     return (
-        <ContentPage title="Refund & Cancellation Policy" updated>
+        <Doc title="Refund & Cancellation Policy" updated>
             <P>This policy applies to paid {BIZ.name} plans (Pro and Max) purchased through Razorpay.</P>
 
             <H>1. How billing works</H>
@@ -176,38 +168,101 @@ export function RefundPage() {
 
             <H>5. Contact</H>
             <P>{BIZ.legalName} · <a href={`mailto:${BIZ.email}`}>{BIZ.email}</a></P>
-        </ContentPage>
+        </Doc>
     )
 }
 
-// ── Contact / About ──────────────────────────────────────────────
-export function ContactPage() {
+// ── /legal/privacy — short summary; full policy lives at /privacy ─
+export function PrivacyShortPage() {
     return (
-        <ContentPage title="Contact & About" updated>
-            <H>About Vloombox</H>
-            <P>{VLOOMBOX_BLURB}</P>
-            <P>{BIZ.name} is an independent project. Learn more on the <Link to="/about">About</Link> page.</P>
+        <Doc title="Privacy Policy" subtitle="The short version">
+            <H>What we collect</H>
+            <p>
+                Your email and name; any profile details you add (current company, role, years of
+                experience, photo); the content you submit (résumés and résumé
+                text, job descriptions, answers for job applications, feedback); a payment
+                reference and status from Razorpay — never your card, UPI or bank details; and basic
+                usage analytics.
+            </p>
 
-            <H>Contact us</H>
-            <P>The fastest way to reach us is email — we usually reply within 2 business days.</P>
-            <UL>
-                <li><strong>Support & general enquiries:</strong> <a href={`mailto:${BIZ.email}`}>{BIZ.email}</a></li>
-                <li><strong>Billing questions:</strong> <a href={`mailto:${BIZ.email}`}>{BIZ.email}</a> — include your registered email and the Razorpay payment ID.</li>
-                <li><strong>Privacy & data requests:</strong> <a href={`mailto:${BIZ.email}`}>{BIZ.email}</a></li>
-                <li><strong>Website:</strong> <a href={BIZ.site}>{BIZ.site}</a></li>
-            </UL>
-            <P>Registered address: {BIZ.address}</P>
+            <H>How we use it</H>
+            <p>
+                To run your account and the service, process payments, and generate résumé suggestions —
+                your résumé text and the job description are sent to Google Gemini for that purpose only.
+                We also send transactional email (Resend), understand usage to improve the product
+                (PostHog), and prevent abuse. We don&rsquo;t sell your data or run advertising trackers.
+            </p>
 
-            <H>Response time</H>
-            <P>We usually reply within 2 business days. You can also send a feature request or bug report from the Feedback section of your profile once signed in.</P>
+            <H>Résumé & PII handling</H>
+            <p>
+                Résumé files are stored in a private bucket and served only through short-lived signed
+                links. The résumé you save for Auto Apply is sent to the employers we apply to for you.
+            </p>
 
-            <H>Policies</H>
-            <UL>
-                <li><Link to="/terms">Terms & Conditions</Link></li>
-                <li><Link to="/privacy">Privacy Policy</Link></li>
-                <li><Link to="/refunds">Refund & Cancellation Policy</Link></li>
-                <li><Link to="/pricing">Pricing</Link></li>
-            </UL>
-        </ContentPage>
+            <H>Sub-processors</H>
+            <p>
+                Supabase (database, auth, file storage), Razorpay (payments), Google Gemini (AI résumé
+                processing), Resend (email), PostHog (analytics), and our hosting provider. Each
+                processes data only to perform its function.
+            </p>
+
+            <H>Your rights</H>
+            <p>
+                Access, correct, export or delete your data by emailing{' '}
+                <a href={`mailto:${BIZ.email}`}>{BIZ.email}</a>. Most
+                profile fields are editable in-app.
+            </p>
+
+            <p>
+                <Link to="/privacy">Read the full Privacy Policy</Link>
+            </p>
+        </Doc>
+    )
+}
+
+// ── /legal/terms — short summary; full terms live at /terms ──────
+export function TermsShortPage() {
+    return (
+        <Doc title="Terms of Service" subtitle="The short version">
+            <H>Acceptable use</H>
+            <p>
+                One account per person. Don&rsquo;t resell or share paid access, scrape or bulk-download
+                content, or try to bypass usage limits, authentication or payment. Don&rsquo;t upload
+                unlawful, infringing or malicious content, and don&rsquo;t probe or disrupt our
+                infrastructure.
+            </p>
+
+            <H>Plans</H>
+            <p>
+                Pro and Max are subscriptions, billed monthly or yearly and renewed automatically
+                until you cancel. Cancel anytime from the Plans page and you keep access until the end
+                of the period you paid for, then the account returns to Free. Prices are in INR or USD
+                depending on your region and are processed by Razorpay.
+            </p>
+
+            <H>Jobs disclaimer</H>
+            <p>
+                Vloombox does not guarantee that an application leads to an interview or offer. Job listings are aggregated from public
+                sources and may be outdated; always confirm details on the employer&rsquo;s official page.
+            </p>
+
+            <H>AI output</H>
+            <p>
+                Résumé suggestions, scores and explanations are generated by automated models and may
+                contain errors. They are for your review — you are responsible for the final content you
+                send to employers.
+            </p>
+
+            <H>Termination & liability</H>
+            <p>
+                We may suspend or terminate accounts that break these terms. The service is provided
+                &ldquo;as is&rdquo; without warranties, and our liability is limited to the amount you
+                paid us in the 3 months before a claim.
+            </p>
+
+            <p>
+                <Link to="/terms">Read the full Terms & Conditions</Link>
+            </p>
+        </Doc>
     )
 }

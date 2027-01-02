@@ -56,6 +56,7 @@ import {
   maxLen,
 } from "./lib/validate.js";
 import { supabaseAdmin } from "./lib/supabaseAdmin.js";
+import { isRetiredPost } from "./lib/blogTopics.js";
 import { classifyRoute, renderIndex, baseUrl, escapeHtml } from "./lib/seoHead.js";
 import * as pdfPool from "./lib/pdfPool.js";
 import { makeSemaphore } from "./lib/semaphore.js";
@@ -1663,7 +1664,7 @@ app.get("/api/blog", catalogLimiter, async (_req, res) => {
     if (error) throw error;
     res
       .set("Cache-Control", "public, max-age=0, s-maxage=300")
-      .json({ posts: data || [] });
+      .json({ posts: (data || []).filter((p) => !isRetiredPost(p)) });
   } catch (err) {
     // Table not created yet → empty list, not a 500.
     if (/does not exist|schema cache|Could not find the table/i.test(String(err.message || err))) {
@@ -1683,7 +1684,7 @@ app.get("/api/blog/:slug", catalogLimiter, async (req, res) => {
       .eq("published", true)
       .maybeSingle();
     if (error) throw error;
-    if (!data) return res.status(404).json({ error: "not_found" });
+    if (!data || isRetiredPost(data)) return res.status(404).json({ error: "not_found" });
     res.set("Cache-Control", "public, max-age=0, s-maxage=300").json({ post: data });
   } catch (err) {
     fail(res, err, "blog/post", "Failed to load the blog post.");
@@ -1785,10 +1786,10 @@ app.get("/sitemap.xml", async (req, res) => {
   try {
     const { data } = await supabaseAdmin
       .from("blogs")
-      .select("slug,updated_at,published_at")
+      .select("slug,title,category,updated_at,published_at")
       .eq("published", true)
       .order("published_at", { ascending: false });
-    for (const b of data || []) {
+    for (const b of (data || []).filter((p) => !isRetiredPost(p))) {
       urls.push({
         loc: `${base}/blog/${encodeURIComponent(b.slug)}`,
         lastmod: (b.updated_at || b.published_at || "").slice(0, 10) || undefined,
@@ -1879,7 +1880,7 @@ app.get(/^(?!\/api).*/, async (req, res, next) => {
       const { data } = await supabaseAdmin
         .from("blogs")
         .select(
-          "slug,title,excerpt,cover_image_url,meta_title,meta_description,published_at,updated_at",
+          "slug,title,excerpt,category,cover_image_url,meta_title,meta_description,published_at,updated_at",
         )
         .eq("slug", c.slug)
         .eq("published", true)
@@ -1888,6 +1889,8 @@ app.get(/^(?!\/api).*/, async (req, res, next) => {
     } catch (e) {
       console.warn("[seo] blog lookup failed", redact(String(e && e.message)));
     }
+    // about a part of the site that was removed (lib/blogTopics.js)
+    if (post && isRetiredPost(post)) return res.redirect(301, "/blog");
     if (!post) {
       // Unknown/unpublished slug (or the blogs table doesn't exist yet) →
       // 404 with noindex so Google drops it.
