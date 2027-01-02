@@ -156,7 +156,7 @@ app.post("/api/autoapply/wallet/topup", requireAuth, (req, res) => { order = Num
 app.post("/api/autoapply/wallet/topup/verify", requireAuth, (_q, res) => res.json(credit(order)));
 app.post("/api/payments/coupon", requireAuth, (req, res, next) => (req.body.code === "SAMPLE100" ? res.json(credit(10000)) : next()));
 app.post("/api/autoapply/accounts/reveal", requireAuth, (_q, res) => (recent ? res.json({ password: "sample-Password-1" }) : res.status(401).json({ error: { code: "reauth_required", message: "Confirm it's you: sign in again to reveal saved passwords." } })));
-app.use("/api/titles", (_q, _s, next) => { for (const s of db.rows("aa_index_searches")) if (s.status === "queued") Object.assign(s, { status: "done", by_title: Object.fromEntries(s.titles.map((t, i) => [t, 46 - i * 9])), total: s.titles.length * 19 }); next(); });
+app.use("/api/titles", (_q, _s, next) => { for (const s of db.rows("aa_index_searches")) if (s.status === "queued") Object.assign(s, { status: "done", by_title: Object.fromEntries(s.titles.map((t, i) => [t, Math.max(3, 46 - i * 4)])), total: s.titles.length * 19 }); next(); });
 app.use("/api/titles", createTitlesRouter({ db: live, env, authenticate: requireAuth, limiters: { make: (_q, _s, n) => n(), search: (_q, _s, n) => n(), poll: (_q, _s, n) => n(), start: (_q, _s, n) => n() }, build: sampleTitles, requiresActivePlan: async () => ({ ok: true }), getUserPlan: async () => "pro" }));
 app.use("/api/autoapply", createAutoApplyRouter({ db: live, mailDb: live, env, authenticate: requireAuth, requiresActivePlan: async () => ({ ok: true }), getUserPlan: async () => "pro", getUserCountry: async () => "IN" }));
 

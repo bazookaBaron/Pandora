@@ -1,6 +1,6 @@
 /**
  * Calendar helpers for an aa_interviews row. Pure, no I/O; shared by the API tests and the browser
- * (pages/autoapply/InterviewCard.jsx).
+ * (newui/pages/autoapply/Mail.jsx).
  *
  *   interviewWindow(iv)      -> { start: Date, end: Date } | null   (end: ends_at, else start + duration_min, else 60 min)
  *   googleCalendarUrl(iv)    -> 'https://calendar.google.com/calendar/render?action=TEMPLATE&...' | null

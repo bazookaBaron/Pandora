@@ -126,7 +126,7 @@ export function profileCheck(user, answers) {
   return { ok: r.ok, missing: missingPayload(r.missing) };
 }
 
-// missing key -> the Setup step that fixes it (same step ids as SETUP_ORDER / setupStepFor in pages/autoapply/ui.jsx:
+// missing key -> the Setup step that fixes it (same step ids as PANEL in newui/pages/autoapply/setupLinks.js:
 // role, location, resume, answers, review) and, on the Your answers step, the question to open
 const FIX_STEP = { onboarding: "finish", consent: "finish", email: "finish", resume: "resume", prefs: "role", titles: "role", locations: "role" };
 const FIX_FIELD = {

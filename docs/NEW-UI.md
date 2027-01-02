@@ -34,6 +34,12 @@ This is the only look; there is no switch.
 | `Market` | `/market`, `/market/:role` | `market.js` | `nm-` | `lib/useMarket.js`; `GET /api/market/overview?country=US\|IN\|EU&scope=all\|tech&field=`, `/suggest?q=`, `/role/:slug` |
 | `Contacts` | `/contacts` | `contacts.js` | `ct-` | `/api/leads` (sign-in): `?field,role,company,country,type,open,page`, `/facets`, `POST /:id/reveal` (10 a day). Write `lib/useLeads.js` |
 | `AutoApply` | `/autoapply` | `auto.js` | `au-` | `lib/useAutoApply.js`, `lib/useCart.js` |
+| `BuyBatch` | `/autoapply/buy`, `?step=size` | none | `au-` | `lib/allRoles.js` (titles), `autoapply/TopUp.jsx` for money |
+| `Batch`, `BatchAnswers` | `/autoapply/batches/:id`, `.../answers` | none | `au-` | `lib/useAutoApply.js`, `lib/useBatchAnswers.js` |
+| `NeedsYou`, `SavedAnswers` | `/autoapply/needs-you`, `/autoapply/answers` | none | `au-` | `lib/useAutoApply.js`; checks in `autoapply/check.js` |
+| `Inbox` | `/autoapply/inbox` | none | `au-` | `lib/useAutoApply.js` |
+| `Results` | `/autoapply/account` (`#sites`, `#stats`) | none | `au-` | replies and site logins; any other part goes to Profile (`autoapply/setupLinks.js`) |
+| `Health` | `/autoapply/admin/health` | none | `au-` | admins only |
 | `Profile` | `/profile` | `profile.js` | `pf-` | `lib/useAutoApply.js`, `ThemeSwitch` from `Shell.jsx` |
 | `Login` | `/auth` | `login.js` | `lg-` | `contexts/AuthContext`. No bars here |
 | `Onboarding` | `/welcome`, `/welcome/:step` | `BRIEF.md` (no demo page) | `ob-` | `useWelcome()` from `newui/onboarding.js` (state, leave, skip), `useSaveStep`, `useCompleteOnboarding`, `useRoleCatalog`, `useMatches` from `lib/allRoles.js`; answers: comment in `routes/onboarding.js`. No bars here |
@@ -45,7 +51,7 @@ This is the only look; there is no switch.
 | `Faq`, `About`, `Contact` | `/faq`, `/about`, `/contact` | none | `fq-`, `ab-`, `cn-` | `lib/faq.js` (also the structured data) |
 | `Legal` | `/terms`, `/privacy`, `/refunds`, `/legal/*` | none | `lw-` | text in the file: change it only on purpose |
 
-Addresses that are not in `routes.jsx` (`/autoapply/batches/:id`, `/autoapply/inbox`, ...) are older pages from `src/pages` under the same bars; take one over by adding a line there.
+`src/pages/apply` and `src/pages/autoapply` hold only logic without a screen (costs, setup questions, inbox items) that these pages import.
 
 ## After a deploy
 

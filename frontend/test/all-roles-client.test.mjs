@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { canAdd, searchFields, searchRoles } from '../src/lib/roleSearch.js'
-import { activeTab, batchCost, hasOwnChrome, homeFor, mergeTitles, reachTitles, sizeOf } from '../src/pages/apply/paths.js'
+import { batchCost, mergeTitles, reachTitles, sizeOf } from '../src/pages/apply/paths.js'
 import { SETUP_GROUPS, firstOpenGroup, mustAnswer, questionsOf, startAnswers, unasked, withAnswer } from '../src/pages/apply/setupGroups.js'
 import { SCHEMA_BY_KEY, isRequired, validateSetupAnswers } from '../lib/autoapply/setupOptions.js'
 
@@ -21,26 +21,12 @@ test('role search covers all fields, own field first, and anything typed can be 
     for (const f of cat.fields) for (const r of f.roles) assert.ok(searchRoles(cat.fields, r, { fieldId: null }).some((h) => h.role === r), `${f.id}: ${r}`)
 })
 
-test('routing: all-roles accounts land on /apply, nobody else moves', () => {
-    const all = { enabled: true, experience: 'all' }
-    assert.equal(homeFor('/', all), '/apply')
-    assert.equal(homeFor('/autoapply', all), '/apply')
-    assert.equal(homeFor('/autoapply/needs-you', all), null)
-    assert.equal(homeFor('/', { enabled: true, experience: 'tech' }), null)
-    assert.equal(homeFor('/', { enabled: false, experience: 'all' }), null)
-    assert.equal(homeFor('/', undefined), null)
-    for (const p of ['/welcome', '/welcome/3', '/apply', '/apply/me', '/preview/landing']) assert.ok(hasOwnChrome(p), p)
-    for (const p of ['/', '/applyx', '/autoapply', '/pricing']) assert.ok(!hasOwnChrome(p), p)
-    assert.deepEqual(['/apply', '/apply/', '/apply/needs', '/apply/wallet', '/apply/setup', '/apply/batch/1'].map(activeTab), ['home', 'home', 'applications', 'wallet', 'me', 'home'])
-})
-
 test('the router has every new route and serves the landing page at /, with no jobs pages', () => {
     const app = readFileSync(new URL('../src/App.jsx', import.meta.url), 'utf8')
     const routes = readFileSync(new URL('../src/newui/routes.jsx', import.meta.url), 'utf8')
     for (const p of ['/welcome', '/welcome/:step', '/apply/*']) assert.ok(routes.includes(`path="${p}"`), p)
     assert.match(app, /path="\/" element=\{<StartPage><LandingPage \/><\/StartPage>\}/)
     assert.doesNotMatch(app, /JobsPage|path="\/jobs/)
-    assert.match(readFileSync(new URL('../src/pages/apply/ApplyApp.jsx', import.meta.url), 'utf8'), /<AllRolesGate/)
     // the catalogue stays out of the main bundle
     for (const f of ['src/App.jsx', 'src/lib/allRoles.js', 'src/lib/roleSearch.js', 'src/newui/pages/Onboarding.jsx']) assert.doesNotMatch(readFileSync(new URL(`../${f}`, import.meta.url), 'utf8'), /^import .*roleCatalog\.json/m, f)
 })

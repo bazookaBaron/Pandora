@@ -1,4 +1,4 @@
-// The end of every page: what there is, who runs it, the rules. Also under the older /autoapply pages (App.jsx).
+// The end of every page: what there is, who runs it, the rules.
 import { Link } from 'react-router-dom'
 import { BIZ, SOCIAL } from '../lib/brand'
 import { MARKET_ENABLED } from '../lib/marketFlag'

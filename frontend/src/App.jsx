@@ -2,8 +2,6 @@ import { lazy, Suspense, useEffect, useRef } from 'react'
 import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { AuthProvider } from './contexts/AuthContext'
-import ProtectedRoute from './components/ProtectedRoute'
-import Foot from './newui/Foot'
 import ErrorBoundary, { RouteErrorBoundary } from './components/shared/ErrorBoundary'
 import SessionExpiredBanner from './components/shared/SessionExpiredBanner'
 import { resetScrollLockIfIdle } from './lib/scrollLock'
@@ -18,7 +16,6 @@ import { recovery } from './lib/recovery'
 import { forgetReturnTo, peekReturnTo } from './lib/returnTo'
 import { retiredTo } from './lib/retired'
 import { useNewDeploy } from './lib/newDeploy'
-import { isBare } from './newui/nav'
 import { marketPage, newRoutes } from './newui/routes'
 import { firstPage, needsOnboarding } from './newui/welcome'
 
@@ -29,14 +26,6 @@ const Shell = lazy(() => import('./newui/Shell'))
 // production entry chunk does not ship jszip / react-markdown to routes that
 // don't use them.
 const LandingPage = lazy(() => import('./newui/pages/Landing'))
-const AutoApplyAccount = lazy(() => import('./pages/autoapply/AccountPage'))
-const AutoApplyBuy = lazy(() => import('./pages/apply/BuyRoute'))
-const AutoApplyBatchDetail = lazy(() => import('./pages/autoapply/BatchDetailPage'))
-const AutoApplyBatchAnswers = lazy(() => import('./pages/autoapply/AnswersReviewPage'))
-const AutoApplyNeedsYou = lazy(() => import('./pages/autoapply/NeedsYouPage'))
-const AutoApplySavedAnswers = lazy(() => import('./pages/autoapply/SavedAnswersPage'))
-const AutoApplyInbox = lazy(() => import('./pages/autoapply/InboxPage'))
-const AutoApplyHealth = lazy(() => import('./pages/autoapply/HealthPage'))
 
 const queryClient = new QueryClient({
     mutationCache: createMutationCache(),
@@ -148,11 +137,6 @@ function StartPage({ children }) {
     return children
 }
 
-function OldPageFooter() {
-    const { pathname } = useLocation()
-    return isBare(pathname) ? null : <div className="nui sys-footer-slot"><Foot /></div>
-}
-
 // A tab left open loads the new version of the site on a page change (lib/newDeploy.js).
 function NewDeploy() {
     useNewDeploy(queryClient)
@@ -178,26 +162,16 @@ export default function App() {
                         <Route path="/" element={<StartPage><LandingPage /></StartPage>} />
                         <Route path="/dashboard" element={<Navigate to="/profile" replace />} />
                         {RETIRED_PATHS.map((path) => <Route key={path} path={path} element={<Retired />} />)}
-                        <Route path="/autoapply/account" element={<ProtectedRoute><AutoApplyAccount /></ProtectedRoute>} />
                         <Route path="/autoapply/setup" element={<RedirectKeep to="/autoapply/account" />} />
                         <Route path="/autoapply/profile" element={<RedirectKeep to="/autoapply/account" />} />
                         <Route path="/autoapply/accounts" element={<RedirectKeep to="/autoapply/account#sites" />} />
                         <Route path="/autoapply/stats" element={<RedirectKeep to="/autoapply/account#stats" />} />
                         <Route path="/autoapply/batches" element={<Navigate to="/autoapply" replace />} />
                         <Route path="/autoapply/interviews" element={<RedirectKeep to="/autoapply/inbox?f=interview" />} />
-                        <Route path="/autoapply/buy" element={<ProtectedRoute><AutoApplyBuy /></ProtectedRoute>} />
-                        <Route path="/autoapply/batches/:id" element={<ProtectedRoute><AutoApplyBatchDetail /></ProtectedRoute>} />
-                        <Route path="/autoapply/batches/:id/answers" element={<ProtectedRoute><AutoApplyBatchAnswers /></ProtectedRoute>} />
-                        <Route path="/autoapply/needs-you" element={<ProtectedRoute><AutoApplyNeedsYou /></ProtectedRoute>} />
-                        <Route path="/autoapply/answers" element={<ProtectedRoute><AutoApplySavedAnswers /></ProtectedRoute>} />
-                        <Route path="/autoapply/inbox" element={<ProtectedRoute><AutoApplyInbox /></ProtectedRoute>} />
-                        <Route path="/autoapply/admin/health" element={<ProtectedRoute><AutoApplyHealth /></ProtectedRoute>} />
                         <Route path="*" element={<Navigate to="/" replace />} />
                     </Routes>
                     </Suspense>
                     </RouteErrorBoundary>
-                    {/* Pages of the redesign bring their own footer (newui/kit.jsx); this one is for the rest. */}
-                    <OldPageFooter />
                 </AuthProvider>
             </BrowserRouter>
         </QueryClientProvider>

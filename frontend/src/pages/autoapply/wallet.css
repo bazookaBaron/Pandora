@@ -1,7 +1,0 @@
-/* Auto Apply wallet: "Add money" sheet. Uses existing tokens only. */
-.wl-presets { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-.wl-preset { min-height: 44px; border-radius: var(--radius-md, 10px); border: 1px solid var(--border); background: var(--panel); color: var(--bright); font: inherit; font-weight: var(--fw-strong); cursor: pointer; }
-.wl-preset.is-on { border-color: var(--pop); box-shadow: inset 0 0 0 1px var(--pop); color: var(--pop); }
-.wl-custom { margin-top: 12px; }
-.wl-pay { width: 100%; justify-content: center; }
-.wl-note { margin: 0; font-size: var(--fs-small); color: var(--muted); }

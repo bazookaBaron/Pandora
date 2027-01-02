@@ -68,13 +68,12 @@ test("liveStatus refunded: amount only when > 0, one sentence", () => {
 });
 
 test("batch page: no ₹0 refund line, no confirmation-text snippet, no status column; stats page has no By company", () => {
-  const page = read("../src/pages/autoapply/BatchDetailPage.jsx");
+  const page = read("../src/newui/pages/Batch.jsx");
   assert.doesNotMatch(page, /for unused credits/);
-  assert.match(page, /Number\(batch\.refund_paise\) > 0/);
+  assert.match(page, /Number\(b\.refund_paise\) > 0/);
   assert.doesNotMatch(page, /confirmation_text/);
   assert.doesNotMatch(page, /TaskStatusPill/);
-  assert.match(page, /className="aa-tl"/);
-  const stats = read("../src/pages/autoapply/StatsPage.jsx");
+  const stats = read("../src/newui/pages/Results.jsx");
   assert.doesNotMatch(stats, /by_company|By company/);
 });
 

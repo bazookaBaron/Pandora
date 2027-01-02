@@ -1,7 +1,7 @@
 /**
  * AutoApply setup form: the question schema, the dropdown option lists and the validation rules.
  * Pure (no Node or browser APIs): the API (lib/autoapply/questions.js, routes/autoapply.js) and the Setup page
- * (src/pages/autoapply/SetupPage.jsx) import the same file, so the client and the server check answers identically.
+ * (src/newui/pages/autoapply/check.js) import the same file, so the client and the server check answers identically.
  *
  * Question shape:
  *   { key, label, group, type: 'select'|'multiselect'|'yesno'|'number'|'date'|'text', options?: [{value,label}],

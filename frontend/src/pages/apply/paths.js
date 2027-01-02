@@ -1,34 +1,4 @@
-// Route rules of the all-roles pages. Pure, tested in tests/allRolesClient.test.js.
-import { MARKET_ENABLED } from '../../lib/marketFlag.js'
-
-/** With the market pages on, Tools takes the Wallet tab's place: the wallet sits top right and in Profile. */
-export const tabsFor = (market) => [
-    { id: 'home', to: '/apply', label: 'Home' },
-    { id: 'applications', to: '/apply/applications', label: 'Applications' },
-    market ? { id: 'tools', to: '/apply/market', label: 'Tools' } : { id: 'wallet', to: '/apply/wallet', label: 'Wallet' },
-    { id: 'me', to: '/apply/me', label: 'Profile' },
-]
-export const TABS = tabsFor(MARKET_ENABLED)
-/** The tabs inside Tools. */
-export const TOOL_TABS = [
-    { id: 'market', to: '/apply/market', label: 'Job Market' },
-    { id: 'leads', to: '/apply/leads', label: 'Leads' },
-    { id: 'resume', to: '/apply/resume', label: 'Resume Optimizer' },
-]
-/** The pages that draw their own top bar and tabs: the site's footer, tab bar and first-visit picker stay away. */
-export const hasOwnChrome = (pathname) => /^\/(welcome|apply|preview)(\/|$)/.test(pathname || '')
-export function activeTab(pathname, opts) {
-    const market = opts?.market ?? MARKET_ENABLED
-    const p = String(pathname || '').replace(/\/+$/, '')
-    if (/^\/apply\/(applications|needs)/.test(p)) return 'applications'
-    if (market && /^\/apply\/(market|leads|resume)(\/|$)/.test(p)) return 'tools'
-    if (/^\/apply\/wallet/.test(p)) return market ? 'me' : 'wallet'
-    if (/^\/apply\/(me|setup|questions)/.test(p)) return 'me'
-    return 'home'
-}
-/** Where a signed-in user of the all-roles experience lands instead of the old start pages. */
-export const homeFor = (pathname, state) => (state?.enabled && state.experience === 'all' && (pathname === '/' || pathname === '/autoapply') ? '/apply' : null)
-
+// Sizes, cost and title lists of a batch. Pure; tested in test/all-roles-client.test.mjs.
 export const MIN_SIZE = 1
 export const MAX_SIZE = 100
 export const sizeOf = (v) => { const n = Number(v); return Number.isInteger(n) && n >= MIN_SIZE && n <= MAX_SIZE ? n : 25 }

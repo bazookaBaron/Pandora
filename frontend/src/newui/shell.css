@@ -21,7 +21,6 @@ html.nui-on { --nui-top: 48px; --nav-h: 48px; --bnav-h: 0px; }
 html.nui-bare { --nui-top: 0px; --bnav-h: 0px; }
 @media (max-width: 859.98px) { html.nui-on { --bnav-h: calc(58px + env(safe-area-inset-bottom, 0px)); } }
 html.nui-page-on body { background: light-dark(#fff, #0b1417); }
-html.nui-page-on .sys-footer-slot { display: none; }
 
 /* resets with no weight (:where), so one class in a page's file is enough to change them */
 :where(.nui), :where(.nui) *, :where(.nui) *::before, :where(.nui) *::after { box-sizing: border-box; min-width: 0; }

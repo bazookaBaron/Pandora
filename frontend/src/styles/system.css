@@ -5,7 +5,7 @@
 
    Generalised from pages/autoapply/autoapply.css (the .aa-* classes). The
    AutoApply pages keep their own .aa-* classes; new work uses .sys-*.
-   React wrappers for most of these live in src/components/ui/.
+   The React wrappers of the old design are gone; the new look is src/newui.
    ══════════════════════════════════════════════════════════════════════ */
 
 /* ── Semantic colour group ────────────────────────────────────────────
@@ -350,7 +350,7 @@ button.sys-tile { font: inherit; text-align: left; cursor: pointer; }
 /* FluidCheckbox: 40px hit area on touch screens without changing its 20px look */
 
 /* ══════════════════════════════════════════════════════════════════════
-   WS-M0: mobile-first shell (375px first). Components in components/ui:
+   WS-M0: mobile-first shell (375px first).
    BottomNav, PageHeader, Row, Sheet, StatusBanner, SmallTabs, Stepper,
    HelpChip, NextStep. Brand tokens only; section tones come from
    lib/sections.js and arrive as --tone / --tone-dim on the component.

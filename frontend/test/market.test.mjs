@@ -16,7 +16,6 @@ import { roleInfo } from '../lib/marketCatalog.js'
 import { combineNow, combineWeeks } from '../lib/marketCombine.js'
 import { cached } from '../lib/microCache.js'
 import { pickedRole, rememberRole, withPickedRole } from '../src/lib/marketPrefill.js'
-import { activeTab, tabsFor } from '../src/pages/apply/paths.js'
 
 const day = (n) => m.addDays('2026-12-01', n)
 const row = (i, x) => ({ day: day(i), open: 100, new: 5, closed: 3, lfl_now: 100, lfl_prev: 100, ...x })
@@ -363,12 +362,7 @@ test('search engines: thin, unknown and switched-off pages are noindex', async (
     assert.match(thin, /<title>A &amp; B<\/title>/)
 })
 
-test('the tabs: Tools takes the Wallet place only with the switch on', () => {
-    assert.deepEqual(tabsFor(true).map((t) => t.label), ['Home', 'Applications', 'Tools', 'Profile'])
-    assert.deepEqual(tabsFor(false).map((t) => t.label), ['Home', 'Applications', 'Wallet', 'Profile'])
-    const on = (p) => activeTab(p, { market: true })
-    assert.deepEqual(['/apply/market', '/apply/market/data-analyst', '/apply/leads', '/apply/resume', '/apply/wallet', '/apply/me', '/apply'].map(on), ['tools', 'tools', 'tools', 'tools', 'me', 'me', 'home'])
-    assert.equal(activeTab('/apply/wallet'), 'wallet', 'off in node, where there is no build flag')
+test('the market address exists only with the switch on', () => {
     assert.match(readFileSync(new URL('../src/newui/routes.jsx', import.meta.url), 'utf8'), /MARKET_ENABLED && <Route key="market-role" path="\/market\/:role"/)
     assert.match(readFileSync(new URL('../src/lib/marketFlag.js', import.meta.url), 'utf8'), /import\.meta\.env\?\.VITE_MARKET === '1'/)
 })

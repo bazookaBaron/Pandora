@@ -53,9 +53,6 @@ export function lastView() {
 }
 export function rememberView(view) { try { window.localStorage.setItem(VIEW_KEY, JSON.stringify(view)) } catch { /* blocked */ } }
 
-/** One page does both now; pages/apply/ApplyApp.jsx still asks for them by these names. */
-const page = () => import('../newui/pages/Market')
-export const marketPages = { overview: page, role: page }
 const signedOut = () => { try { return !Object.keys(window.localStorage).some((k) => /^sb-.*-auth-token/.test(k)) } catch { return false } }
 /** The numbers of the overview, fetched before the page asks for them. */
 export function warmMarket(queryClient, asked) {

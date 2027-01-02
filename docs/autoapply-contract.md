@@ -7,7 +7,7 @@ Schema: `sql/20_autoapply.sql` (tables prefixed `aa_`). Design: https://claude.a
 | Component | Where | Owns |
 |---|---|---|
 | API | `Pandora/frontend/routes/autoapply.js`, `Pandora/frontend/lib/autoapply/*` | profile/answers/resume, orders + Razorpay, batches control, needs-you resolve, inbox/accounts read, inbound mail endpoint, inbox read, web push, daily alert email, mail cleanup cron, refunds cron |
-| Web UI | `Pandora/frontend/src/pages/autoapply/*`, `src/lib/useAutoApply.js` | all AutoApply screens |
+| Web UI | `Pandora/frontend/src/newui/pages`, `src/lib/useAutoApply.js` | all AutoApply screens |
 | Email Worker | `Pandora/email-worker/` (Cloudflare Worker) | receive mail for `*@apply.vloombox.in`, extract codes/links, optional raw copy in R2, POST to API; parks failed deliveries in D1 and retries for 3 days |
 | Scheduler + discovery | `AutoJobApplier/cloud_hunter/saas/discovery/`, `saas/scheduler.py` | fill `aa_jobs` (LinkedIn + boards), shortlist, queue, batch status moves, expiry -> `refund_due` |
 | Workers | `AutoJobApplier/cloud_hunter/saas/worker/` | claim tasks, apply via existing `ats.py`, OTP from `aa_mail_events`, vault, credits capture, site budget |
