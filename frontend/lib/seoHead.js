@@ -75,7 +75,6 @@ export function classifyRoute(pathname) {
   // "/" is the public landing page (signed-in users are sent on by the client).
   if (p === "/") return { kind: "public", key: "landing" };
   if (p === "/optimizer") return { kind: "public", key: "home" };
-  // only reached with VITE_NEW_UI=1; without it server.js sends /jobs to "/"
   if (p === "/jobs") return { kind: "public", key: "jobs" };
   if (p === "/market") return { kind: "public", key: "market" };
   if (p.startsWith("/market/")) {

@@ -1,8 +1,9 @@
-// Addresses of the redesign: one page file each, loaded when opened. App.jsx puts these before the old routes, so a line here wins
-// over an old route with the same path. To take over another old address, add a line; the old page stays for VITE_NEW_UI=0.
+// Addresses of the site: one page file each, loaded when opened. App.jsx puts these first, so a line here wins over a route with the
+// same path there. Without VITE_MARKET=1, /market goes to "/" like any unknown address.
 import { lazy } from 'react'
 import { Navigate, Route, useLocation } from 'react-router-dom'
 import ProtectedRoute from '../components/ProtectedRoute'
+import { MARKET_ENABLED } from '../lib/sections'
 import { movedTo } from './nav'
 
 const Jobs = lazy(() => import('./pages/Jobs'))
@@ -32,8 +33,8 @@ function Moved() {
 
 export const newRoutes = [
     <Route key="jobs" path="/jobs" element={<Jobs />} />,
-    <Route key="market" path="/market" element={<Market />} />,
-    <Route key="market-role" path="/market/:role" element={<Market />} />,
+    MARKET_ENABLED && <Route key="market" path="/market" element={<Market />} />,
+    MARKET_ENABLED && <Route key="market-role" path="/market/:role" element={<Market />} />,
     <Route key="contacts" path="/contacts" element={<Contacts />} />,
     <Route key="auto" path="/autoapply" element={own(<AutoApply />)} />,
     <Route key="profile" path="/profile" element={own(<Profile />)} />,

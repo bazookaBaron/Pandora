@@ -70,7 +70,8 @@ test('routing: all-roles accounts land on /apply, nobody else moves', () => {
 
 test('the router has every new route and serves the landing page at /, with no jobs pages', () => {
     const app = readFileSync(new URL('../src/App.jsx', import.meta.url), 'utf8')
-    for (const p of ['/welcome', '/welcome/:step', '/apply/*']) assert.ok(app.includes(`path="${p}"`), p)
+    const routes = readFileSync(new URL('../src/newui/routes.jsx', import.meta.url), 'utf8')
+    for (const p of ['/welcome', '/welcome/:step', '/apply/*']) assert.ok(routes.includes(`path="${p}"`), p)
     assert.match(app, /path="\/" element=\{<StartPage><LandingPage \/><\/StartPage>\}/)
     assert.doesNotMatch(app, /JobsPage|path="\/jobs/)
     for (const f of ['welcome/WelcomePage', 'apply/ApplyApp']) assert.match(readFileSync(new URL(`../src/pages/${f}.jsx`, import.meta.url), 'utf8'), /<AllRolesGate/, f)

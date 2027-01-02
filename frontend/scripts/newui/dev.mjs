@@ -39,7 +39,7 @@ const FILE = process.env.JOBS_SEARCH_FILE || path.join(DIR, "sample.sqlite");
 for (const k of Object.keys(process.env)) if (/SUPABASE|RAZORPAY|RESEND|TOKEN|SECRET|_KEY$/i.test(k)) delete process.env[k];
 const env = Object.assign(process.env, {
   NODE_ENV: "development", PORT: String(API), JOBS_SEARCH_ENABLED: "1", JOBS_SEARCH_FILE: FILE, JOBS_SEARCH_DIR: path.join(DIR, "live"), APPLY_CART_ENABLED: "1", AUTOAPPLY_ENABLED: "1", ALL_ROLES_ENABLED: "1", ALL_ROLES_EMAILS: "",
-  MARKET_ENABLED: "1", LEADS_ENABLED: "1", VITE_NEW_UI: process.env.VITE_NEW_UI ?? "1", VITE_AUTOAPPLY: "1", VITE_MARKET: "1", VITE_SUPABASE_URL: `http://localhost:${API}/supa`, VITE_SUPABASE_PUBLISHABLE_KEY: "sample", SUPABASE_URL: `http://localhost:${API}/supa`, SUPABASE_SERVICE_ROLE_KEY: "sample",
+  MARKET_ENABLED: "1", LEADS_ENABLED: "1", VITE_AUTOAPPLY: "1", VITE_MARKET: "1", VITE_SUPABASE_URL: `http://localhost:${API}/supa`, VITE_SUPABASE_PUBLISHABLE_KEY: "sample", SUPABASE_URL: `http://localhost:${API}/supa`, SUPABASE_SERVICE_ROLE_KEY: "sample",
 });
 const pad = (n) => String(n).padStart(2, "0");
 const d = new Date();

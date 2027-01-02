@@ -211,12 +211,12 @@ app.use(
 );
 
 // Interview prep and referrals were removed (sql/85). Their APIs answer 410 and their pages go to their new place with a
-// 301, before sign-in, body parsing and the static files. The hour of caching lets the target follow VITE_NEW_UI.
+// 301, before sign-in, body parsing and the static files. Cached for an hour only, so a wrong target can be corrected.
 app.use((req, res, next) => {
   if (isRetiredApi(req.path)) return res.status(410).json({ error: "gone", message: "This feature was removed from Vloombox." });
   if (req.method !== "GET" && req.method !== "HEAD") return next();
   const at = req.originalUrl.indexOf("?");
-  const to = retiredTo(req.path, at < 0 ? "" : req.originalUrl.slice(at), { newUi: NEW_UI });
+  const to = retiredTo(req.path, at < 0 ? "" : req.originalUrl.slice(at));
   if (!to) return next();
   res.set("Cache-Control", "public, max-age=3600");
   res.redirect(301, to);
@@ -1698,7 +1698,6 @@ app.get("/api/blog/:slug", catalogLimiter, async (req, res) => {
 // before any JS runs. Private app routes get an explicit noindex. Registered
 // AFTER all /api routes. Only active on this Express-served path (production /
 // `npm run serve`); the Vite dev server on :5173 serves the plain template.
-const NEW_UI = process.env.VITE_NEW_UI === "1";
 const INDEX_HTML = path.join(__dirname, "dist", "index.html");
 const INDEX_TEMPLATE = existsSync(INDEX_HTML)
   ? readFileSync(INDEX_HTML, "utf8")
@@ -1771,7 +1770,7 @@ app.get("/sitemap.xml", async (req, res) => {
   const urls = [
     { loc: `${base}/`, priority: "1.0", changefreq: "weekly" },
     { loc: `${base}/optimizer`, priority: "1.0", changefreq: "weekly" },
-    ...(NEW_UI && jobsEnabled() ? [{ loc: `${base}/jobs`, priority: "1.0", changefreq: "daily" }] : []),
+    ...(jobsEnabled() ? [{ loc: `${base}/jobs`, priority: "1.0", changefreq: "daily" }] : []),
     { loc: `${base}/pricing`, priority: "0.8", changefreq: "monthly" },
     { loc: `${base}/blog`, priority: "0.7", changefreq: "weekly" },
     { loc: `${base}/terms`, priority: "0.3", changefreq: "yearly" },
@@ -1842,12 +1841,12 @@ function stampNonce(html, nonce) {
   return html.replace(/<script(?![^>]*\bsrc=)(?![^>]*type="application\/(?:ld\+)?json")([^>]*)>/g, `<script nonce="${nonce}"$1>`);
 }
 
-// The old company pages are gone: 410 makes search engines drop them. /jobs is the redesign's job search (VITE_NEW_UI=1); without it, it goes home.
+// The old company pages are gone: 410 makes search engines drop them. /jobs is the job search; anything else below it goes there.
 app.get(/^\/jobs(\/.*)?$/, (req, res, next) => {
-  if (NEW_UI && /^\/jobs\/?$/.test(req.path)) return next();
-  if (!/^\/jobs\/company\//.test(req.path)) return res.redirect(301, "/");
+  if (/^\/jobs\/?$/.test(req.path)) return next();
+  if (!/^\/jobs\/company\//.test(req.path)) return res.redirect(301, "/jobs");
   res.set("Cache-Control", "public, max-age=3600");
-  res.status(410).type("html").send('<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta name="robots" content="noindex"><title>Page removed | Vloombox</title><body style="font-family:system-ui;max-width:32rem;margin:15vh auto;padding:0 20px;line-height:1.5"><h1>This page was removed</h1><p>Vloombox no longer lists jobs by company. We apply to matching jobs for you instead.</p><p><a href="/">Go to Vloombox</a></p>');
+  res.status(410).type("html").send('<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta name="robots" content="noindex"><title>Page removed | Vloombox</title><body style="font-family:system-ui;max-width:32rem;margin:15vh auto;padding:0 20px;line-height:1.5"><h1>This page was removed</h1><p>Vloombox no longer lists jobs by company. Search all open jobs instead.</p><p><a href="/jobs">Open jobs</a></p>');
 });
 
 app.get(/^(?!\/api).*/, async (req, res, next) => {

@@ -53,17 +53,13 @@ export function lastView() {
 }
 export function rememberView(view) { try { window.localStorage.setItem(VIEW_KEY, JSON.stringify(view)) } catch { /* blocked */ } }
 
-export const marketPages = {
-    overview: () => import('../pages/market/MarketOverview'),
-    role: () => import('../pages/market/MarketRole'),
-    site: () => import('../pages/market/PublicMarket'),
-}
+/** One page does both now; pages/apply/ApplyApp.jsx still asks for them by these names. */
+const page = () => import('../newui/pages/Market')
+export const marketPages = { overview: page, role: page }
 const signedOut = () => { try { return !Object.keys(window.localStorage).some((k) => /^sb-.*-auth-token/.test(k)) } catch { return false } }
-/** Code and numbers of the overview, fetched side by side before the page asks for them. newUi: its page brings its own code and always shows all jobs. */
-export function warmMarket(queryClient, asked, newUi = false) {
-    if (!newUi) marketPages.overview().catch(() => {})
-    const v = lastView() || (signedOut() ? { country: 'US', scope: 'all' } : null)
+/** The numbers of the overview, fetched before the page asks for them. */
+export function warmMarket(queryClient, asked) {
+    const v = lastView() || (signedOut() ? { country: 'US' } : null)
     if (!v) return
-    const country = COUNTRIES.includes(asked) ? asked : v.country
-    queryClient.prefetchQuery(overviewQuery(country, newUi ? 'all' : v.scope))
+    queryClient.prefetchQuery(overviewQuery(COUNTRIES.includes(asked) ? asked : v.country, 'all'))
 }

@@ -1,4 +1,4 @@
-// The two bars, the small settings menu and the cart. Mounted once in App.jsx when VITE_NEW_UI=1, above every route.
+// The two bars, the small settings menu and the cart. Mounted once in App.jsx, above every route.
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
