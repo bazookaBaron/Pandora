@@ -1,11 +1,14 @@
 # Vloombox
-> Vloombox is an auto-apply and job search platform. Auto Apply finds matching jobs on company career sites, fills in the forms and submits them (₹30 per application, paid only when submitted). It also offers an AI resume optimizer that tailors your résumé to a specific job description for better ATS match, and job market numbers by role.
+> Vloombox is a job search and auto-apply platform for people of every profession. Search open jobs from company career sites in India, the US and Europe without an account. Auto Apply finds matching jobs on company career sites, fills in the forms and submits them (₹30 per application, paid only when submitted). It also has hiring contacts by company, an AI resume optimizer that tailors your résumé to a specific job description for better ATS match, and job market numbers by role.
 
 ## What is Vloombox?
 Vloombox helps candidates find open jobs on company career sites, tailor their resume to a specific role, and get applications filled in and submitted for them.
 
 ## Primary pages
-- https://www.vloombox.in/ : Home: how Auto Apply works
+- https://www.vloombox.in/ : Home: job search, newest jobs, how Auto Apply works
+- https://www.vloombox.in/jobs : Job search: open jobs in every profession
+- https://www.vloombox.in/market : Job market: open jobs, pay, skills and cities by job title
+- https://www.vloombox.in/contacts : Recruiters and HR teams by company
 - https://www.vloombox.in/optimizer : AI resume tailoring / ATS optimizer for a specific job description
 - https://www.vloombox.in/pricing : Free, Pro (from ₹199 a month) and Max plans, renewed until cancelled. Auto Apply is separate: ₹30 per submitted application
 - https://www.vloombox.in/about : About Vloombox

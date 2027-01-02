@@ -13,8 +13,8 @@ function companySlug(raw) {
     return name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || null
 }
 
-/** New address of an old one, or null when the address is not retired. `newUi`: /jobs exists (VITE_NEW_UI=1); without it everything goes to "/". */
-export function retiredTo(pathname, search = '', { newUi = false } = {}) {
+/** New address of an old one, or null when the address is not retired. */
+export function retiredTo(pathname, search = '') {
     const path = String(pathname || '/').replace(/\/+$/, '') || '/'
     const q = new URLSearchParams(search)
     if (/^\/profile$/i.test(path)) return OLD_TABS.test(q.get('tab') || '') ? '/profile' : null
@@ -24,11 +24,11 @@ export function retiredTo(pathname, search = '', { newUi = false } = {}) {
     if (!GONE.test(path)) return null
     const keep = new URLSearchParams()
     const page = /^\/dsa\/company\/([^/]+)/i.exec(path)
-    const company = newUi ? companySlug(page ? page[1] : q.get('company')) : null
+    const company = companySlug(page ? page[1] : q.get('company'))
     if (company) keep.set('company', company)
     for (const k of ['utm_source', 'utm_medium', 'utm_campaign']) if (TAG.test(q.get(k) || '')) keep.set(k, q.get(k))
     const rest = keep.toString()
-    return (newUi ? '/jobs' : '/') + (rest ? `?${rest}` : '')
+    return '/jobs' + (rest ? `?${rest}` : '')
 }
 
 /** APIs of the removed features: they answer 410. */

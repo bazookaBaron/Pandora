@@ -1,0 +1,89 @@
+/* "/" for visitors. Phone first; from 860px the jobs and the professions stand side by side. */
+.p-home{--w:1120px;--pad:16px}
+.p-home .hm-top,.p-home .hm-jobs,.p-home .hm-auto,.p-home .hm-last{max-width:var(--w);margin:0 auto;padding:0 var(--pad)}
+.p-home h2{font-size:16px}
+.p-home small{font-size:13px;color:var(--ink2);font-weight:400}
+
+.p-home .hm-top{padding-top:22px;padding-bottom:18px}
+.p-home h1{font-size:22px;margin-bottom:12px;text-wrap:balance}
+.p-home .hm-top form{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.p-home .hm-top p{margin-top:10px;font-size:14px;color:var(--ink2)}
+.p-home .hm-top .nui-seg{flex:1}
+.p-home .hm-top .nui-seg button{flex:1;min-height:36px}
+.p-home .hm-top .nui-btn{min-height:40px;padding:0 20px}
+.p-home .jb-q{position:relative;flex:1 0 100%;display:flex;align-items:center}
+.p-home .jb-q>svg{position:absolute;left:10px;color:var(--ink2);pointer-events:none}
+.p-home .jb-q input{width:100%;height:44px;padding:0 42px 0 38px;border:1px solid var(--line2);border-radius:6px;background:var(--bg)}
+.p-home .jb-q>button{position:absolute;right:0;width:42px;height:44px;display:none;place-items:center;color:var(--ink2)}
+.p-home .jb-q.has>button{display:grid}
+.p-home .jb-sug{position:absolute;z-index:12;top:48px;left:0;right:0;padding:4px 0;background:var(--raise);border:1px solid var(--line2);border-radius:6px;box-shadow:0 8px 24px rgb(4 14 16/.16);max-height:50vh;overflow:auto}
+.p-home .jb-sug li{display:grid;grid-template-columns:1fr auto 44px;gap:10px;align-items:center;min-height:40px;padding:0 12px;cursor:pointer;font-size:14px}
+.p-home .jb-sug li:hover,.p-home .jb-sug li[aria-selected=true]{background:var(--sunk)}
+.p-home .jb-sug span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.p-home .jb-sug b{font-size:13px;text-align:right;font-weight:500}
+
+.p-home .hm-jobs h2{padding:14px 0 8px;border-top:1px solid var(--line)}
+.p-home .hm-new li{border-top:1px solid var(--line)}
+.p-home .hm-new li:first-child{border-top:0}
+.p-home .hm-new a:not(.hm-all){display:grid;grid-template-columns:28px 1fr auto;gap:10px;align-items:center;min-height:54px;padding:6px 0;color:var(--ink);text-decoration:none}
+.p-home .hm-new li a>span{display:grid;gap:1px}
+.p-home .hm-new li a>span:last-child{justify-items:end;text-align:right}
+.p-home .hm-new li b{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.p-home .hm-new li .num b{font-size:14px}
+.p-home .hm-new li small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.p-home .hm-new a:hover b:first-child{text-decoration:underline;text-decoration-color:var(--line2);text-underline-offset:3px}
+.p-home .hm-sk{display:flex;align-items:center;gap:10px;height:54px}
+.p-home .hm-all{display:inline-flex;align-items:center;min-height:40px;font-weight:500;text-decoration:none}
+.p-home .hm-all:hover{text-decoration:underline}
+
+.p-home .hm-prof{margin-top:12px}
+.p-home .hm-prof ul{columns:2;column-gap:20px}
+.p-home .hm-prof li{break-inside:avoid;min-height:36px;display:flex;align-items:center}
+.p-home .hm-prof a{display:flex;align-items:center;gap:8px;width:100%;min-height:36px;color:var(--ink);text-decoration:none;font-size:14px}
+.p-home .hm-prof a span{line-height:1.2}
+.p-home .hm-prof a:hover span{text-decoration:underline;text-underline-offset:3px}
+.p-home .hm-prof small{margin-left:auto}
+.p-home .jb-sign{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+
+.p-home .hm-auto{display:grid;gap:16px;margin-top:20px;padding-top:20px;padding-bottom:20px;background:var(--sunk);box-shadow:0 0 0 100vmax var(--sunk);clip-path:inset(0 -100vmax)}
+.p-home .hm-auto p{margin:6px 0 12px;max-width:52ch;color:var(--ink2)}
+.p-home .hm-auto table{border-collapse:collapse;width:100%}
+.p-home .hm-auto th{padding:0 0 6px;text-align:left;font-size:13px;font-weight:500;color:var(--ink2)}
+.p-home .hm-auto td{padding:9px 0;border-top:1px solid var(--line2);vertical-align:top}
+.p-home .hm-auto td small{display:block}
+.p-home .hm-auto :is(th,td):last-child{text-align:right;white-space:nowrap;padding-left:16px}
+.p-home .hm-auto td:last-child{color:var(--ink2)}
+.p-home .hm-auto td b{color:var(--ink);font-weight:600}
+
+.p-home .hm-last{display:grid;gap:22px;margin-top:20px}
+.p-home .hm-market table{width:100%;border-collapse:collapse;margin-top:6px;table-layout:fixed}
+.p-home .hm-market thead th{font-size:13px;font-weight:500;color:var(--ink2);text-align:left;padding-bottom:4px}
+.p-home .hm-market tbody th{font-weight:400;text-align:left;padding:0 12px 0 0;height:36px}
+.p-home .hm-market tbody th a{display:flex;align-items:center;min-height:36px;color:var(--ink);text-decoration:none}
+.p-home .hm-market tbody th a:hover{text-decoration:underline;text-underline-offset:3px}
+.p-home .hm-market td{position:relative;padding:0}
+.p-home .hm-market td i{display:inline-block;vertical-align:middle;width:calc((100% - 64px)*var(--part));height:10px;margin-right:8px;border-radius:0 2px 2px 0;background:var(--icon)}
+.p-home .hm-market td span{font-size:14px}
+.p-home .hm-more{display:grid;align-content:start}
+.p-home .hm-more li{padding:10px 0;border-top:1px solid var(--line)}
+.p-home .hm-more a{display:inline-block;padding:4px 0;font-weight:600;text-decoration:none}
+.p-home .hm-more a:hover{text-decoration:underline}
+.p-home .hm-more p{color:var(--ink2);font-size:14px;max-width:60ch}
+
+@media (min-width:860px){
+.p-home{--pad:24px}
+.p-home .hm-top{padding-top:30px;padding-bottom:22px}
+.p-home .hm-top form{flex-wrap:nowrap;max-width:780px}
+.p-home .jb-q{flex:1}
+.p-home .jb-q input,.p-home .jb-q>button{height:40px}
+.p-home .jb-sug{top:44px}
+.p-home .hm-top .nui-seg{flex:none}
+.p-home .hm-top .nui-seg button{flex:none;min-height:34px}
+.p-home .hm-jobs{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,400px);gap:44px}
+.p-home .hm-prof{margin-top:0}
+.p-home .hm-new a:not(.hm-all){min-height:50px}
+.p-home .hm-prof li,.p-home .hm-prof a{min-height:32px}
+.p-home .hm-auto{grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:44px;padding-top:26px;padding-bottom:26px}
+.p-home .hm-last{grid-template-columns:minmax(0,1fr) minmax(0,400px);gap:44px;margin-top:26px}
+.p-home .hm-more li:first-child{border-top:0;padding-top:0}
+}

@@ -12,6 +12,7 @@
  * gets crawled.
  */
 
+import { FAQ_ITEMS } from "./faq.js";
 import { isRoleKey } from "./marketMath.js";
 
 export const SITE = {
@@ -59,33 +60,6 @@ export function jsonLdScript(obj) {
   return `<script type="application/ld+json">${json}</script>`;
 }
 
-// Kept in sync by hand with FAQ_ITEMS in frontend/src/pages/StaticPages.jsx —
-// that file is JSX (can't be imported into this plain-JS/Node module), so the
-// same Q&A pairs are duplicated here verbatim for the FAQPage JSON-LD.
-// Update both if the FAQ copy changes.
-const FAQ_ITEMS = [
-  {
-    q: "What is Vloombox?",
-    a: "Vloombox helps you find and apply to jobs: search open jobs from company career sites, see job market numbers by role, tailor your résumé to a specific job with AI, and let Auto Apply fill in and submit applications for you.",
-  },
-  {
-    q: "Who can see my résumé?",
-    a: "A résumé you upload to the optimiser is used to generate your suggestions and is not shared with other users. The résumé you save for Auto Apply is sent to the employers we apply to for you.",
-  },
-  {
-    q: "Does my subscription auto-renew?",
-    a: "Yes. Pro and Max renew automatically each month or year until you cancel. Cancel anytime and you keep access until the end of the period you paid for, then you return to Free.",
-  },
-  {
-    q: "What does Auto Apply cost?",
-    a: "Auto Apply costs ₹30 per application, GST included, from your wallet. You pay only when we submit. It is not included in Pro or Max.",
-  },
-  {
-    q: "How do I get help?",
-    a: "Email support.vloombox@gmail.com, or use the Feedback section in your profile once you’re signed in. We usually reply within 2 business days.",
-  },
-];
-
 // ── Route classification ─────────────────────────────────────────
 const NOINDEX_EXACT = new Set(["/auth", "/profile", "/dashboard", "/welcome", "/apply", "/contacts"]);
 const NOINDEX_PREFIXES = ["/welcome/", "/apply/", "/preview/"];
@@ -101,7 +75,6 @@ export function classifyRoute(pathname) {
   // "/" is the public landing page (signed-in users are sent on by the client).
   if (p === "/") return { kind: "public", key: "landing" };
   if (p === "/optimizer") return { kind: "public", key: "home" };
-  // only reached with VITE_NEW_UI=1; without it server.js sends /jobs to "/"
   if (p === "/jobs") return { kind: "public", key: "jobs" };
   if (p === "/market") return { kind: "public", key: "market" };
   if (p.startsWith("/market/")) {
@@ -353,7 +326,7 @@ export function buildHeadTags({ key, base, path, post, market }) {
         name: SITE.name,
         url: `${base}/`,
         logo: base + SITE.defaultOgImage,
-        description: "Vloombox applies to matching jobs on company career sites for you, and has a job search, job market numbers and an AI resume optimizer.",
+        description: "Vloombox applies to matching jobs on company career sites for you, and has a job search for every profession, job market numbers, hiring contacts and an AI resume optimizer.",
       }),
     );
   } else if (key === "faq") {

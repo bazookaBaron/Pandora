@@ -56,6 +56,7 @@ import {
   maxLen,
 } from "./lib/validate.js";
 import { supabaseAdmin } from "./lib/supabaseAdmin.js";
+import { isRetiredPost } from "./lib/blogTopics.js";
 import { classifyRoute, renderIndex, baseUrl, escapeHtml } from "./lib/seoHead.js";
 import * as pdfPool from "./lib/pdfPool.js";
 import { makeSemaphore } from "./lib/semaphore.js";
@@ -88,6 +89,7 @@ import { marketHead } from "./lib/marketSeo.js";
 import { rolePath } from "./lib/marketMath.js";
 import { makeLimiter, ipKey } from "./lib/rateKeys.js";
 import { isRetiredApi, retiredTo } from "./src/lib/retired.js";
+import { entryOf } from "./src/lib/newDeployRules.js";
 import { createWorkerBroker } from "./routes/workerBroker.js";
 import { createAuthEmailRouter } from "./routes/authEmail.js";
 import { cleanupOldProofs } from "./lib/autoapply/proofRetention.js";
@@ -210,12 +212,12 @@ app.use(
 );
 
 // Interview prep and referrals were removed (sql/85). Their APIs answer 410 and their pages go to their new place with a
-// 301, before sign-in, body parsing and the static files. The hour of caching lets the target follow VITE_NEW_UI.
+// 301, before sign-in, body parsing and the static files. Cached for an hour only, so a wrong target can be corrected.
 app.use((req, res, next) => {
   if (isRetiredApi(req.path)) return res.status(410).json({ error: "gone", message: "This feature was removed from Vloombox." });
   if (req.method !== "GET" && req.method !== "HEAD") return next();
   const at = req.originalUrl.indexOf("?");
-  const to = retiredTo(req.path, at < 0 ? "" : req.originalUrl.slice(at), { newUi: NEW_UI });
+  const to = retiredTo(req.path, at < 0 ? "" : req.originalUrl.slice(at));
   if (!to) return next();
   res.set("Cache-Control", "public, max-age=3600");
   res.redirect(301, to);
@@ -1663,7 +1665,7 @@ app.get("/api/blog", catalogLimiter, async (_req, res) => {
     if (error) throw error;
     res
       .set("Cache-Control", "public, max-age=0, s-maxage=300")
-      .json({ posts: data || [] });
+      .json({ posts: (data || []).filter((p) => !isRetiredPost(p)) });
   } catch (err) {
     // Table not created yet → empty list, not a 500.
     if (/does not exist|schema cache|Could not find the table/i.test(String(err.message || err))) {
@@ -1683,7 +1685,7 @@ app.get("/api/blog/:slug", catalogLimiter, async (req, res) => {
       .eq("published", true)
       .maybeSingle();
     if (error) throw error;
-    if (!data) return res.status(404).json({ error: "not_found" });
+    if (!data || isRetiredPost(data)) return res.status(404).json({ error: "not_found" });
     res.set("Cache-Control", "public, max-age=0, s-maxage=300").json({ post: data });
   } catch (err) {
     fail(res, err, "blog/post", "Failed to load the blog post.");
@@ -1697,11 +1699,16 @@ app.get("/api/blog/:slug", catalogLimiter, async (req, res) => {
 // before any JS runs. Private app routes get an explicit noindex. Registered
 // AFTER all /api routes. Only active on this Express-served path (production /
 // `npm run serve`); the Vite dev server on :5173 serves the plain template.
-const NEW_UI = process.env.VITE_NEW_UI === "1";
 const INDEX_HTML = path.join(__dirname, "dist", "index.html");
 const INDEX_TEMPLATE = existsSync(INDEX_HTML)
   ? readFileSync(INDEX_HTML, "utf8")
   : null;
+// Which build this is: the name of the main script. An open tab compares it with its own (src/lib/newDeploy.js).
+const BUILD_ID = entryOf(INDEX_TEMPLATE);
+app.get("/api/version", (_req, res) => {
+  res.set("Cache-Control", "no-store");
+  res.json({ version: BUILD_ID });
+});
 
 // ── robots.txt (dynamic so the Sitemap: line uses the real origin) ──────────
 // Allow public/indexable routes; disallow the API and every authenticated app
@@ -1770,7 +1777,7 @@ app.get("/sitemap.xml", async (req, res) => {
   const urls = [
     { loc: `${base}/`, priority: "1.0", changefreq: "weekly" },
     { loc: `${base}/optimizer`, priority: "1.0", changefreq: "weekly" },
-    ...(NEW_UI && jobsEnabled() ? [{ loc: `${base}/jobs`, priority: "1.0", changefreq: "daily" }] : []),
+    ...(jobsEnabled() ? [{ loc: `${base}/jobs`, priority: "1.0", changefreq: "daily" }] : []),
     { loc: `${base}/pricing`, priority: "0.8", changefreq: "monthly" },
     { loc: `${base}/blog`, priority: "0.7", changefreq: "weekly" },
     { loc: `${base}/terms`, priority: "0.3", changefreq: "yearly" },
@@ -1785,10 +1792,10 @@ app.get("/sitemap.xml", async (req, res) => {
   try {
     const { data } = await supabaseAdmin
       .from("blogs")
-      .select("slug,updated_at,published_at")
+      .select("slug,title,category,updated_at,published_at")
       .eq("published", true)
       .order("published_at", { ascending: false });
-    for (const b of data || []) {
+    for (const b of (data || []).filter((p) => !isRetiredPost(p))) {
       urls.push({
         loc: `${base}/blog/${encodeURIComponent(b.slug)}`,
         lastmod: (b.updated_at || b.published_at || "").slice(0, 10) || undefined,
@@ -1841,12 +1848,12 @@ function stampNonce(html, nonce) {
   return html.replace(/<script(?![^>]*\bsrc=)(?![^>]*type="application\/(?:ld\+)?json")([^>]*)>/g, `<script nonce="${nonce}"$1>`);
 }
 
-// The old company pages are gone: 410 makes search engines drop them. /jobs is the redesign's job search (VITE_NEW_UI=1); without it, it goes home.
+// The old company pages are gone: 410 makes search engines drop them. /jobs is the job search; anything else below it goes there.
 app.get(/^\/jobs(\/.*)?$/, (req, res, next) => {
-  if (NEW_UI && /^\/jobs\/?$/.test(req.path)) return next();
-  if (!/^\/jobs\/company\//.test(req.path)) return res.redirect(301, "/");
+  if (/^\/jobs\/?$/.test(req.path)) return next();
+  if (!/^\/jobs\/company\//.test(req.path)) return res.redirect(301, "/jobs");
   res.set("Cache-Control", "public, max-age=3600");
-  res.status(410).type("html").send('<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta name="robots" content="noindex"><title>Page removed | Vloombox</title><body style="font-family:system-ui;max-width:32rem;margin:15vh auto;padding:0 20px;line-height:1.5"><h1>This page was removed</h1><p>Vloombox no longer lists jobs by company. We apply to matching jobs for you instead.</p><p><a href="/">Go to Vloombox</a></p>');
+  res.status(410).type("html").send('<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta name="robots" content="noindex"><title>Page removed | Vloombox</title><body style="font-family:system-ui;max-width:32rem;margin:15vh auto;padding:0 20px;line-height:1.5"><h1>This page was removed</h1><p>Vloombox no longer lists jobs by company. Search all open jobs instead.</p><p><a href="/jobs">Open jobs</a></p>');
 });
 
 app.get(/^(?!\/api).*/, async (req, res, next) => {
@@ -1879,7 +1886,7 @@ app.get(/^(?!\/api).*/, async (req, res, next) => {
       const { data } = await supabaseAdmin
         .from("blogs")
         .select(
-          "slug,title,excerpt,cover_image_url,meta_title,meta_description,published_at,updated_at",
+          "slug,title,excerpt,category,cover_image_url,meta_title,meta_description,published_at,updated_at",
         )
         .eq("slug", c.slug)
         .eq("published", true)
@@ -1888,6 +1895,8 @@ app.get(/^(?!\/api).*/, async (req, res, next) => {
     } catch (e) {
       console.warn("[seo] blog lookup failed", redact(String(e && e.message)));
     }
+    // about a part of the site that was removed (lib/blogTopics.js)
+    if (post && isRetiredPost(post)) return res.redirect(301, "/blog");
     if (!post) {
       // Unknown/unpublished slug (or the blogs table doesn't exist yet) →
       // 404 with noindex so Google drops it.

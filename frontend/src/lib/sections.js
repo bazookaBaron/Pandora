@@ -73,9 +73,6 @@ export const getSection = (id) => SECTIONS[id] || SECTIONS.me
 /** The landing page and unknown paths: no tab is active. */
 const HOME = { id: 'home', tone: 'var(--pop)', toneDim: dim('var(--pop)') }
 
-/** Where a signed-in user starts (accounts on the all-roles app start at /apply, see homeFor). */
-export const SIGNED_IN_HOME = AUTOAPPLY_ENABLED ? '/autoapply' : '/optimizer'
-
 function matches(prefix, pathname) {
     if (prefix === '/') return pathname === '/'
     return pathname === prefix || pathname.startsWith(prefix + '/')

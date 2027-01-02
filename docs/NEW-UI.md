@@ -1,7 +1,7 @@
-# The redesign (`VITE_NEW_UI=1`)
+# The site's pages (`frontend/src/newui`)
 
 Look and behaviour: the approved demo in `C:/Users/debna/source/repos/Pandora/design/v3` (read only). Rules for looks and words: its `BRIEF.md`.
-Off by default: the site is then as it was. The build reads `VITE_NEW_UI`; `server.js` reads the same name at run time so that `/jobs` is served instead of sent to `/`. Set it for both.
+This is the only look; there is no switch.
 
 ## Files
 
@@ -11,9 +11,9 @@ Off by default: the site is then as it was. The build reads `VITE_NEW_UI`; `serv
 |---|---|
 | `shell.css` | tokens, resets, bars, pop-ups, small shared controls. All under `.nui` |
 | `Shell.jsx` | top bar, phone bottom bar, settings menu, cart. Mounted once in `App.jsx` |
-| `routes.jsx` | one line per address; wins over an old route with the same path |
+| `routes.jsx` | one line per address; wins over a route with the same path in `App.jsx` |
 | `nav.js` | bar entries, `groupOf(field)`, `OFFICE_FIELDS` |
-| `kit.jsx` | everything a page needs (below) |
+| `kit.jsx`, `Foot.jsx` | everything a page needs (below); the footer |
 | `icons.jsx` | `Icon`, `Mark` (logo) |
 | `welcome.js`, `onboarding.js` | who is sent to the first questions; `useWelcome()` for that page |
 | `cart.js` | `openCart()` from any page |
@@ -34,13 +34,22 @@ Off by default: the site is then as it was. The build reads `VITE_NEW_UI`; `serv
 | `Market` | `/market`, `/market/:role` | `market.js` | `nm-` | `lib/useMarket.js`; `GET /api/market/overview?country=US\|IN\|EU&scope=all\|tech&field=`, `/suggest?q=`, `/role/:slug` |
 | `Contacts` | `/contacts` | `contacts.js` | `ct-` | `/api/leads` (sign-in): `?field,role,company,country,type,open,page`, `/facets`, `POST /:id/reveal` (10 a day). Write `lib/useLeads.js` |
 | `AutoApply` | `/autoapply` | `auto.js` | `au-` | `lib/useAutoApply.js`, `lib/useCart.js` |
-| `Profile` | `/profile` | `profile.js` | `pf-` | old page's hooks, `lib/useAutoApply.js`, `ThemeSwitch` from `Shell.jsx` |
+| `Profile` | `/profile` | `profile.js` | `pf-` | `lib/useAutoApply.js`, `ThemeSwitch` from `Shell.jsx` |
 | `Login` | `/auth` | `login.js` | `lg-` | `contexts/AuthContext`. No bars here |
 | `Onboarding` | `/welcome`, `/welcome/:step` | `BRIEF.md` (no demo page) | `ob-` | `useWelcome()` from `newui/onboarding.js` (state, leave, skip), `useSaveStep`, `useCompleteOnboarding`, `useRoleCatalog`, `useMatches` from `lib/allRoles.js`; answers: comment in `routes/onboarding.js`. No bars here |
 | `Resume` | `/optimizer` | `login.js` (`resume`) | `rs-` | `/api/generate` |
+| `Landing` | `/` for guests | none | `hm-` | `/api/jobs/search`, `lib/useMarket.js` |
+| `Pricing` | `/pricing` | none | `pr-` | `lib/brand.js`, `/api/subscriptions` |
+| `Subscribed` | `/subscription/success` | none | `pd-` | `/api/subscriptions/status` |
+| `Blog` | `/blog`, `/blog/:slug` | none | `bl-`, `bp-` | `/api/blog`; removed topics are hidden by `lib/blogTopics.js` |
+| `Faq`, `About`, `Contact` | `/faq`, `/about`, `/contact` | none | `fq-`, `ab-`, `cn-` | `lib/faq.js` (also the structured data) |
+| `Legal` | `/terms`, `/privacy`, `/refunds`, `/legal/*` | none | `lw-` | text in the file: change it only on purpose |
 
-The demo's `mk-`, `rf-`, `pr-` are used by old global CSS, so those pages have new prefixes. A page that is not built yet shows the old page under the new bars.
-All other addresses (`/autoapply/batches/:id`, `/pricing`, `/blog`, ...) are old pages under the new bars; take one over by adding a line to `routes.jsx`.
+Addresses that are not in `routes.jsx` (`/autoapply/batches/:id`, `/autoapply/inbox`, ...) are older pages from `src/pages` under the same bars; take one over by adding a line there.
+
+## After a deploy
+
+A tab left open asks `/api/version` at most every ten minutes and loads the new build on the next page change (`lib/newDeploy.js`). Not in a form, a payment, an open pop-up or after typing. A new page with a form: add its address to `FORMS` in `lib/newDeployRules.js`.
 
 ## Writing a page
 
@@ -81,8 +90,8 @@ python scripts/newui/shot.py <out> jobs --dev "slow=2000"      # other states: s
 
 No keys, no database, nothing leaves the computer: real routers over made-up rows. Sign in with any e-mail and password. Something missing? Add it to `scripts/newui/dev.mjs`.
 `node_modules/better-sqlite3` must be there (an optional package that `npm ci` can skip without a word).
-Before you finish: `npm run build` with `VITE_NEW_UI=1` and without, `npm test`.
+Before you finish: `npm run build` with `VITE_MARKET=1 VITE_AUTOAPPLY=1`, `npm test`.
 
-## To switch it on
+## Switches of the parts
 
-`VITE_NEW_UI=1` on the web service (build and run), plus the switches of each part: `JOBS_SEARCH_ENABLED`, `APPLY_CART_ENABLED`, `ALL_ROLES_ENABLED` with `ALL_ROLES_EMAILS` empty (the first questions; without it `/welcome` is skipped), `LEADS_ENABLED`, `MARKET_ENABLED` with `VITE_MARKET`, `VITE_AUTOAPPLY`.
+On the web service: `JOBS_SEARCH_ENABLED`, `APPLY_CART_ENABLED`, `ALL_ROLES_ENABLED` with `ALL_ROLES_EMAILS` empty (the first questions; without it `/welcome` is skipped), `LEADS_ENABLED`, `MARKET_ENABLED` with `VITE_MARKET`, `VITE_AUTOAPPLY`.

@@ -1,4 +1,4 @@
-// The two bars, the small settings menu and the cart. Mounted once in App.jsx when VITE_NEW_UI=1, above every route.
+// The two bars, the small settings menu and the cart. Mounted once in App.jsx, above every route.
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
@@ -55,7 +55,7 @@ export default function Shell() {
     const links = (icons) => NAV.map((n) => {
         const guest = n.id === 'profile' && !user
         return (
-            <Link key={n.id} to={guest ? authPathFor(here) : n.to} aria-current={n.id === active ? 'page' : undefined}>
+            <Link key={n.id} to={guest ? authPathFor(here) : n.to} aria-current={!guest && n.id === active ? 'page' : undefined}>
                 {icons && <Icon name={n.id} />}{guest ? 'Sign in' : n.label}
                 {n.id === 'auto' && answers > 0 && <b><span className="vh">Answers needed: </span>{answers > 99 ? '99+' : answers}</b>}
             </Link>

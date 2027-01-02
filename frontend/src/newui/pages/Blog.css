@@ -1,0 +1,48 @@
+/* the list: the year stands left of its posts on a wide screen */
+.p-blog .bl{max-width:820px;margin:0 auto;padding:18px 16px 24px}
+.p-blog h1{font-size:20px}
+.p-blog .bl-topics{display:flex;flex-wrap:wrap;gap:0 18px;margin-top:6px}
+.p-blog .bl-topics button{min-height:36px;color:var(--ink2);border-bottom:2px solid transparent}
+.p-blog .bl-topics button:hover{color:var(--ink)}
+.p-blog .bl-topics button[aria-pressed=true]{color:var(--ink);font-weight:500;border-color:var(--icon)}
+.p-blog h2{padding:16px 0 4px;font-size:14px;color:var(--ink2)}
+.p-blog li{padding:12px 0;border-top:1px solid var(--line)}
+.p-blog h3{font-size:16px;text-wrap:pretty}
+.p-blog h3 a{color:var(--ink);text-decoration:none}
+.p-blog h3 a:hover{text-decoration:underline;text-decoration-color:var(--icon);text-underline-offset:3px}
+.p-blog li p{margin-top:2px;color:var(--ink2);max-width:64ch}
+.p-blog li small{display:flex;gap:12px;margin-top:4px;font-size:13px;color:var(--ink2)}
+.p-blog .bl-sk{display:grid;gap:10px;padding:18px 0}
+.p-blog h1+ul{margin-top:12px}
+@media (min-width:860px){
+.p-blog .bl{padding:26px 24px 32px}
+.p-blog section{display:grid;grid-template-columns:90px minmax(0,1fr);border-top:1px solid var(--line)}
+.p-blog section:first-of-type{margin-top:10px}
+.p-blog h2{padding:14px 0}
+.p-blog section li:first-child{border-top:0}
+}
+/* one post */
+.p-post .bp{max-width:calc(68ch + 32px);margin:0 auto;padding:10px 16px 28px;font-size:16px}
+.p-post .bp-back{display:inline-flex;align-items:center;min-height:36px;font-size:14px;text-decoration:none}
+.p-post .bp-back:hover{text-decoration:underline}
+.p-post h1{margin:4px 0;font-size:22px;text-wrap:balance}
+.p-post .bp-meta{display:flex;gap:14px;font-size:14px;color:var(--ink2)}
+.p-post .bp-text{margin-top:16px;line-height:1.65;overflow-wrap:anywhere}
+.p-post .bp-text>*{margin-bottom:14px}
+.p-post .bp-text h2{margin:28px 0 8px;font-size:18px}
+.p-post .bp-text h3{margin:22px 0 6px;font-size:16px}
+.p-post .bp-text ul{padding-left:20px;list-style:disc}
+.p-post .bp-text ol{padding-left:22px;list-style:decimal}
+.p-post .bp-text li{margin-bottom:5px}
+.p-post .bp-text li::marker{color:var(--ink2)}
+.p-post .bp-text blockquote{margin:0 0 14px;padding:10px 14px;border-radius:6px;background:var(--sunk)}
+.p-post .bp-text :is(code,pre){font-family:ui-monospace,Consolas,monospace;font-size:14px}
+.p-post .bp-text :not(pre)>code{padding:1px 5px;border-radius:4px;background:var(--sunk)}
+.p-post .bp-text pre{padding:12px 14px;border:1px solid var(--line);border-radius:6px;background:var(--sunk);overflow-x:auto}
+.p-post .bp-text img{max-width:100%;height:auto;border-radius:6px}
+.p-post .bp-text hr{border:0;border-top:1px solid var(--line)}
+.p-post .bp-table{overflow-x:auto}
+.p-post .bp-table table{width:100%;min-width:440px;border-collapse:collapse;font-size:15px}
+.p-post .bp-table :is(th,td){padding:8px 14px 8px 0;border-bottom:1px solid var(--line);text-align:left;vertical-align:top;overflow-wrap:normal}
+.p-post .bp-table th{font-weight:600}
+@media (min-width:860px){.p-post .bp{padding-top:18px}}
