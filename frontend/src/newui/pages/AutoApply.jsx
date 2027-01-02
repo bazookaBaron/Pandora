@@ -23,7 +23,7 @@ import Story from './autoapply/Story'
 import { useRuns } from './autoapply/useRuns'
 import './AutoApply.css'
 
-const WalletTopUp = lazy(() => import('../../pages/autoapply/WalletTopUp'))
+const TopUp = lazy(() => import('./autoapply/TopUp'))
 const INLINE = { meta: { inlineError: true } }
 
 const Notice = ({ text, children }) => <p className="au-fix" role="status"><Sign s="todo" /><span>{text}</span>{children}</p>
@@ -180,7 +180,7 @@ export default function AutoApply() {
                             : <Main batches={batches} me={me} wallet={wallet.data} cart={cart} onAdd={add} live={live} />}
             </div>
             {asking && <NewBatch cart={cart} onClose={() => setAsking(false)} />}
-            {topup !== null && <Suspense fallback={null}><WalletTopUp open onClose={() => setTopup(null)} wallet={wallet.data} shortfallPaise={topup} /></Suspense>}
+            {topup !== null && <Suspense fallback={null}><TopUp onClose={() => setTopup(null)} shortfallPaise={topup} /></Suspense>}
         </Page>
     )
 }

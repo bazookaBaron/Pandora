@@ -1,6 +1,7 @@
 // The two bars, the small settings menu and the cart. Mounted once in App.jsx when VITE_NEW_UI=1, above every route.
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
+import ErrorBoundary from '../components/shared/ErrorBoundary'
 import { useAuth } from '../contexts/AuthContext'
 import { useTheme } from '../contexts/ThemeContext'
 import { authPathFor } from '../lib/returnTo'
@@ -8,12 +9,14 @@ import { AUTOAPPLY_ENABLED } from '../lib/sections'
 import { useAnswersNeededCount } from '../lib/useAutoApply'
 import { useCart } from '../lib/useCart'
 import { closeCart, openCart, useCartOpen } from './cart'
-import { Icon, Mark, Popover, Seg } from './kit'
+import { Icon, Mark, Popover, Seg, Sheet, State } from './kit'
 import { isBare, NAV, sectionOf } from './nav'
 import './fonts.css'
 import './shell.css'
 
 const CartSheet = lazy(() => import('./pages/jobs/CartSheet'))
+// after a deploy an old cart file is gone: the boundary reloads the page once, and if that did not help the rest of the page stays
+const CartFailed = () => <Sheet title="Cart" onClose={closeCart}><State title="The cart did not open">Your jobs are still in it.<div><button type="button" className="nui-btn" onClick={() => window.location.reload()}>Reload the page</button></div></State></Sheet>
 
 export function ThemeSwitch() {
     const { theme, toggleTheme } = useTheme()
@@ -72,7 +75,7 @@ export default function Shell() {
             </header>
             <nav className="nui nui-tabs" aria-label="Main">{links(true)}</nav>
             {menu && <Menu anchor={gear} onClose={() => setMenu(false)} user={user} logout={logout} here={here} />}
-            {cartOpen && <Suspense fallback={null}><CartSheet onClose={closeCart} /></Suspense>}
+            {cartOpen && <ErrorBoundary fallback={CartFailed}><Suspense fallback={null}><CartSheet onClose={closeCart} /></Suspense></ErrorBoundary>}
         </>
     )
 }

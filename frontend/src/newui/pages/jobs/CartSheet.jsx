@@ -7,10 +7,11 @@ import { authPathFor } from '../../../lib/returnTo'
 import { useAddManyToCart, useCart, useCartQuote, useClearCart, useRemoveFromCart, useStartCart } from '../../../lib/useCart'
 import { CoLogo, errorText, Icon, Layer, Sk, State, toast } from '../../kit'
 import { count, rupees } from './format'
+import TopUp from '../autoapply/TopUp'
 import './Cart.css'
 
 /** What stops a start, as lines to read. */
-function Needs({ quote }) {
+function Needs({ quote, onAdd }) {
     const { blockers, missing, wallet, limits } = quote
     const must = missing.filter((m) => m.required)
     if (!quote.jobs.ready) return null
@@ -18,7 +19,7 @@ function Needs({ quote }) {
     if (blockers.includes('applier_not_ready')) lines.push(<li key="a">Auto Apply can't start from the cart right now. Your jobs stay here.</li>)
     for (const m of must) lines.push(<li key={m.key}><span>{m.label}</span><Link to={m.fix || '/autoapply/account'}>Fix</Link></li>)
     if (blockers.includes('monthly_cap')) lines.push(<li key="m">You can start {count(limits.month_left, 'more job')} this month. Remove some to go on.</li>)
-    if (blockers.includes('insufficient_balance')) lines.push(<li key="w"><span>Your wallet is short by {rupees(wallet.shortfall_paise)}</span><Link to="/autoapply/buy">Add money</Link></li>)
+    if (blockers.includes('insufficient_balance')) lines.push(<li key="w"><span>Your wallet is short by {rupees(wallet.shortfall_paise)}</span><button type="button" onClick={onAdd}>Add money</button></li>)
     return lines.length ? <ul className="jb-needs">{lines}</ul> : null
 }
 
@@ -35,6 +36,7 @@ export default function CartSheet({ onClose }) {
     const start = useStartCart()
     const [undo, setUndo] = useState(null)
     const undoRef = useRef(null)
+    const [adding, setAdding] = useState(false)
     const quote = items.length ? q.data : null
     const busy = remove.isPending || addMany.isPending || clear.isPending || start.isPending
     const fresh = quote && !q.isFetching && !busy && quote.jobs.in_cart === items.length
@@ -50,6 +52,7 @@ export default function CartSheet({ onClose }) {
     })
 
     return (
+        <>
         <Layer label="Cart" className="jb-cart" onClose={onClose}>
             <header><h2>Cart</h2><p className="num">{items.length > 0 && `${items.length} of ${data.max} jobs`}</p><button type="button" className="jb-x" data-close="" aria-label="Close cart"><Icon name="x" /></button></header>
             {!user ? <State title="Sign in to use the cart"><Link className="nui-btn" to={authPathFor(here)} onClick={onClose}>Sign in</Link></State>
@@ -70,7 +73,7 @@ export default function CartSheet({ onClose }) {
             {undo && <p className="jb-undo" role="status"><span>{undo.msg}</span><button ref={undoRef} type="button" disabled={busy} onClick={() => addMany.mutate(undo.keys, { onSuccess: () => setUndo(null) })}>Undo</button></p>}
             {items.length > 0 && (
                 <>
-                    {q.error ? <p className="jb-bad" role="alert">{errorText(q.error)} <button type="button" onClick={() => q.refetch()}>Try again</button></p> : quote ? <Needs quote={quote} /> : null}
+                    {q.error ? <p className="jb-bad" role="alert">{errorText(q.error)} <button type="button" onClick={() => q.refetch()}>Try again</button></p> : quote ? <Needs quote={quote} onAdd={() => setAdding(true)} /> : null}
                     {start.error && <p className="jb-bad" role="alert">{errorText(start.error)}</p>}
                     <div className="jb-sum num">{quote ? <><span>{count(quote.jobs.ready)} at {rupees(quote.price.each_paise)} each<small>Charged only when we submit it</small></span><b>{rupees(quote.price.total_paise)}</b></> : <Sk w="60%" />}</div>
                     <footer>
@@ -80,5 +83,8 @@ export default function CartSheet({ onClose }) {
                 </>
             )}
         </Layer>
+        {/* beside the cart, not in it: a click that closes this sheet must not close the cart. The quote is read again even when a payment could not be confirmed */}
+        {adding && <TopUp shortfallPaise={quote?.wallet.shortfall_paise || 0} onClose={() => { setAdding(false); q.refetch() }} />}
+        </>
     )
 }

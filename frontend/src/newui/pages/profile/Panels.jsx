@@ -83,7 +83,7 @@ export function View({ id, c }) {
                 {quiet.length > 0 && <div><dt>Not shared</dt><dd>{quiet.map((k, i) => (i ? labelOf(k).toLowerCase() : labelOf(k))).join(', ')}</dd></div>}
                 {c.questions.map((q) => <div key={q.key}><dt>{q.label.replace(/\?$/, '')}</dt><dd>{c.all.field[q.key] ? textOf(q.key, c.all.field[q.key], q) : <span className="pf-none">Not added</span>}</dd></div>)}
             </dl>
-            <p className="pf-foot"><Link className="pf-lk" to="/autoapply/saved-answers">Other answers Auto Apply has used</Link></p>
+            <p className="pf-foot"><Link className="pf-lk" to="/autoapply/answers">Other answers Auto Apply has used</Link></p>
         </>
     }
     return null

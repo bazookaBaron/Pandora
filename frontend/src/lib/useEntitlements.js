@@ -90,6 +90,8 @@ export function useEntitlements() {
         showLocks,
         isLoading: query.isLoading,
         isError: query.isError,
+        // nothing is known about the plan: `plan` is only the 'free' fail-safe, so do not say that a plan is needed
+        failed: !!user && query.isError && !data,
         refetch: query.refetch,
     }
 }

@@ -12,7 +12,7 @@
  */
 import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -158,7 +158,7 @@ await index.start();
 const cacheDir = path.join(ROOT, "node_modules", `.vite-newui-${PORT}`);
 // Bundling the packages takes 1.5 GB that Vite never gives back, so it is done first in a process that ends. Nothing to do when the cache is good.
 spawnSync(process.execPath, ["--input-type=module", "-e", 'import { optimizeDeps, resolveConfig } from "vite"; const [root, cacheDir] = process.argv.slice(1); await optimizeDeps(await resolveConfig({ root, cacheDir, logLevel: "error" }, "serve")); process.exit(0);', ROOT, cacheDir], { cwd: ROOT, stdio: "inherit" });
-const vite = await createServer({ root: ROOT, server: { port: PORT, strictPort: true, host: "localhost", watch: { ignored: ["**/test/**", "**/lib/**", "**/routes/**", "**/scripts/**", "**/dist*/**"].map((p) => path.posix.join(ROOT.replaceAll("\\", "/"), p.slice(3))) } }, cacheDir });
+const vite = await createServer({ root: ROOT, server: { port: PORT, strictPort: true, host: "localhost", fs: { allow: [ROOT, realpathSync(path.join(ROOT, "node_modules"))] }, watch: { ignored: ["**/test/**", "**/lib/**", "**/routes/**", "**/scripts/**", "**/dist*/**"].map((p) => path.posix.join(ROOT.replaceAll("\\", "/"), p.slice(3))) } }, cacheDir });
 await vite.listen();
 console.log(`site on http://localhost:${PORT}`);
 // It stops itself when it gets big, and when nobody used it for two hours.

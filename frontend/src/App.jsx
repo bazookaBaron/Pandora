@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { AuthProvider } from './contexts/AuthContext'
 import ProtectedRoute from './components/ProtectedRoute'
 import Footer from './components/Footer'
-import { RouteErrorBoundary } from './components/shared/ErrorBoundary'
+import ErrorBoundary, { RouteErrorBoundary } from './components/shared/ErrorBoundary'
 import SessionExpiredBanner from './components/shared/SessionExpiredBanner'
 import FirstRunHost from './components/onboarding/FirstRunHost'
 import BottomNav from './components/ui/BottomNav'
@@ -213,7 +213,7 @@ export default function App() {
                     <RecoveryRedirect />
                     <SessionExpiredBanner />
                     {!NEW_UI && <FirstRunHost />}
-                    {NEW_UI && <Suspense fallback={null}><NewShell /></Suspense>}
+                    {NEW_UI && <ErrorBoundary fallback={() => null}><Suspense fallback={null}><NewShell /></Suspense></ErrorBoundary>}
                     <RouteErrorBoundary>
                     <Suspense fallback={<RouteFallback />}>
                     <Routes>

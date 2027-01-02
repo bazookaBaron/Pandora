@@ -9,18 +9,18 @@ import { resetText } from '../../lib/format'
 import { authPathFor } from '../../lib/returnTo'
 import { track as trackUi, TRACK } from '../../lib/track'
 import { useEntitlements } from '../../lib/useEntitlements'
-import { errorText, Icon, Page, Sk, toast } from '../kit'
+import { errorText, Icon, Page, Sk, State, toast } from '../kit'
 import { adProblem, checksLeft, fileName, fileProblem, scores, words } from './resume/rules'
 import './Resume.css'
 
 const PROVIDER = 'gemini'
 
 export default function Resume() {
-    const { limits, usage, resolved } = useEntitlements()
+    const { limits, usage, resolved, failed, refetch } = useEntitlements()
     const limit = limits.resume_optimizer_per_month
     return (
         <Page name="resume" title="Resume check">
-            {!resolved ? <Loading /> : limit > 0 ? <Check limit={limit} usage={usage.resume_optimizer} /> : <Gate />}
+            {!resolved ? <Loading /> : failed ? <State title="Your plan did not load" onRetry={refetch}>Check your connection, then try again.</State> : limit > 0 ? <Check limit={limit} usage={usage.resume_optimizer} /> : <Gate />}
         </Page>
     )
 }

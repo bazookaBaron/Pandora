@@ -24,7 +24,7 @@
 .jb-sum small{display:block;font-size:13px;color:var(--ink2)}
 .jb-needs{list-style:none;margin:0;padding:4px 0;border-top:1px solid var(--line);font-size:14px}
 .jb-needs li{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:36px}
-.jb-needs a{padding:8px 0;font-weight:600;color:var(--brand);white-space:nowrap}
+.jb-needs :is(a,button){padding:8px 0;font-weight:600;color:var(--brand);white-space:nowrap}
 .jb-bad{padding:8px 0;font-size:14px;color:var(--bad)}.jb-bad button{font-weight:600;color:var(--ink);text-decoration:underline}
 .jb-wait{display:grid;gap:22px;padding:16px 0 28px}
 @media(min-width:640px) and (max-width:859px){.jb-cart{width:440px;margin-inline:auto}}
