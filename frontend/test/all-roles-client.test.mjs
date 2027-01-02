@@ -1,46 +1,12 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { firstRun, guardStep, openStep, resumePath } from '../src/pages/welcome/flow.js'
 import { canAdd, searchFields, searchRoles } from '../src/lib/roleSearch.js'
 import { activeTab, batchCost, hasOwnChrome, homeFor, mergeTitles, reachTitles, sizeOf } from '../src/pages/apply/paths.js'
 import { SETUP_GROUPS, firstOpenGroup, mustAnswer, questionsOf, startAnswers, unasked, withAnswer } from '../src/pages/apply/setupGroups.js'
 import { SCHEMA_BY_KEY, isRequired, validateSetupAnswers } from '../lib/autoapply/setupOptions.js'
 
 const cat = JSON.parse(readFileSync(new URL('../config/roleCatalog.json', import.meta.url), 'utf8'))
-const row = (x) => ({ goal: 'apply', field_id: 'finance', roles: ['Financial Analyst'], years: '3-5', country: 'IN', cities: [], remote: true, ...x })
-
-test('onboarding resumes at the first step without an answer', () => {
-    assert.equal(resumePath({ row: null }), '/welcome/1')
-    assert.equal(resumePath({ row: { goal: 'apply' } }), '/welcome/2')
-    assert.equal(resumePath({ row: row({ roles: [] }) }), '/welcome/3')
-    assert.equal(resumePath({ row: row({ years: null }) }), '/welcome/4')
-    assert.equal(resumePath({ row: row() }), '/welcome/5')
-    assert.equal(resumePath({ row: row(), finished: true }), '/')
-    assert.equal(resumePath({ row: row(), finished: true, experience: 'all' }), '/apply')
-    assert.equal(openStep(null), 1)
-})
-
-test('a deep link never skips an unanswered step, and Back to an answered one works', () => {
-    assert.equal(guardStep('5', { row: { goal: 'apply' } }), '/welcome/2')
-    assert.equal(guardStep('2', { row: row() }), null)
-    assert.equal(guardStep('9', { row: row() }), '/welcome/5')
-    assert.equal(guardStep('x', { row: null }), '/welcome/1')
-    assert.equal(guardStep('start', { row: row(), finished: false }), '/welcome/5')
-    assert.equal(guardStep('start', { row: row(), finished: true, experience: 'all' }), '/apply')
-})
-
-test('first run: off = nothing, new = always the questions, existing = one prompt', () => {
-    const now = Date.parse('2026-12-26T00:00:00Z')
-    const base = { pathname: '/', createdAt: '2026-12-25T00:00:00Z', state: { enabled: true, row: null }, now }
-    assert.equal(firstRun({ ...base, state: { enabled: false } }), null)
-    assert.equal(firstRun(base), 'welcome')
-    assert.equal(firstRun({ ...base, promptDismissed: true, state: { enabled: true, row: { skipped_at: 'x' } } }), 'welcome', 'no way around it')
-    assert.equal(firstRun({ ...base, createdAt: '2026-01-01T00:00:00Z' }), 'prompt')
-    assert.equal(firstRun({ ...base, createdAt: '2026-01-01T00:00:00Z', promptDismissed: true }), null)
-    assert.equal(firstRun({ ...base, state: { enabled: true, finished: true, row: row() } }), null)
-    for (const pathname of ['/auth', '/welcome/2', '/apply', '/pricing', '/autoapply/buy']) assert.equal(firstRun({ ...base, pathname }), null, pathname)
-})
 
 test('role search covers all fields, own field first, and anything typed can be added', () => {
     const all = searchRoles(cat.fields, 'analyst', { fieldId: 'finance' })
@@ -74,9 +40,9 @@ test('the router has every new route and serves the landing page at /, with no j
     for (const p of ['/welcome', '/welcome/:step', '/apply/*']) assert.ok(routes.includes(`path="${p}"`), p)
     assert.match(app, /path="\/" element=\{<StartPage><LandingPage \/><\/StartPage>\}/)
     assert.doesNotMatch(app, /JobsPage|path="\/jobs/)
-    for (const f of ['welcome/WelcomePage', 'apply/ApplyApp']) assert.match(readFileSync(new URL(`../src/pages/${f}.jsx`, import.meta.url), 'utf8'), /<AllRolesGate/, f)
+    assert.match(readFileSync(new URL('../src/pages/apply/ApplyApp.jsx', import.meta.url), 'utf8'), /<AllRolesGate/)
     // the catalogue stays out of the main bundle
-    for (const f of ['src/App.jsx', 'src/lib/allRoles.js', 'src/lib/roleSearch.js', 'src/pages/welcome/WelcomePage.jsx']) assert.doesNotMatch(readFileSync(new URL(`../${f}`, import.meta.url), 'utf8'), /^import .*roleCatalog\.json/m, f)
+    for (const f of ['src/App.jsx', 'src/lib/allRoles.js', 'src/lib/roleSearch.js', 'src/newui/pages/Onboarding.jsx']) assert.doesNotMatch(readFileSync(new URL(`../${f}`, import.meta.url), 'utf8'), /^import .*roleCatalog\.json/m, f)
 })
 
 test('batch cost and size', () => {

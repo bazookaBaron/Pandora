@@ -13,7 +13,7 @@
  * facts.* -> rules / salary / ai_facts). Values stay in the shapes it parses: numbers as plain numbers (days,
  * years, LPA), yes/no as 'yes'/'no', dates as YYYY-MM-DD, country codes comma separated.
  */
-import { ROLE_SUGGESTIONS } from "../../src/lib/roleSuggestions.js";
+import { ROLE_SUGGESTIONS } from "./roleSuggestions.js";
 import { BRANCHES_ALL, COMPANIES_ALL, DEGREES_ALL, INDIAN_CITIES_ALL, SCHOOLS_ALL, SKILLS_ALL } from "./setupData.js";
 import BRANCHES_DATA from "./data/branches.json" with { type: "json" };
 import LANGUAGES_DATA from "./data/languages.json" with { type: "json" };

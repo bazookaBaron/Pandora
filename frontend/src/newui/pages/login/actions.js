@@ -1,4 +1,4 @@
-// The calls of the old sign-in page (pages/AuthPage.jsx), same endpoints and order. Only how the answer is shown is new,
+// The calls of the old sign-in page (removed), same endpoints and order. Only how the answer is shown is new,
 // and sign up no longer asks for company, role and years: they were for referrals. /welcome asks what we need; the database leaves them blank.
 import { supabase } from '../../../lib/supabase'
 import { EVENTS, track } from '../../../lib/analytics'
