@@ -14,7 +14,7 @@ const ENDED = ['skipped', 'failed', 'removed', 'cancelled']
 export const laneOf = (status) => (status === 'applied' ? 'sent' : WORKING[status] ? 'fill' : ENDED.includes(status) || status === 'not_sent' ? 'not' : 'wait')
 export const doing = (t) => WORKING[t.status] || ''
 
-const PROFILE = { to: '/autoapply/account', label: 'Add it to your profile' }
+const PROFILE = { to: '/profile', label: 'Add it to your profile' }
 // code -> [whole sentence, short form, what the person can do: 'profile' | 'job']
 const WHY = {
     unanswered_required: ['The form needed something that is not in your profile.', 'Missing from your profile', 'profile'],

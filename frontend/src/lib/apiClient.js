@@ -170,7 +170,8 @@ export async function apiFetch(path, opts = {}) {
     // refresh is rejected / yields the same token — emit a global 'auth:expired'
     // signal so the app can prompt a re-login, then fall through to the throw.
     // A refresh that could not be done (offline, outage) only throws.
-    if (res.status === 401 && initialToken) {
+    // 'reauth_required' is not that: the server accepted the token and asks for a fresh sign-in, which the page shows itself.
+    if (res.status === 401 && initialToken && parsed?.error?.code !== 'reauth_required') {
         const { data, error: refreshError } = await refreshSessionOnce()
         const newToken = data?.session?.access_token || null
 

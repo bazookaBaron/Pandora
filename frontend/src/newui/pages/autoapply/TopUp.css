@@ -14,3 +14,7 @@
 .au-bad { margin-top: 8px; font-size: 14px; color: var(--bad); overflow-wrap: anywhere; }
 .au-rule { margin-top: 12px; font-size: 13px; color: var(--ink2); }
 .au-pay { flex: 1; }
+.au-code { margin-top: 12px; font-size: 14px; }
+.au-code summary { width: fit-content; padding: 6px 0; color: var(--brand); font-weight: 500; cursor: pointer; }
+.au-code form { display: flex; gap: 8px; padding-top: 4px; }
+.au-code input { flex: 1; min-width: 0; max-width: 260px; height: 40px; padding: 0 10px; border: 1px solid var(--line2); border-radius: 6px; background: var(--bg); text-transform: uppercase; }

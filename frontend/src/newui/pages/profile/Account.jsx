@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { Icon, Seg, Sheet, errorText, toast } from '../../kit'
@@ -10,6 +10,7 @@ import { usePush } from '../../../lib/usePush'
 import { aaKeys, useEmailForward, useRequestForward, useSaveProfile, useWallet } from '../../../lib/useAutoApply'
 import { dateText } from './model'
 
+const TopUp = lazy(() => import('../autoapply/TopUp'))
 const QUIET = { meta: { inlineError: true } }
 const PLAN = { pro: 'Pro', max: 'Max' }
 const money = (p) => `₹${(Number(p || 0) / 100).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`
@@ -69,8 +70,9 @@ function PasswordRow({ user, oauth }) {
 
 function Money() {
     const w = useWallet()
+    const [adding, setAdding] = useState(false)
     const d = w.data
-    return <Row label="Wallet" note={d?.held_paise > 0 ? `${money(d.held_paise)} kept for jobs being applied to` : undefined} action={w.isError ? <Lk onClick={() => w.refetch()}>Try again</Lk> : <Link className="pf-lk" to="/autoapply/buy">Add money</Link>}>{d ? <span className="num">{money(d.balance_paise)}</span> : w.isError ? 'Did not load' : '…'}</Row>
+    return <><Row label="Wallet" note={d?.held_paise > 0 ? `${money(d.held_paise)} kept for jobs being applied to` : undefined} action={w.isError ? <Lk onClick={() => w.refetch()}>Try again</Lk> : <Lk onClick={() => setAdding(true)}>Add money</Lk>}>{d ? <span className="num">{money(d.balance_paise)}</span> : w.isError ? 'Did not load' : '…'}</Row>{adding && <Suspense fallback={null}><TopUp onClose={() => setAdding(false)} /></Suspense>}</>
 }
 
 /** Company replies reach the person's own inbox after one tap on a link (Cloudflare checks the address). */
@@ -105,7 +107,7 @@ export const CONSENT = 'I agree that Vloombox submits job applications on my beh
 /** The agreement and the end of setup, together, as the setup page did. */
 export function useConsent(me, login) {
     const save = useSaveProfile()
-    return { busy: save.isPending, agree: () => save.mutateAsync({ email_mode: 'inbox', contact_email: me.email?.contact_email || login || '', alert_prefs: { email: me.alert_prefs?.email ?? true }, consent: true, onboarding_done: true }).then(() => toast.success('Auto Apply is on'), () => {}) }
+    return { busy: save.isPending, agree: () => save.mutateAsync({ email_mode: 'inbox', contact_email: me.email?.contact_email || login || '', alert_prefs: { email: me.alert_prefs?.email ?? true }, consent: true, onboarding_done: true }).then(() => { toast.success('Auto Apply is on'); return true }, () => false) }
 }
 
 function Feedback({ onClose }) {

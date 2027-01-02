@@ -1,11 +1,12 @@
 // One profile for everyone: what Auto Apply fills in, in separate panels that each edit in place, and the account below them.
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { Icon, Page, Sk, State, errorText, toast } from '../kit'
 import { useAuth } from '../../contexts/AuthContext'
 import { useAnswers, useAutoApplyMe, useUploadResume } from '../../lib/useAutoApply'
 import { useFieldQuestions, useOnboarding } from '../../lib/allRoles'
 import { anywhereFor } from '../../../lib/autoapply/setupOptions.js'
+import { NEXT } from './autoapply/setupLinks'
 import { Account, CONSENT, useConsent } from './profile/Account'
 import Avatar from './profile/Avatar'
 import { Answer } from './profile/Fields'
@@ -94,6 +95,8 @@ function Body({ user, me, saved, onboarding, field, guard, name }) {
     const [fileErr, setFileErr] = useState('')
     const [review, setReview] = useState(null)
     const [drag, setDrag] = useState(false)
+    const [query, setQuery] = useSearchParams()
+    const [asked] = useState(() => ({ open: query.get('open'), field: query.get('field'), next: query.get('next') }))
     const p = profileJson(me)
     const empty = isEmpty(me, saved)
     const needA = useMemo(() => missingAnswers(all), [all]), needB = missingRest(me, all)
@@ -177,6 +180,18 @@ function Body({ user, me, saved, onboarding, field, guard, name }) {
         setOpen((o) => new Set(o).add('resume'))
         focusLater('[data-file]')
     }
+    // a link to one panel or one answer: /profile?open=want, /profile?field=fields.phone, ?open=finish for the agreement
+    useEffect(() => {
+        if (!asked.open && !asked.field) return
+        setQuery(asked.next ? { next: asked.next } : {}, { replace: true })
+        if (empty) return
+        if (asked.field) go(asked.field)
+        else if (asked.open === 'finish') { if (need.length || turnOn) focusLater('.pf-need button'); else document.getElementById('account')?.scrollIntoView() }
+        else if (asked.open === 'resume') go('resume')
+        else if (PANELS[asked.open]) start(asked.open)
+        setErrors({}) // draws again, so the focus is set
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [])
     guard.current = () => {
         if (!dirty || empty) return true
         say('error', 'Save or cancel your change first.')
@@ -306,7 +321,7 @@ function Body({ user, me, saved, onboarding, field, guard, name }) {
         if (bad) { await start(panelOf(bad), bad); setErrors(s.errors); return }
         setBusy(true)
         try { if (hasWork(s)) await send(s) } catch (x) { say('error', Object.values(serverErrors(x))[0] || errorText(x)); return } finally { setBusy(false) }
-        if (turnOn) await consent.agree()
+        if (turnOn) { if ((await consent.agree()) && NEXT[asked.next]) nav(NEXT[asked.next]) }
         else say('success', 'Answers saved')
     }
     const full = [all.a['fields.first_name'], all.a['fields.last_name']].filter(Boolean).join(' ') || p.name || name
@@ -335,7 +350,7 @@ function Body({ user, me, saved, onboarding, field, guard, name }) {
                         <p><Icon name="check" /><span><b>{guesses.length ? `Check ${guesses.length} ${guesses.length === 1 ? 'answer' : 'answers'} below, marked as usual or from your resume.` : 'Every answer is here.'}</b>{turnOn && ` ${CONSENT}`}</span></p>
                         <button type="button" className={`nui-btn${edit ? ' is-line' : ''}`} disabled={consent.busy || busy} onClick={confirm}>{consent.busy || busy ? 'Saving' : turnOn ? 'Agree and turn on' : 'They are right'}</button>
                     </div>
-                ) : <div className="pf-need is-ok"><p><Icon name="check" /><span><b>Ready for Auto Apply.</b> Every answer forms usually ask for is here.</span></p></div>}
+                ) : <div className="pf-need is-ok"><p><Icon name="check" /><span><b>Ready for Auto Apply.</b> Every answer forms usually ask for is here.</span></p>{NEXT[asked.next] && <Link className="nui-btn is-line" to={NEXT[asked.next]}>Continue</Link>}</div>}
             </section>
             <div className={`pf-cols${edit && edit.id !== 'fill' ? ' has-edit' : ''}`}>{COLS[cols].map((l, i) => <div className="pf-col" key={i}>{l.map(panel)}</div>)}</div>
             {sheet}

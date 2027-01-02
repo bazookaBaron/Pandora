@@ -40,7 +40,7 @@ test("requireAuth: 503 when the token cannot be checked, 401 without one", async
 
 let n = 0;
 /** src/lib/apiClient.js with a fake supabase; `statuses` = what the API answers, in order. */
-async function browser({ statuses, refresh }) {
+async function browser({ statuses, refresh, error = "x" }) {
   const calls = { signOut: 0, tokens: [] };
   const key = `__sb${n++}`;
   globalThis[key] = { auth: {
@@ -53,7 +53,7 @@ async function browser({ statuses, refresh }) {
   assert.notEqual(patched, src);
   const { apiFetch } = await import(`data:text/javascript,${encodeURIComponent(patched)}`);
   const realFetch = globalThis.fetch;
-  globalThis.fetch = async (_url, o) => { calls.tokens.push(o.headers.Authorization); const s = statuses.shift(); return new Response(JSON.stringify(s === 200 ? { ok: true } : { error: "x" }), { status: s }); };
+  globalThis.fetch = async (_url, o) => { calls.tokens.push(o.headers.Authorization); const s = statuses.shift(); return new Response(JSON.stringify(s === 200 ? { ok: true } : { error }), { status: s }); };
   try { calls.result = await apiFetch("/api/x"); } catch (e) { calls.error = e; } finally { globalThis.fetch = realFetch; }
   return calls;
 }
@@ -79,6 +79,11 @@ test("browser: a dead session is still signed out, a good refresh still retries"
   const ok = await browser({ statuses: [401, 200], refresh: async () => ({ data: { session: { access_token: "new" } }, error: null }) });
   assert.deepEqual(ok.result, { ok: true }); assert.equal(ok.signOut, 0);
   assert.deepEqual(ok.tokens, ["Bearer old", "Bearer new"]);
+});
+
+test("browser: being asked to sign in again for a saved password is not a dead session", async () => {
+  const c = await browser({ statuses: [401], refresh: () => assert.fail("no refresh"), error: { code: "reauth_required", message: "Confirm it's you." } });
+  assert.equal(c.error.code, "reauth_required"); assert.equal(c.signOut, 0); assert.deepEqual(c.tokens, ["Bearer old"]);
 });
 
 test("sendMany sends one at a time and retries a 429", async () => {

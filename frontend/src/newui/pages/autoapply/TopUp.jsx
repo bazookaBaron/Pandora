@@ -8,6 +8,7 @@ import { useTopupOrder, useVerifyTopup, useWallet } from '../../../lib/useAutoAp
 import { errorText, Sheet } from '../../kit'
 import { rupees } from '../jobs/format'
 import { amounts, typed } from './amounts'
+import Coupon from './Coupon'
 import './TopUp.css'
 
 const DOING = { order: 'Opening the payment', paying: 'Payment is open', verifying: 'Checking the payment' }
@@ -78,6 +79,7 @@ export default function TopUp({ onClose, shortfallPaise = 0, onPaid }) {
             {other && own.error && <p id="au-own-err" className="au-bad" role="alert">{own.error}</p>}
             {err && <p className="au-bad" role="alert">{err}</p>}
             <p className="au-rule">Minimum {rupees(cfg.min)}. Money is only used after we submit an application.</p>
+            {!stage && <Coupon />}
         </Sheet>
     )
 }

@@ -8,6 +8,7 @@
  * Real routers (jobs, cart, market, contacts, onboarding, Auto Apply) over made-up rows in memory.
  * Sign in with any e-mail and password (it is not checked), or use shot.py --in.
  * States for screenshots, kept until changed: /api/__dev?welcome=1 (a new account that has not answered the first questions), ?cart_ready=0 (Auto Apply not ready), ?balance=0, ?consent=0, ?cart=0 and ?leads=0 and
+ * ?more=0 (no questions, answers, logins or mail), ?admin=0, ?plan=pro; the coupon SAMPLE100 adds money.
  * ?market=0 and ?jobs=0 (switched off), ?runs=running|paused|finished|failed|broke|asks|old (Auto Apply batches), ?setup=0 (not set up), ?slow=1500 (ms), ?fail=jobs|cart|market|leads (500), ?leads_used=9 (addresses opened today), ?reset=1.
  */
 import { spawnSync } from "node:child_process";
@@ -20,6 +21,7 @@ import express from "express";
 import { createServer } from "vite";
 import { REQUIRED_QUESTIONS } from "../../lib/autoapply/profileGate.js";
 import { createFakeDb } from "../../test/fixtures/fakeSupabase.mjs";
+import { moreRows, sampleTitles } from "./aapages-sample.mjs";
 import { autoApplyRows } from "./autoapply-sample.mjs";
 import { manyJobs, slugify, writeJobsFile } from "../../test/fixtures/jobsFile.mjs";
 import { REAL } from "./real-companies.mjs";
@@ -58,6 +60,7 @@ const { marketFixtureTables, memoryDb } = await import("../../lib/marketFixtures
 const { createLeadsRouter } = await import("../../routes/leads.js");
 const { createLeadsService } = await import("../../lib/leads.js");
 const { createOnboardingRouter } = await import("../../routes/onboarding.js");
+const { createTitlesRouter } = await import("../../routes/titles.js");
 const { createAutoApplyRouter } = await import("../../routes/autoapply.js");
 
 const ME = "11111111-1111-4111-8111-111111111111";
@@ -65,25 +68,36 @@ const USER = { id: ME, aud: "authenticated", role: "authenticated", email: "asha
 const PROFILE = { id: ME, email: USER.email, full_name: "Asha Example", position: "Business Analyst", company: "Northfield Foods", years_of_experience: 4, country: "IN", avatar_url: null };
 const ago = (days) => new Date(Date.now() - days * 86400000).toISOString();
 
-const start = () => ({ cart_ready: "1", balance: "150000", consent: "1", cart: "1", leads: "1", market: "1", jobs: "1", welcome: "0", slow: "0", runs: "", setup: "1", fail: "" });
+const start = () => ({ cart_ready: "1", balance: "150000", consent: "1", cart: "1", leads: "1", market: "1", jobs: "1", welcome: "0", slow: "0", runs: "", setup: "1", fail: "", more: "1", admin: "1", plan: "free" });
 let state = start();
 let db;
 function fill() {
   const runs = autoApplyRows(state.runs, ME);
+  const more = state.more === "0" ? {} : moreRows(ME, runs.aa_tasks);
+  const extra = (t) => more[t] || [];
+  env.AA_ADMIN_USER_IDS = state.admin === "1" ? ME : "none";
   db = createFakeDb({
-    ...runs,
-    aa_profiles: state.setup === "0" ? [] : [{ user_id: ME, consent_at: state.consent === "1" ? ago(20) : null, onboarding_done: true, resume_path: "sample.pdf", apply_alias: "asha.e@mail.example.test", prefs: { apply_country: "IN" }, profile: { name: "Asha Example", phone: "+91 98765 43210", location: "Pune", education: [{ school: "Sample University" }] } }],
-    aa_answers: state.setup === "0" ? [] : Object.keys(REQUIRED_QUESTIONS).map((question_key) => ({ user_id: ME, question_key, answer: question_key === "facts.currently_employed" ? "No" : "1" })),
+    ...runs, ...Object.fromEntries(["aa_needs_you", "aa_task_answers", "aa_portal_accounts", "aa_interviews"].map((t) => [t, extra(t)])), aa_mail_events: [...(runs.aa_mail_events || []), ...extra("aa_mail_events")],
+    aa_profiles: state.setup === "0" ? [] : [{ user_id: ME, consent_at: state.consent === "1" ? ago(20) : null, onboarding_done: true, resume_path: "sample.pdf", apply_alias: "asha.e", prefs: { apply_country: "IN" }, profile: { name: "Asha Example", phone: "+91 98765 43210", location: "Pune", education: [{ school: "Sample University" }] } }],
+    aa_answers: state.setup === "0" ? [] : Object.keys(REQUIRED_QUESTIONS).map((question_key) => ({ user_id: ME, question_key, answer: question_key === "facts.currently_employed" ? "No" : "1" })).concat(extra("learned")),
     aa_wallets: [{ user_id: ME, balance_paise: Number(state.balance), held_paise: (runs.aa_tasks || []).filter((t) => t.lease_until).length * 3000 }],
     user_onboarding: state.welcome === "1" ? [] : [{ user_id: ME, goal: "apply", field_id: "finance", roles: ["Business Analyst"], years: "3-5", country: "IN", cities: ["Pune"], remote: true, step: 5, experience: "all", completed_at: ago(20), skipped_at: null }],
     aa_role_counts: ["Business Analyst", "Accountant", "Product Manager", "Software Engineer", "Data Analyst", "Recruiter"].flatMap((role, i) => ["IN", "US", "EU"].map((country, j) => ({ role, country, n: 900 - i * 120 + j * 300, updated_at: ago(0) }))),
-    aa_health: [{ component: "scheduler", status: "ok", last_seen: new Date(Date.now() + 3600_000).toISOString(), stats: { ...(state.cart_ready === "1" ? { cart_ready: 1 } : {}), interval_s: 300 } }],
+    aa_health: [...extra("aa_health"), { component: "scheduler", status: "ok", last_seen: new Date(Date.now() + 3600_000).toISOString(), stats: { ...(state.cart_ready === "1" ? { cart_ready: 1 } : {}), interval_s: 300 } }],
   });
   db.rpc = async (name, a) => ({ data: RPC[name] ? RPC[name](a) : null, error: RPC[name] ? null : { code: "PGRST202", message: `no ${name}` } });
 }
 
 const { leadRpc } = await import("./leads.mjs");
 const RPC = {
+  // sql/72 and the top-up in short; the real functions have their own tests
+  aa_wallet_start_batch_titles: (a) => {
+    const wallet = db.rows("aa_wallets").find((w) => w.user_id === a.p_user);
+    if (wallet.balance_paise < a.p_rate_product) return { ok: false, reason: "insufficient_balance", balance_paise: wallet.balance_paise, needed_paise: a.p_rate_product, shortfall_paise: a.p_rate_product - wallet.balance_paise };
+    const id = randomUUID();
+    db.rows("aa_batches").push({ id, user_id: a.p_user, status: "shortlisting", pack_kind: "product", pack_size: a.p_size, credits_total: a.p_size, credits_used: 0, rate_paise: a.p_rate_product, rate_service_paise: a.p_rate_service, window_days: a.p_window_days, must_companies: [], purchased_at: new Date().toISOString(), created_at: new Date().toISOString(), expires_at: new Date(Date.now() + 30 * 864e5).toISOString() });
+    return { ok: true, batch_id: id };
+  },
   ...leadRpc(() => Number(state.leads_used) || 0),
   // the steps of sql/84 in short; the real function is tested in test/apply-cart.pg.mjs
   aa_wallet_start_batch_cart: (a) => {
@@ -112,7 +126,7 @@ let used = Date.now(); // for the stop at the end of this file
 app.use((_q, _s, next) => { used = Date.now(); next(); });
 app.use((req, res, next) => { res.set({ "Access-Control-Allow-Origin": req.headers.origin || "*", "Access-Control-Allow-Headers": "*, authorization, apikey, content-type, x-client-info, x-supabase-api-version, prefer, accept-profile, content-profile", "Access-Control-Allow-Methods": "*" }); return req.method === "OPTIONS" ? res.sendStatus(204) : next(); });
 app.use(express.json({ limit: "5mb" }));
-app.get("/api/__dev", (req, res) => { if (req.query.reset) state = start(); Object.assign(state, req.query); if (req.query.reset || req.query.welcome || req.query.balance || req.query.cart_ready || req.query.consent || req.query.runs !== undefined || req.query.setup) { const cart = db.tables.apply_cart; fill(); if (cart && !req.query.reset) db.tables.apply_cart = cart; } res.json(state); });
+app.get("/api/__dev", (req, res) => { if (req.query.reset) { state = start(); recent = false; } Object.assign(state, req.query); if (req.query.reset || req.query.welcome || req.query.balance || req.query.cart_ready || req.query.consent || req.query.runs !== undefined || req.query.setup || req.query.more || req.query.admin) { const cart = db.tables.apply_cart; fill(); if (cart && !req.query.reset) db.tables.apply_cart = cart; } res.json(state); });
 app.use("/api", (req, res, next) => {
   const part = req.path.split("/")[1];
   const go = () => (state[part] === "0" ? res.status(404).json({ error: { code: "not_enabled", message: "This is not available yet." } }) : state.fail === part ? res.status(500).json({ error: { code: "failed", message: "This did not load. Try again." } }) : next());
@@ -131,10 +145,20 @@ app.use("/api/cart", createCartRouter({ index, icons, db: live, env, requireAuth
 app.use("/api/market", createMarketRouter({ service: createMarketService({ db: memoryDb(marketFixtureTables()), sample: true }), env }));
 app.use("/api/leads", createLeadsRouter({ service: createLeadsService({ db: live, env, icons }), auth: requireAuth, env }));
 app.use("/api/onboarding", createOnboardingRouter({ db: live, env, authenticate: requireAuth, maybeAuth: optionalAuth, limiter: (_q, _s, n) => n() }));
+// Payment and passwords: short answers in place of the services behind them.
+let recent = false; // signed in again with the password
+const credit = (paise) => { db.rows("aa_wallets")[0].balance_paise += paise; return { ok: true, credited_paise: paise, balance_paise: db.rows("aa_wallets")[0].balance_paise }; };
+let order = 0;
+app.post("/api/autoapply/wallet/topup", requireAuth, (req, res) => { order = Number(req.body.amount_paise); res.json({ key_id: "sample", order_id: "order_sample", amount: order, currency: "INR" }); });
+app.post("/api/autoapply/wallet/topup/verify", requireAuth, (_q, res) => res.json(credit(order)));
+app.post("/api/payments/coupon", requireAuth, (req, res) => (req.body.code === "SAMPLE100" ? res.json(credit(10000)) : res.status(404).json({ error: "invalid_code", message: "This code is not valid." })));
+app.post("/api/autoapply/accounts/reveal", requireAuth, (_q, res) => (recent ? res.json({ password: "sample-Password-1" }) : res.status(401).json({ error: { code: "reauth_required", message: "Confirm it's you: sign in again to reveal saved passwords." } })));
+app.use("/api/titles", (_q, _s, next) => { for (const s of db.rows("aa_index_searches")) if (s.status === "queued") Object.assign(s, { status: "done", by_title: Object.fromEntries(s.titles.map((t, i) => [t, 46 - i * 9])), total: s.titles.length * 19 }); next(); });
+app.use("/api/titles", createTitlesRouter({ db: live, env, authenticate: requireAuth, limiters: { make: (_q, _s, n) => n(), search: (_q, _s, n) => n(), poll: (_q, _s, n) => n(), start: (_q, _s, n) => n() }, build: sampleTitles, requiresActivePlan: async () => ({ ok: true }), getUserPlan: async () => "pro" }));
 app.use("/api/autoapply", createAutoApplyRouter({ db: live, mailDb: live, env, authenticate: requireAuth, requiresActivePlan: async () => ({ ok: true }), getUserPlan: async () => "pro", getUserCountry: async () => "IN" }));
 
 // short samples for the rest
-app.get("/api/entitlements/me", requireAuth, (_q, res) => res.json({ plan: "free", limits: null, usage: {}, currency: "INR", currency_known: true, subscription: null }));
+app.get("/api/entitlements/me", requireAuth, (_q, res) => res.json({ plan: state.plan, limits: null, usage: {}, currency: "INR", currency_known: true, subscription: null }));
 app.get("/api/geo", (_q, res) => res.json({ country: "IN" }));
 app.post("/api/profile/detect-country", (_q, res) => res.json({ country: "IN" }));
 app.post("/api/events", (_q, res) => res.sendStatus(204));
@@ -144,7 +168,7 @@ app.use("/api", (_q, res) => res.status(404).json({ error: "not_found", message:
 
 // sign-in and the tables the browser reads itself
 const session = () => ({ access_token: "e30.e30.sample", token_type: "bearer", expires_in: 86400, expires_at: Math.floor(Date.now() / 1000) + 86400, refresh_token: "sample", user: USER });
-app.post("/supa/auth/v1/token", (_q, res) => res.json(session()));
+app.post("/supa/auth/v1/token", (req, res) => { if (req.query.grant_type === "password") recent = true; res.json(session()); });
 app.post("/supa/auth/v1/signup", (_q, res) => res.json(session()));
 app.post("/supa/auth/v1/logout", (_q, res) => res.sendStatus(204));
 app.get("/supa/auth/v1/user", (_q, res) => res.json(USER));

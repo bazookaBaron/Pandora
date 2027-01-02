@@ -1,17 +1,14 @@
 // Auto Apply: what is being sent right now, what was sent, and the money. Pieces in pages/autoapply/.
 // Real status only: nothing here invents progress. Codes that sites e-mail are read by the server; this page never asks for one.
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
-import { useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../../contexts/AuthContext'
-import { useOnboarding } from '../../lib/allRoles'
 import {
-    aaKeys, useAutoApplyMe, useAutoApplyRealtime, useBatch, useBatchAction, useBatches, useEmailForward, useInboxUnread, useInterviews, useNeedsYou, useRequestForward, useWallet,
+    useAutoApplyMe, useAutoApplyRealtime, useBatch, useBatchAction, useBatches, useInboxUnread, useInterviews, useNeedsYou, useWallet,
 } from '../../lib/useAutoApply'
 import { useCart } from '../../lib/useCart'
-import { usePush } from '../../lib/usePush'
 import { openCart } from '../cart'
-import { errorText, Icon, Page, Sheet, Sk, State } from '../kit'
+import { Icon, Page, Sheet, Sk, State } from '../kit'
 import { count, rupees } from './jobs/format'
 import { Sign, useMedia } from './autoapply/bits'
 import Board from './autoapply/Board'
@@ -19,46 +16,19 @@ import { batchNames, endOf, headline, isActive, setup, sizeOf, upcoming } from '
 import FirstTime from './autoapply/FirstTime'
 import History from './autoapply/History'
 import Money from './autoapply/Money'
+import { Alerts, Forward, Notice, StopSheet } from './autoapply/parts'
 import Story from './autoapply/Story'
 import { useRuns } from './autoapply/useRuns'
 import './AutoApply.css'
 
 const TopUp = lazy(() => import('./autoapply/TopUp'))
-const INLINE = { meta: { inlineError: true } }
-
-const Notice = ({ text, children }) => <p className="au-fix" role="status"><Sign s="todo" /><span>{text}</span>{children}</p>
-
-/** Company replies to the person's own address: one line until it is confirmed. */
-function Forward({ me }) {
-    const qc = useQueryClient()
-    const live = useEmailForward()
-    const send = useRequestForward(INLINE)
-    const first = me.email?.forward
-    const f = first?.status === 'pending' ? live.data || first : first
-    const done = f?.status === 'verified'
-    useEffect(() => { if (done && first?.status === 'pending') void qc.invalidateQueries({ queryKey: aaKeys.me }) }, [done, first?.status, qc])
-    if (!me.onboarding_done || !f || f.status === 'off' || done) return null
-    const pending = f.status === 'pending'
-    return (
-        <p className="au-mail"><Icon name="mail" /><span>{send.isError ? errorText(send.error) : pending ? `Tap the link in the Cloudflare email sent to ${f.address}. Company replies reach you there after that.` : `Get company replies at ${f.address} too. Tap one link to confirm it.`}{' '}
-            <button type="button" className="au-link" disabled={send.isPending} onClick={() => send.mutate()}>{send.isPending ? 'Sending' : pending ? 'Send again' : 'Send the link'}</button></span></p>
-    )
-}
-
-/** Alerts on this device for tests, interviews and offers. Not shown where they cannot work. */
-function Alerts() {
-    const { status, error, toggle } = usePush()
-    if (status === 'unsupported' || status === 'unavailable') return null
-    return <li><button type="button" role="switch" aria-checked={status === 'on'} className="au-switch" disabled={status === 'denied'} onClick={toggle}>{status === 'denied' ? 'Alerts are blocked in your browser' : 'Alerts on this device'}<i aria-hidden="true" /></button>{error && <small role="alert">{errorText(error)}</small>}</li>
-}
-
 function Links({ me, batches }) {
     const unread = useInboxUnread().data?.count || 0
     const soon = upcoming(useInterviews().data?.interviews)
     const answers = batches.find((b) => !isActive(b) && Number(b.credits_used) > 0)
     const list = [
         ['/autoapply/inbox', 'Inbox', unread ? `${unread > 99 ? '99+' : unread} new` : ''], ['/autoapply/inbox?f=interview', 'Interviews', soon ? `${soon} coming up` : ''], ['/autoapply/account#stats', 'Results', ''],
-        answers && [`/autoapply/batches/${answers.id}/answers`, 'Your answers', ''], ['/autoapply/account#sites', 'Company site logins', ''], ['/autoapply/account', 'Set-up', ''], me.is_admin && ['/autoapply/admin/health', 'Health', ''],
+        answers && [`/autoapply/batches/${answers.id}/answers`, 'Your answers', ''], ['/autoapply/account#sites', 'Company site logins', ''], ['/autoapply/answers', 'Saved answers', ''], me.is_admin && ['/autoapply/admin/health', 'Health', ''],
     ].filter(Boolean)
     return <nav className="au-links" aria-label="More of Auto Apply"><ul>{list.map(([to, t, n]) => <li key={to}><Link to={to}>{t}{n && <b className="num">{n}</b>}</Link></li>)}<Alerts /></ul></nav>
 }
@@ -73,20 +43,19 @@ function Status({ batches, me, needs, wallet, onAdd }) {
     const blocked = live.find((b) => b.status === 'waiting_profile')
     if (blocked) {
         const m = setup(me).missing[0] || me.readiness?.missing?.[0]
-        return <Notice text={m?.label ? `Waiting for your details: ${m.label}.` : 'Waiting for your details.'}><Link className="au-btn" to={m?.fix || '/autoapply/account'}>Finish set-up</Link></Notice>
+        return <Notice text={m?.label ? `Waiting for your details: ${m.label}.` : 'Waiting for your details.'}><Link className="au-btn" to={m?.fix || '/profile?next=auto'}>Finish set-up</Link></Notice>
     }
     if (!live.length && wallet && wallet.balance_paise < wallet.min_start_paise) return <Notice text={`Your wallet has ${rupees(wallet.balance_paise)}. Add money to start another batch.`}><button type="button" className="au-btn" onClick={onAdd}>Add money</button></Notice>
     return <Forward me={me} />
 }
 
 function NewBatch({ cart, onClose }) {
-    const roles = useOnboarding().data
     return (
         <Sheet title="New batch" onClose={onClose}>
             <ul className="au-ways">
                 {cart > 0 && <li><button type="button" data-focus="" onClick={() => { onClose(); openCart() }}><b>Start the {count(cart)} in your cart</b><small>Check the price, then start</small><Icon name="right" /></button></li>}
                 <li><Link to="/jobs"><b>{cart > 0 ? 'Add more jobs' : 'Choose jobs yourself'}</b><small>Put them in your cart on the Jobs page</small><Icon name="right" /></Link></li>
-                <li><Link to="/autoapply/buy"><b>Let Vloombox pick jobs</b><small>{roles && !roles.enabled ? 'You set how many. Tech jobs only for now' : 'You set how many'}</small><Icon name="right" /></Link></li>
+                <li><Link to="/autoapply/buy"><b>Let Vloombox pick jobs</b><small>You check the job titles and set how many</small><Icon name="right" /></Link></li>
             </ul>
         </Sheet>
     )
@@ -134,11 +103,7 @@ function Main({ batches, me, wallet, cart, onAdd, live }) {
                 more={reach < batches.length} onMore={() => setReach(reach + 3)} open={open?.id} onOpen={show} />
             <p className="vh" role="status">{said}</p>
             {story && <Story key={story.id} t={story} b={batches.find((x) => x.id === story.batch)} name={names.get(story.batch)} side={side} onClose={() => setOpen(null)} />}
-            {stopping && (
-                <Sheet title={`Stop ${names.get(b.id).toLowerCase()}?`} onClose={() => setStopping(false)} footer={<><button type="button" className="au-btn au-pri" onClick={() => { setStopping(false); act.mutate({ id: b.id, action: 'cancel' }) }}>Stop it</button><button type="button" className="au-btn" data-close="" data-focus="">Keep it going</button></>}>
-                    <p className="au-sub">{left ? `${count(left, 'application')} will not be sent. ` : ''}Applications already sent stay charged. Nothing else is. A stopped batch cannot go on later.</p>
-                </Sheet>
-            )}
+            {stopping && <StopSheet name={names.get(b.id)} left={left} onClose={() => setStopping(false)} onStop={() => { setStopping(false); act.mutate({ id: b.id, action: 'cancel' }) }} />}
         </div>
     )
 }
