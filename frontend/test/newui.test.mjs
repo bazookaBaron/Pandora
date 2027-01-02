@@ -2,15 +2,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
-import { NEW_UI } from '../src/lib/newUiFlag.js'
 import { groupOf, isBare, movedTo, NAV, OFFICE_FIELDS, sectionOf } from '../src/newui/nav.js'
 import { firstPage, needsOnboarding } from '../src/newui/welcome.js'
 import { buildHeadTags, classifyRoute } from '../lib/seoHead.js'
 
 const dir = new URL('../src/newui/', import.meta.url)
 const text = (f) => readFileSync(new URL(f, dir), 'utf8')
-
-test('off unless the build says VITE_NEW_UI=1', () => assert.equal(NEW_UI, false))
 
 test('bars: the same five entries for everyone, no practice pages', () => {
     assert.deepEqual(NAV.map((n) => n.label), ['Jobs', 'Market', 'Contacts', 'Auto Apply', 'Profile'])

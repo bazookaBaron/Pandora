@@ -1,0 +1,15 @@
+.p-about .ab{max-width:1000px;margin:0 auto;padding:18px 16px 24px;display:grid;gap:14px 56px}
+.p-about h1{font-size:20px}
+.p-about .ab-text p{margin-bottom:12px;max-width:62ch;line-height:1.55;overflow-wrap:anywhere}
+.p-about .ab-text .ab-lead{font-size:17px}
+.p-about .ab-text h2{margin:18px 0 4px}
+.p-about nav h2{padding-bottom:6px}
+.p-about li{border-top:1px solid var(--line)}
+.p-about li a{display:flex;gap:12px;padding:12px 0;color:var(--ink2);text-decoration:none}
+.p-about li svg{margin-top:1px;color:var(--brand)}
+.p-about li b{display:block;color:var(--ink);font-weight:600}
+.p-about li a:hover b{text-decoration:underline;text-underline-offset:3px}
+@media (min-width:860px){
+.p-about .ab{grid-template-columns:minmax(0,1fr) 360px;padding:26px 24px 32px}
+.p-about h1{grid-column:1/-1}
+}

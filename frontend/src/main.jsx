@@ -9,8 +9,6 @@ import './index.css'
 // Shared UI system (semantic tones, .sys-* classes) - must come right after the brand tokens.
 import './styles/system.css'
 // Page styles moved verbatim out of index.css; loaded globally so the cascade is unchanged.
-import './styles/pages/markdown.css'
-import './styles/pages/account.css'
 import App from './App.jsx'
 import { ThemeProvider } from './contexts/ThemeContext'
 import { initAnalytics } from './lib/analytics'

@@ -1,0 +1,18 @@
+.p-contact .cn{max-width:760px;margin:0 auto;padding:18px 16px 24px}
+.p-contact h1{font-size:20px}
+.p-contact .cn-mail{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin:10px 0 8px}
+.p-contact .cn-mail a{font-size:18px;font-weight:600;text-decoration:none;overflow-wrap:anywhere}
+.p-contact .cn-mail a:hover{text-decoration:underline}
+.p-contact .cn>p{color:var(--ink2)}
+.p-contact dl{margin-top:18px}
+.p-contact dl>div{padding:11px 0;border-top:1px solid var(--line)}
+.p-contact dt{font-weight:600}
+.p-contact dd{margin-top:2px;color:var(--ink2)}
+.p-contact .cn-links{display:flex;flex-wrap:wrap;gap:2px 18px}
+.p-contact .cn-links a{display:inline-flex;align-items:center;min-height:32px}
+@media (min-width:860px){
+.p-contact .cn{padding:26px 24px 32px}
+.p-contact dl>div{display:grid;grid-template-columns:220px minmax(0,1fr);gap:28px}
+.p-contact dd{margin-top:0}
+.p-contact .cn-links a{min-height:0}
+}

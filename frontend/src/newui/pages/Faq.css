@@ -1,0 +1,14 @@
+.p-faq .fq{max-width:940px;margin:0 auto;padding:18px 16px 20px}
+.p-faq h1{font-size:20px}
+.p-faq section{margin-top:18px}
+.p-faq h2{padding-bottom:6px;font-size:14px;color:var(--brand)}
+.p-faq dl>div{padding:12px 0;border-top:1px solid var(--line)}
+.p-faq dt{font-weight:600}
+.p-faq dd{margin-top:3px;color:var(--ink2);max-width:66ch;overflow-wrap:anywhere}
+.p-faq .fq>p{margin-top:16px;padding-top:14px;border-top:1px solid var(--line)}
+@media (min-width:860px){
+.p-faq .fq{padding:26px 24px 28px}
+.p-faq section{margin-top:22px}
+.p-faq dl>div{display:grid;grid-template-columns:280px minmax(0,1fr);gap:32px}
+.p-faq dd{margin-top:0}
+}

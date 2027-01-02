@@ -48,11 +48,13 @@ export function ageLong(iso, now = Date.now()) {
 }
 
 const OLD_MS = 30 * 86_400_000
-/** What to say about the date of a job -> { short, long }: its age, "30+ days ago" when it was already open then, or that there is no date. */
+/** What to say about the date of a job -> { short, long }: its age, "30+ days ago" when it was already open then, when we found it, or that there is no date. */
 export function posted(job, now = Date.now()) {
     if (job.date_is_exact && job.posted_at) return { short: age(job.posted_at, now), long: ageLong(job.posted_at, now) }
-    const say = job.posted_before && now - Date.parse(job.posted_before) >= OLD_MS ? '30+ days ago' : 'Date not stated'
-    return { short: say, long: say, words: true }
+    if (job.posted_before && now - Date.parse(job.posted_before) >= OLD_MS) return { short: '30+ days ago', long: '30+ days ago', words: true }
+    // the employer gives no date: say when we first saw the job (the API sends that as posted_at, unless it knows an older day)
+    if (!job.posted_before && job.posted_at) return { short: `Found ${age(job.posted_at, now)}`, long: `Found ${ageLong(job.posted_at, now).replace(/^L/, 'l')}, no posting date given`, words: true }
+    return { short: 'Date not stated', long: 'Date not stated', words: true }
 }
 
 export const MODE = { remote: 'Remote', hybrid: 'Hybrid', onsite: 'On site' }

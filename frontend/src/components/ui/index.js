@@ -13,7 +13,6 @@ export { Tabs, TabPanel } from './Tabs'
 export { default as SearchInput } from './SearchInput'
 export { default as Button } from './Button'
 // WS-M0 mobile-first shell (styles: "WS-M0" block at the end of styles/system.css)
-export { default as BottomNav } from './BottomNav'
 export { default as PageHeader } from './PageHeader'
 export { default as Row } from './Row'
 export { default as Sheet } from './Sheet'
